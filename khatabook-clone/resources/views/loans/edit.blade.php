@@ -1,0 +1,106 @@
+@extends('layouts.app')
+@section('title', 'Edit Loan — '.$loan->ledger_no)
+
+@section('content')
+    <x-page-header title="Edit Loan" :subtitle="$loan->ledger_no" icon="bi-pencil-square">
+        <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Back to Customer
+        </a>
+    </x-page-header>
+
+    <div class="card">
+        <div class="card-body">
+
+            {{-- Read-only summary row --}}
+            <div class="summary-grid summary-grid--sm mb-4">
+                <x-summary-tile :value="$loan->customer->name ?? '—'" label="Customer" tone="muted" icon="bi-person" />
+                <x-summary-tile :value="money($loan->total_amount)"  label="Loan Amount" tone="blue"    icon="bi-cash-stack" hint="Cannot be changed" />
+                <x-summary-tile :value="money($loan->paid_amount)"   label="Collected"   tone="success" icon="bi-cash-coin" />
+                <x-summary-tile :value="money($loan->balance_amount)" label="Outstanding" :tone="$loan->balance_amount > 0.009 ? 'danger' : 'muted'" icon="bi-wallet2" />
+            </div>
+
+            <form action="{{ route('loans.update', $loan) }}" method="POST">
+                @csrf
+                @method('PUT')
+                <div class="row g-3">
+
+                    {{-- Principal amount --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">
+                            Actual Principal
+                            <span class="badge bg-warning text-dark ms-1" style="font-size:.65rem">Key for profit</span>
+                        </label>
+                        @php
+                            $suggestedPrincipal = $loan->principal_amount > 0
+                                ? $loan->principal_amount
+                                : round($loan->total_amount * 0.8, 2);
+                        @endphp
+                        <div class="input-group">
+                            <span class="input-group-text">₹</span>
+                            <input type="number" step="0.01" min="0" name="principal_amount"
+                                   value="{{ old('principal_amount', number_format($loan->principal_amount > 0 ? $loan->principal_amount : 0, 2, '.', '')) }}"
+                                   class="form-control @error('principal_amount') is-invalid @enderror"
+                                   placeholder="{{ $suggestedPrincipal }}">
+                        </div>
+                        @error('principal_amount') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                        <div class="form-text">
+                            Leave blank or 0 to auto-calculate (80% of loan amount =
+                            <strong>{{ money($suggestedPrincipal) }}</strong>).
+                        </div>
+                    </div>
+
+                    {{-- Collection type --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Collection Type <span class="text-danger">*</span></label>
+                        <select name="collection_type" class="form-select">
+                            <option value="daily"  @selected(old('collection_type', $loan->collection_type) === 'daily')>Daily</option>
+                            <option value="weekly" @selected(old('collection_type', $loan->collection_type) === 'weekly')>Weekly</option>
+                        </select>
+                    </div>
+
+                    {{-- Period days --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Period (days) <span class="text-danger">*</span></label>
+                        <input type="number" min="1" max="1000" name="period_days"
+                               value="{{ old('period_days', $loan->period_days) }}"
+                               class="form-control @error('period_days') is-invalid @enderror" required>
+                        @error('period_days') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                    </div>
+
+                    {{-- Start date --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Start Date <span class="text-danger">*</span></label>
+                        <input type="date" name="start_date"
+                               value="{{ old('start_date', $loan->start_date?->toDateString()) }}"
+                               class="form-control @error('start_date') is-invalid @enderror" required>
+                        @error('start_date') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                        <div class="form-text">Due date = start + period days.</div>
+                    </div>
+
+                    {{-- Current due date (read-only hint) --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold text-muted">Current Due Date</label>
+                        <input type="text" class="form-control" readonly
+                               value="{{ $loan->due_date?->format('d M Y') ?? '—' }}">
+                        <div class="form-text">Will be recalculated on save.</div>
+                    </div>
+
+                    {{-- Remarks --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Remarks</label>
+                        <input type="text" name="remarks"
+                               value="{{ old('remarks', $loan->remarks) }}"
+                               class="form-control" placeholder="Optional note">
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex gap-2">
+                    <button class="btn btn-brand">
+                        <i class="bi bi-check-lg me-1"></i> Save Changes
+                    </button>
+                    <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+@endsection

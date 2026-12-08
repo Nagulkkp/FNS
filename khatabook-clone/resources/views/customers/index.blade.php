@@ -1,0 +1,812 @@
+@extends('layouts.app')
+@section('title', 'Customers')
+
+@section('content')
+@php
+    $sortBy  = request('sort_by', '');
+    $sortDir = request('sort_dir', 'asc');
+@endphp
+
+<x-page-header title="Customers" subtitle="Manage customers, balances and collections" icon="bi-people">
+    <a href="{{ route('reports.index') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-file-bar-graph me-1"></i> View Report
+    </a>
+    <a href="{{ route('customers.create') }}" class="btn btn-brand btn-sm">
+        <i class="bi bi-plus-lg me-1"></i> Add Customer
+    </a>
+</x-page-header>
+
+{{-- ── Khatabook-style two-panel split (desktop) ── --}}
+<div class="khata-split-view list-expanded">
+
+    {{-- ══ LEFT PANEL: customer list ══ --}}
+    <div class="khata-list-col">
+
+        {{-- Tabs --}}
+        <div class="khata-tabs">
+            <a href="{{ route('customers.index', request()->except('page')) }}" class="khata-tab active">
+                Customers <span class="khata-tab-badge" id="khataTabBadge">{{ $customers->total() }}</span>
+            </a>
+            <a href="{{ route('suppliers.index') }}" class="khata-tab">Suppliers</a>
+            <button type="button" class="btn-icon btn-icon-view ms-auto khata-list-expand-btn d-none d-lg-inline-flex"
+                    onclick="toggleExpandList(this)" title="Expand List" style="margin:.25rem .5rem .25rem auto;flex-shrink:0">
+                <i class="bi bi-arrows-fullscreen"></i>
+            </button>
+        </div>
+
+        {{-- Totals bar --}}
+        <div class="khata-totals">
+            <div class="khata-total-item">
+                <span class="khata-total-label">You'll Give</span>
+                <span class="khata-total-val text-danger" id="khataYoullGive">{{ money($youllGiveTotal) }}</span>
+                <i class="bi bi-arrow-down-left text-danger" style="font-size:.8rem"></i>
+            </div>
+            <div class="khata-total-item">
+                <span class="khata-total-label">You'll Get</span>
+                <span class="khata-total-val text-success" id="khataYoullGet">{{ money($youllGetTotal) }}</span>
+                <i class="bi bi-arrow-up-right text-success" style="font-size:.8rem"></i>
+            </div>
+            <a href="{{ route('reports.index') }}" class="btn btn-outline-secondary btn-sm ms-auto khata-report-btn">
+                <i class="bi bi-file-bar-graph me-1"></i> View Report
+            </a>
+        </div>
+
+        {{-- Search + filters --}}
+        <form method="GET" id="customerFilterForm" class="khata-filter-area">
+            <div class="khata-search-row">
+                <div class="input-group input-group-sm flex-grow-1">
+                    <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
+                        <i class="bi bi-search text-muted"></i>
+                    </span>
+                    <input type="text" name="search" value="{{ request('search') }}"
+                           class="form-control border-start-0 ps-0"
+                           style="border-radius:0 .5rem .5rem 0"
+                           placeholder="Search name, phone, code…">
+                </div>
+                <button class="btn btn-brand btn-sm" title="Search"><i class="bi bi-search"></i></button>
+                <a href="{{ route('customers.index') }}" id="khataClearBtn" class="btn btn-soft btn-sm" title="Clear"><i class="bi bi-x-lg"></i></a>
+            </div>
+
+            <div class="khata-filter-row">
+                <select name="area_id" class="form-select form-select-sm">
+                    <option value="">All Areas</option>
+                    @foreach($areas as $area)
+                        <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
+                            {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
+                        </option>
+                    @endforeach
+                </select>
+
+                <select name="filter" class="form-select form-select-sm">
+                    <option value="">All</option>
+                    <option value="give"    @selected(request('filter')==='give')>You'll Give</option>
+                    <option value="get"     @selected(request('filter')==='get')>You'll Get</option>
+                    <option value="settled" @selected(request('filter')==='settled')>Settled</option>
+                </select>
+
+                <select name="sort_by" class="form-select form-select-sm">
+                    <option value=""             @selected($sortBy==='')>Most Recent</option>
+                    <option value="name"         @selected($sortBy==='name')>Name A–Z</option>
+                    <option value="balance_desc" @selected($sortBy==='balance_desc')>Amount ↓</option>
+                    <option value="balance_asc"  @selected($sortBy==='balance_asc')>Amount ↑</option>
+                </select>
+            </div>
+
+            <div class="khata-flag-row">
+                <label class="khata-flag-check">
+                    <input type="checkbox" name="missing" value="1" @checked(request()->boolean('missing'))>
+                    <i class="bi bi-exclamation-triangle-fill text-warning"></i> Missing
+                </label>
+                <label class="khata-flag-check">
+                    <input type="checkbox" name="show_hidden" value="1" @checked($showHidden)>
+                    <i class="bi bi-eye-slash text-secondary"></i> Hidden
+                </label>
+                <label class="khata-flag-check">
+                    <input type="checkbox" name="hidden_only" value="1" @checked($hiddenOnly)>
+                    <i class="bi bi-eye-slash-fill text-warning"></i> Hidden Only
+                </label>
+                <a href="{{ route('customers.create') }}" class="btn btn-brand btn-sm ms-auto">
+                    <i class="bi bi-plus-lg me-1"></i> Add Customer
+                </a>
+            </div>
+        </form>
+
+        {{-- Bulk action bar (shown when items are selected) --}}
+        <div class="khata-bulk-bar d-none" id="khataBulkBar">
+            <span class="small"><strong id="bulkCount">0</strong> selected</span>
+            <button type="button" class="btn btn-sm ms-2" style="background:#fef3c7;color:#92400e;border:1px solid #fde68a" id="bulkHideBtn">
+                <i class="bi bi-eye-slash me-1"></i>Hide
+            </button>
+            <button type="button" class="btn btn-sm btn-soft ms-1" id="bulkClearBtn" title="Clear selection">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        {{-- Column header (desktop list-expanded mode only) --}}
+        <div class="khata-col-header" id="khataColHeader">
+            <span style="width:40px;flex-shrink:0"></span>
+            <span class="px-2">Customer</span>
+            <span class="text-center">Signal</span>
+            <span class="text-end">Given</span>
+            <span class="text-end">Collected</span>
+            <span class="text-end" style="flex-shrink:0">Balance</span>
+        </div>
+
+        {{-- Customer list --}}
+        <div class="khata-customer-list" id="khataCustomerList">
+            @include('customers._items')
+        </div>
+
+        {{-- Pagination --}}
+        <div class="px-3 py-2 border-top bg-white khata-list-pagination">
+            <x-pagination :paginator="$customers" label="customers" />
+        </div>
+    </div>
+
+    {{-- ══ Customer hover card (global, positioned via JS) ══ --}}
+    <div id="custHoverCard" style="display:none">
+        <div class="chc-header">
+            <span class="chc-avatar-dot"></span>
+            <div>
+                <div class="chc-name"></div>
+                <div class="chc-code"></div>
+            </div>
+        </div>
+        <div class="chc-rows">
+            <div class="chc-row"><i class="bi bi-hash"></i><span>Txn No</span><span class="chc-val chc-v-txn-no">—</span></div>
+            <div class="chc-row"><i class="bi bi-calendar3"></i><span>Last Txn</span><span class="chc-val chc-v-txn-date">—</span></div>
+            <div class="chc-row"><i class="bi bi-currency-rupee"></i><span>Amount</span><span class="chc-val chc-v-txn-amount">—</span></div>
+            <div class="chc-row"><i class="bi bi-arrow-left-right"></i><span>Type</span><span class="chc-val chc-v-txn-type">—</span></div>
+            <div class="chc-row"><i class="bi bi-credit-card"></i><span>Method</span><span class="chc-val chc-v-method">—</span></div>
+            <div class="chc-row"><i class="bi bi-telephone"></i><span>Phone</span><span class="chc-val chc-v-phone">—</span></div>
+        </div>
+        <div class="chc-balance">
+            <span class="chc-bal-label">Net Balance</span>
+            <span class="chc-bal-val"></span>
+        </div>
+    </div>
+
+    {{-- ══ RIGHT PANEL: customer detail (desktop only) ══ --}}
+    <div class="khata-detail-col d-none d-lg-flex flex-column" id="khataDetailCol">
+        <div class="khata-detail-placeholder" id="khataPlaceholder">
+            <i class="bi bi-person-circle" style="font-size:3rem;opacity:.2"></i>
+            <p class="mt-2 text-muted small">Select a customer to view their transactions</p>
+        </div>
+        <div id="khataDetailContent" class="flex-grow-1 overflow-y-auto" style="display:none"></div>
+    </div>
+
+</div>
+@endsection
+
+@push('styles')
+<style>
+/* ── Split-view shell ───────────────────────────────────── */
+.khata-split-view {
+    display: flex;
+    height: calc(100vh - 168px);   /* viewport − topbar − page-header − padding */
+    overflow: hidden;
+    margin: 0 -1rem -1rem;         /* bleed to side/bottom edges; header sits above */
+    background: var(--bg);
+}
+
+/* ── Left panel ─────────────────────────────────────────── */
+.khata-list-col {
+    width: 380px;
+    min-width: 280px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border-right: 1px solid #e2e8f0;
+    overflow: hidden;
+}
+
+/* ── Right panel ────────────────────────────────────────── */
+.khata-detail-col {
+    flex: 1;
+    background: #f8fafc;
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+}
+.khata-detail-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #9ca3af;
+}
+
+/* ── Tabs ───────────────────────────────────────────────── */
+.khata-tabs {
+    display: flex;
+    border-bottom: 2px solid #f1f5f9;
+    padding: 0 1rem;
+    flex-shrink: 0;
+}
+.khata-tab {
+    padding: .75rem 1rem;
+    font-size: .82rem;
+    font-weight: 600;
+    color: #6b7280;
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: color .15s, border-color .15s;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+}
+.khata-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+.khata-tab:hover  { color: var(--brand); }
+.khata-tab-badge  {
+    background: var(--brand); color: #fff;
+    font-size: .65rem; font-weight: 700;
+    padding: .1rem .45rem; border-radius: 1rem;
+}
+
+/* ── Totals bar ─────────────────────────────────────────── */
+.khata-totals {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .6rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+.khata-total-item {
+    display: flex;
+    align-items: baseline;
+    gap: .25rem;
+}
+.khata-total-label { font-size: .7rem; color: #6b7280; }
+.khata-total-val   { font-size: .9rem; font-weight: 700; }
+.khata-report-btn  { font-size: .72rem; }
+
+/* ── Filter area ────────────────────────────────────────── */
+.khata-filter-area {
+    padding: .6rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    flex-shrink: 0;
+    background: #fafbfc;
+}
+.khata-search-row {
+    display: flex;
+    gap: .4rem;
+    margin-bottom: .4rem;
+}
+.khata-filter-row {
+    display: flex;
+    gap: .4rem;
+    margin-bottom: .4rem;
+}
+.khata-filter-row .form-select { font-size: .75rem; }
+.khata-flag-row {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+.khata-flag-check {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    font-size: .75rem;
+    cursor: pointer;
+    color: #4b5563;
+    user-select: none;
+}
+.khata-flag-check input { cursor: pointer; }
+
+/* ── Checkbox overlay on avatar ─────────────────────────── */
+.cust-select-wrap {
+    position: relative;
+    flex-shrink: 0;
+    width: 30px; height: 30px;
+    cursor: pointer;
+    margin: 0;
+    display: block;
+}
+.cust-select-wrap .cust-select-chk {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%; height: 100%;
+    cursor: pointer;
+    z-index: 2;
+    margin: 0;
+}
+.cust-av-check {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: #fff;
+    font-size: .85rem;
+    opacity: 0;
+    background: var(--brand);
+    transition: opacity .15s;
+    pointer-events: none;
+}
+@media (min-width: 992px) {
+    .khata-customer-item:hover .cust-av-check { opacity: .8; }
+    .khata-customer-item.is-selected .cust-av-check { opacity: 1; }
+}
+
+/* ── Bulk action bar ─────────────────────────────────────── */
+.khata-bulk-bar {
+    display: flex;
+    align-items: center;
+    padding: .4rem 1rem;
+    background: #eff6ff;
+    border-bottom: 1px solid #bfdbfe;
+    flex-shrink: 0;
+    gap: .4rem;
+}
+
+/* ── Column header (desktop list-expanded only) ─────────── */
+.khata-col-header {
+    display: none;
+    padding: .35rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+    flex-shrink: 0;
+    font-size: .65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: #9ca3af;
+}
+@media (min-width: 992px) {
+    .list-expanded .khata-col-header {
+        display: grid !important;
+        grid-template-columns:
+            40px
+            minmax(120px, 2fr)
+            minmax(56px,  1fr)
+            minmax(72px, 1.5fr)
+            minmax(72px, 1.5fr)
+            minmax(90px, 1.3fr);
+        column-gap: .75rem;
+        align-items: center;
+    }
+}
+
+/* ── Column layout base (compact split panel) ───────────── */
+.cust-col-info  { flex: 1 1 0; min-width: 0; }
+.cust-col-extra { display: none; }
+
+/* ── Mobile stats strip ─────────────────────────────────── */
+.cust-stat-chip {
+    font-size: .6rem;
+    font-weight: 600;
+    background: #f1f5f9;
+    padding: .08rem .3rem;
+    border-radius: .2rem;
+    white-space: nowrap;
+    line-height: 1.5;
+}
+
+/* ── Desktop full-width: CSS grid fills entire row ──────── */
+/* Scoped to .d-lg-flex items ONLY so Bootstrap's d-lg-none  */
+/* (display:none !important) on the mobile items is not      */
+/* overridden by our grid rule.                              */
+@media (min-width: 992px) {
+    .list-expanded .khata-customer-item.d-lg-flex {
+        display: grid !important;
+        grid-template-columns:
+            40px                  /* avatar        */
+            minmax(120px, 2fr)    /* name + date   */
+            minmax(56px,  1fr)    /* signal        */
+            minmax(72px, 1.5fr)   /* given         */
+            minmax(72px, 1.5fr)   /* collected     */
+            minmax(90px, 1.3fr);  /* balance       */
+        align-items: center;
+        column-gap: .75rem;
+    }
+    /* remove Bootstrap px-2 padding from info cell; column-gap handles spacing */
+    .list-expanded .khata-customer-item.d-lg-flex .cust-col-info {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+    /* show extra columns as vertical flex stacks inside their grid cell */
+    .list-expanded .khata-customer-item.d-lg-flex .cust-col-extra {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    .list-expanded .khata-customer-item.d-lg-flex .cust-col-signal    { align-items: center; }
+    .list-expanded .khata-customer-item.d-lg-flex .cust-col-given     { align-items: flex-end; }
+    .list-expanded .khata-customer-item.d-lg-flex .cust-col-collected { align-items: flex-end; }
+    /* hide inline % next to date — the Signal column shows it instead */
+    .list-expanded .khata-customer-item.d-lg-flex .cust-pct-inline    { display: none; }
+    /* filter selects: prevent stretching to full panel width */
+    .list-expanded .khata-filter-row .form-select {
+        flex: 1 1 0;
+        max-width: 200px;
+    }
+}
+
+/* ── Customer list items ────────────────────────────────── */
+.khata-customer-list {
+    flex: 1;
+    overflow-y: auto;
+}
+.khata-customer-list::-webkit-scrollbar { width: 4px; }
+.khata-customer-list::-webkit-scrollbar-track { background: transparent; }
+.khata-customer-list::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
+
+.khata-customer-item {
+    display: flex;
+    align-items: center;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    cursor: pointer;
+    transition: background .12s;
+    user-select: none;
+}
+.khata-customer-item:hover   { background: #f5f9ff; }
+.khata-customer-item.active  { background: #eff6ff; border-left: 3px solid var(--brand); }
+.khata-customer-item:last-child { border-bottom: none; }
+
+/* ── Expanded panel (list hidden) ──────────────────────── */
+.khata-split-view.panel-expanded .khata-list-col { display: none !important; }
+.khata-split-view.panel-expanded .khata-detail-col { flex: 1; }
+
+/* ── Expanded list (detail hidden) ─────────────────────── */
+.khata-split-view.list-expanded .khata-detail-col { display: none !important; }
+.khata-split-view.list-expanded .khata-list-col { width: 100% !important; flex: 1 !important; }
+/* Hide the expand-list button while already in list-expanded (full) mode */
+.khata-split-view.list-expanded .khata-list-expand-btn { display: none !important; }
+
+/* ── Mobile: full width ─────────────────────────────────── */
+@media (max-width: 991.98px) {
+    .khata-split-view {
+        display: block;
+        height: auto;
+        overflow: visible;
+        margin: 0;
+    }
+    .khata-list-col {
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        overflow: visible;
+    }
+    .khata-customer-list { overflow: visible; }
+    .khata-filter-row { flex-wrap: wrap; }
+    .khata-filter-row .form-select { flex: 1 1 30%; }
+}
+
+/* ── Detail panel content ───────────────────────────────── */
+#khataDetailContent .panel-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+#khataDetailContent .panel-balance {
+    padding: .75rem 1.5rem;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+.panel-entry-row {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: .5rem;
+    align-items: start;
+    padding: .85rem 1.5rem;
+    border-bottom: 1px solid #f1f5f9;
+    background: #fff;
+}
+.panel-entry-row:last-child { border-bottom: none; }
+.panel-entry-row .col-gave  { text-align: right; color: #dc2626; font-weight: 600; min-width: 90px; font-size: .85rem; }
+.panel-entry-row .col-got   { text-align: right; color: #16a34a; font-weight: 600; min-width: 90px; font-size: .85rem; }
+.panel-entry-date    { font-size: .78rem; font-weight: 600; color: #1f2937; }
+.panel-entry-balance { font-size: .72rem; color: #6b7280; margin-top: .1rem; }
+.panel-entry-note    { font-size: .75rem; color: #4b5563; margin-top: .1rem; font-style: italic; }
+
+/* Pagination sits flush inside the list footer */
+.khata-list-pagination { flex-shrink: 0; }
+.khata-list-pagination .khata-pagination-bar { margin-top: 0; }
+</style>
+@endpush
+
+@push('scripts')
+<script>
+var activeItem = null;
+
+// ── AJAX filter / search / pagination (no full-page reload) ──────────────
+(function () {
+    var form   = document.getElementById('customerFilterForm');
+    var listEl = document.getElementById('khataCustomerList');
+    if (!form || !listEl) return;
+
+    var baseUrl = @json(route('customers.index'));
+
+    function render(data) {
+        listEl.innerHTML = data.list;
+        var pag = document.querySelector('.khata-list-pagination');
+        if (pag) pag.innerHTML = data.pagination;
+        var yg = document.getElementById('khataYoullGive'); if (yg) yg.textContent = data.youllGive;
+        var yt = document.getElementById('khataYoullGet');  if (yt) yt.textContent = data.youllGet;
+        var bd = document.getElementById('khataTabBadge');   if (bd) bd.textContent = data.total;
+        if (typeof updateBulkBar === 'function') updateBulkBar();
+    }
+
+    function load(url, push) {
+        listEl.style.opacity = '.5';
+        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                render(data);
+                listEl.style.opacity = '';
+                listEl.scrollTop = 0;
+                if (push) history.pushState({ khata: true }, '', url);
+            })
+            .catch(function () {
+                listEl.style.opacity = '';
+                listEl.innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-exclamation-circle fs-3"></i><p class="mt-2 small">Failed to load customers.</p></div>';
+            });
+    }
+
+    function applyFilters() {
+        var qs = new URLSearchParams(new FormData(form)).toString();
+        load(baseUrl + (qs ? '?' + qs : ''), true);
+    }
+
+    // Selects + checkboxes apply immediately
+    form.querySelectorAll('select, input[type=checkbox]').forEach(function (el) {
+        el.addEventListener('change', applyFilters);
+    });
+
+    // Search button (form submit)
+    form.addEventListener('submit', function (e) { e.preventDefault(); applyFilters(); });
+
+    // Live search (debounced)
+    var searchInput = form.querySelector('input[name=search]');
+    if (searchInput) {
+        var t = null;
+        searchInput.addEventListener('input', function () {
+            clearTimeout(t);
+            t = setTimeout(applyFilters, 400);
+        });
+    }
+
+    // Clear button — reset fields and reload unfiltered
+    var clearBtn = document.getElementById('khataClearBtn');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            form.querySelectorAll('input[type=text], input[name=search]').forEach(function (i) { i.value = ''; });
+            form.querySelectorAll('select').forEach(function (s) { s.selectedIndex = 0; });
+            form.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = false; });
+            load(baseUrl, true);
+        });
+    }
+
+    // Pagination + per-page links (event delegation; outer wrapper persists)
+    var pagWrap = document.querySelector('.khata-list-pagination');
+    if (pagWrap) {
+        pagWrap.addEventListener('click', function (e) {
+            var a = e.target.closest('a');
+            if (!a || !a.getAttribute('href') || a.getAttribute('href') === '#') return;
+            e.preventDefault();
+            load(a.getAttribute('href'), true);
+        });
+    }
+
+    // Back/forward is handled by the global PJAX layer (App.navigate on popstate),
+    // which re-renders this page (filters live in the URL) on history changes.
+})();
+
+function loadCustomerPanel(el) {
+    var url = el.dataset.url;
+    var split = document.querySelector('.khata-split-view');
+    var panel = document.getElementById('khataDetailContent');
+    var placeholder = document.getElementById('khataPlaceholder');
+    var detailCol = document.getElementById('khataDetailCol');
+
+    // Switch from full-list to split view
+    split.classList.remove('list-expanded');
+
+    // Highlight selection
+    if (activeItem) activeItem.classList.remove('active');
+    el.classList.add('active');
+    activeItem = el;
+
+    // Show loading state
+    placeholder.style.display = 'none';
+    panel.style.display = 'block';
+    panel.innerHTML = '<div class="d-flex align-items-center justify-content-center" style="height:200px"><div class="spinner-border text-brand" role="status"></div></div>';
+
+    // Reset flex centering on detail col
+    detailCol.style.alignItems = 'stretch';
+    detailCol.style.justifyContent = 'flex-start';
+
+    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function(r) { return r.text(); })
+        .then(function(html) { panel.innerHTML = html; })
+        .catch(function() {
+            panel.innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-exclamation-circle fs-3"></i><p class="mt-2 small">Failed to load customer details.</p></div>';
+        });
+}
+
+function collapseToList() {
+    var split = document.querySelector('.khata-split-view');
+    split.classList.add('list-expanded');
+    if (activeItem) { activeItem.classList.remove('active'); activeItem = null; }
+    var panel = document.getElementById('khataDetailContent');
+    var placeholder = document.getElementById('khataPlaceholder');
+    var detailCol = document.getElementById('khataDetailCol');
+    if (panel)       { panel.style.display = 'none'; panel.innerHTML = ''; }
+    if (placeholder) { placeholder.style.display = ''; }
+    if (detailCol)   { detailCol.style.alignItems = ''; detailCol.style.justifyContent = ''; }
+}
+
+function toggleExpandPanel(btn) {
+    var split = document.querySelector('.khata-split-view');
+    var expanded = split.classList.toggle('panel-expanded');
+    var icon = btn.querySelector('i');
+    if (expanded) {
+        icon.className = 'bi bi-fullscreen-exit';
+        btn.title = 'Collapse Panel';
+    } else {
+        icon.className = 'bi bi-arrows-fullscreen';
+        btn.title = 'Expand Panel';
+    }
+}
+
+function toggleExpandList() {
+    collapseToList();
+}
+
+// ── Avatar hover card ────────────────────────────────────
+(function () {
+    var card = document.getElementById('custHoverCard');
+    var hideTimer = null;
+
+    function showCard(avatar) {
+        if (!card) return;
+        clearTimeout(hideTimer);
+        var d = avatar.dataset;
+
+        card.querySelector('.chc-avatar-dot').textContent = avatar.textContent.trim();
+        card.querySelector('.chc-avatar-dot').style.background = d.balanceColor || '#6b7280';
+        card.querySelector('.chc-name').textContent = d.name || '—';
+        card.querySelector('.chc-code').textContent = d.code || '—';
+        card.querySelector('.chc-v-txn-no').textContent     = d.txnNo || '—';
+        card.querySelector('.chc-v-txn-date').textContent   = d.txnDate || '—';
+        card.querySelector('.chc-v-txn-amount').textContent = d.txnAmount || '—';
+        card.querySelector('.chc-v-txn-type').textContent   = d.txnType || '—';
+        card.querySelector('.chc-v-method').textContent     = d.paymentMethod || '—';
+        card.querySelector('.chc-v-phone').textContent      = d.phone || '—';
+
+        var balVal = card.querySelector('.chc-bal-val');
+        balVal.textContent = (d.balance || '—') + (d.balanceType ? ' · ' + d.balanceType : '');
+        balVal.style.color = d.balanceColor || '#6b7280';
+
+        card.style.display = 'block';
+        positionCard(avatar);
+    }
+
+    function positionCard(avatar) {
+        var rect = avatar.getBoundingClientRect();
+        var top  = rect.top + window.scrollY;
+        var left = rect.right + 8;
+
+        card.style.left = '-9999px';
+        card.style.top  = '-9999px';
+        card.style.display = 'block';
+
+        var cw = card.offsetWidth  || 230;
+        var ch = card.offsetHeight || 220;
+
+        if (left + cw > window.innerWidth - 8) {
+            left = rect.left - cw - 8;
+        }
+        var viewTop = rect.top;
+        if (viewTop + ch > window.innerHeight - 8) {
+            top = rect.bottom + window.scrollY - ch;
+        }
+        card.style.left = Math.max(4, left) + 'px';
+        card.style.top  = Math.max(4, top)  + 'px';
+    }
+
+    document.addEventListener('mouseover', function (e) {
+        var av = e.target.closest('.cust-avatar');
+        if (av) { showCard(av); return; }
+        if (!card || card.style.display === 'none') return;
+        if (!e.target.closest('#custHoverCard') && !e.target.closest('.cust-avatar')) {
+            hideTimer = setTimeout(function () { card.style.display = 'none'; }, 120);
+        }
+    });
+    document.addEventListener('mouseout', function (e) {
+        var av = e.target.closest('.cust-avatar');
+        if (av) {
+            hideTimer = setTimeout(function () {
+                if (card) card.style.display = 'none';
+            }, 120);
+        }
+    });
+})();
+
+// Auto-load if customer_id param present
+(function() {
+    var params = new URLSearchParams(window.location.search);
+    var cid = params.get('customer_id');
+    if (cid) {
+        var el = document.querySelector('.khata-customer-item[data-id="' + cid + '"]');
+        if (el) loadCustomerPanel(el);
+    }
+})();
+
+// ── Bulk selection ───────────────────────────────────────
+function custSelectChanged(chk) {
+    var item = chk.closest('.khata-customer-item');
+    if (item) item.classList.toggle('is-selected', chk.checked);
+    updateBulkBar();
+}
+
+function updateBulkBar() {
+    var checked = document.querySelectorAll('.cust-select-chk:checked');
+    var bar = document.getElementById('khataBulkBar');
+    var countEl = document.getElementById('bulkCount');
+    if (countEl) countEl.textContent = checked.length;
+    if (bar) bar.classList.toggle('d-none', checked.length === 0);
+}
+
+(function () {
+    var bulkHideBtn  = document.getElementById('bulkHideBtn');
+    var bulkClearBtn = document.getElementById('bulkClearBtn');
+
+    bulkClearBtn && bulkClearBtn.addEventListener('click', function () {
+        document.querySelectorAll('.cust-select-chk:checked').forEach(function (c) {
+            c.checked = false;
+            var item = c.closest('.khata-customer-item');
+            if (item) item.classList.remove('is-selected');
+        });
+        updateBulkBar();
+    });
+
+    bulkHideBtn && bulkHideBtn.addEventListener('click', function () {
+        var checked = Array.from(document.querySelectorAll('.cust-select-chk:checked'));
+        if (!checked.length) return;
+        if (!confirm('Hide ' + checked.length + ' customer(s) from the list?')) return;
+
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = @json(route('customers.bulk-hide'));
+
+        var csrf = document.createElement('input');
+        csrf.type = 'hidden'; csrf.name = '_token'; csrf.value = @json(csrf_token());
+        form.appendChild(csrf);
+
+        var method = document.createElement('input');
+        method.type = 'hidden'; method.name = '_method'; method.value = 'PATCH';
+        form.appendChild(method);
+
+        checked.forEach(function (c) {
+            var inp = document.createElement('input');
+            inp.type = 'hidden'; inp.name = 'ids[]'; inp.value = c.value;
+            form.appendChild(inp);
+        });
+
+        document.body.appendChild(form);
+        if (window.App && window.App.submit) {
+            App.submit(form);
+        } else {
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+        }
+    });
+})();
+</script>
+@endpush

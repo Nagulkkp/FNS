@@ -1,0 +1,116 @@
+@extends('layouts.app')
+@section('title', 'Supplier Profile')
+
+@section('content')
+    <x-page-header title="Supplier Profile" :subtitle="$supplier->supplier_code" icon="bi-truck">
+        <a href="{{ route('suppliers.edit', $supplier) }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-pencil me-1"></i> Edit
+        </a>
+        <a href="{{ route('suppliers.index') }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Back to Suppliers
+        </a>
+    </x-page-header>
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-body text-center">
+                    <span class="avatar mx-auto mb-2" style="width:64px;height:64px;font-size:1.5rem;">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
+                    <h5 class="fw-bold mb-0">{{ party_name($supplier) }}</h5>
+                    <p class="text-muted small mb-2">{{ $supplier->supplier_code }}</p>
+                    <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">{{ ucfirst($supplier->status) }}</span>
+                    <hr>
+                    <div class="text-start small">
+                        <p class="mb-1"><i class="bi bi-telephone"></i> {{ $supplier->phone }}</p>
+                        <p class="mb-1"><i class="bi bi-envelope"></i> {{ $supplier->email ?? '—' }}</p>
+                        <p class="mb-0"><i class="bi bi-geo-alt"></i> {{ $supplier->address ?? '—' }}</p>
+                    </div>
+                    <hr>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Opening</span><span>{{ money($supplier->opening_balance) }}</span></div>
+                    @php($currentBalance = $supplier->calculatedBalance())
+                    <div class="d-flex justify-content-between fw-bold"><span>Current Balance</span><span class="{{ $currentBalance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($currentBalance) }}</span></div>
+                    <div class="d-grid gap-2 mt-3">
+                        <a href="{{ route('transactions.create', ['type' => 'credit', 'supplier_id' => $supplier->id]) }}" class="btn btn-outline-danger btn-sm">Add Purchase (Credit)</a>
+                        <a href="{{ route('transactions.create', ['type' => 'payment', 'supplier_id' => $supplier->id]) }}" class="btn btn-outline-success btn-sm">Record Payment</a>
+                        <a href="{{ route('suppliers.edit', $supplier) }}" class="btn btn-soft btn-sm">Edit Profile</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3">Ledger History</h6>
+
+                    @if(($appSetting->mobile_layout ?? 'app') === 'app')
+                        {{-- Mobile App Card Layout --}}
+                        <div class="d-lg-none">
+                            <div class="customer-card-list rounded-2 overflow-hidden border">
+                                @forelse($transactions as $txn)
+                                    <div class="d-flex align-items-start gap-3 px-3 py-3 border-bottom customer-card-item bg-white">
+                                        <div class="flex-grow-1 min-w-0">
+                                            <div class="d-flex align-items-center gap-2 mb-1">
+                                                <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span>
+                                                <span class="small text-muted">{{ $txn->transaction_no }}</span>
+                                            </div>
+                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }}</div>
+                                            @if($txn->note)
+                                                <div class="small text-truncate mt-1">{{ $txn->note }}</div>
+                                            @endif
+                                        </div>
+                                        <div class="fw-semibold text-nowrap">{{ money($txn->amount) }}</div>
+                                    </div>
+                                @empty
+                                    <div class="text-center text-muted py-4 bg-white">No transactions yet.</div>
+                                @endforelse
+                            </div>
+                        </div>
+
+                        {{-- Desktop Table --}}
+                        <div class="d-none d-lg-block">
+                            <div class="table-responsive table-sticky">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Note</th><th class="text-end">Amount</th></tr></thead>
+                                    <tbody>
+                                        @forelse($transactions as $txn)
+                                            <tr>
+                                                <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
+                                                <td class="small text-muted">{{ $txn->transaction_no }}</td>
+                                                <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
+                                                <td class="small">{{ $txn->note ?? '—' }}</td>
+                                                <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
+                                            </tr>
+                                        @empty
+                                            <tr><td colspan="5" class="text-center text-muted py-4">No transactions yet.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @else
+                        <div class="table-responsive table-sticky">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Note</th><th class="text-end">Amount</th></tr></thead>
+                                <tbody>
+                                    @forelse($transactions as $txn)
+                                        <tr>
+                                            <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
+                                            <td class="small text-muted">{{ $txn->transaction_no }}</td>
+                                            <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
+                                            <td class="small">{{ $txn->note ?? '—' }}</td>
+                                            <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="5" class="text-center text-muted py-4">No transactions yet.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+
+                    <x-pagination :paginator="$transactions" label="transactions" />
+                </div>
+            </div>
+        </div>
+    </div>
+@endsection

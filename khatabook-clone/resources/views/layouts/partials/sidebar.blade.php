@@ -1,0 +1,44 @@
+@php $isAdmin = auth()->user()?->isAdmin(); @endphp
+<aside class="sidebar" id="appSidebar">
+    <div class="brand">
+        <i class="bi bi-journal-bookmark-fill"></i>
+        <span>{{ app_setting('company_name', 'Khatabook') }}</span>
+    </div>
+    <nav class="nav-scroll">
+        <ul class="nav flex-column">
+            <li><a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
+
+            <li class="nav-section">Parties</li>
+            <li><a class="nav-link {{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}"><i class="bi bi-people"></i> Customers</a></li>
+            <li><a class="nav-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}" href="{{ route('suppliers.index') }}"><i class="bi bi-truck"></i> Suppliers</a></li>
+
+            <li class="nav-section">Collections</li>
+            <li><a class="nav-link {{ request()->routeIs('collections.*') || request()->routeIs('loans.*') ? 'active' : '' }}" href="{{ route('collections.index') }}"><i class="bi bi-cash-coin"></i> Daily Collection</a></li>
+
+            <li class="nav-section">Accounts</li>
+            <li><a class="nav-link {{ request()->routeIs('ledgers.*') ? 'active' : '' }}" href="{{ route('ledgers.index') }}"><i class="bi bi-journals"></i> Ledgers</a></li>
+            <li><a class="nav-link {{ request()->routeIs('transactions.*') ? 'active' : '' }}" href="{{ route('transactions.index') }}"><i class="bi bi-arrow-left-right"></i> Transactions</a></li>
+            <li><a class="nav-link {{ request()->routeIs('reminders.*') ? 'active' : '' }}" href="{{ route('reminders.index') }}"><i class="bi bi-bell"></i> Reminders</a></li>
+
+            <li class="nav-section">Insights</li>
+            <li><a class="nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}" href="{{ route('reports.index') }}"><i class="bi bi-bar-chart"></i> Reports</a></li>
+            <li><a class="nav-link {{ request()->routeIs('customers.report') ? 'active' : '' }}" href="{{ route('customers.report') }}"><i class="bi bi-people-fill"></i> Customer Report</a></li>
+
+            @if($isAdmin)
+                <li class="nav-section">Administration</li>
+                <li><a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}"><i class="bi bi-person-badge"></i> Users</a></li>
+                <li><a class="nav-link {{ request()->routeIs('areas.*') ? 'active' : '' }}" href="{{ route('areas.index') }}"><i class="bi bi-map"></i> Area Master</a></li>
+                <li><a class="nav-link {{ request()->routeIs('import.*') ? 'active' : '' }}" href="{{ route('import.index') }}"><i class="bi bi-file-earmark-arrow-up"></i> Import Data</a></li>
+                <li><a class="nav-link {{ request()->routeIs('settings.*') ? 'active' : '' }}" href="{{ route('settings.edit') }}"><i class="bi bi-gear"></i> Settings</a></li>
+            @endif
+        </ul>
+    </nav>
+    <div class="sidebar-footer">
+        <form method="POST" action="{{ route('logout') }}">
+            @csrf
+            <button class="btn btn-outline-light btn-sm w-100 opacity-75">
+                <i class="bi bi-box-arrow-right me-1"></i> Logout
+            </button>
+        </form>
+    </div>
+</aside>

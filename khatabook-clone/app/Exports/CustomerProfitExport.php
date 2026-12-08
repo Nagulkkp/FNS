@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Exports;
+
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize
+{
+    public function __construct(
+        private $customers,
+        private array $ratings,
+    ) {}
+
+    public function collection()
+    {
+        return $this->customers->map(function ($c) {
+            $r      = $this->ratings[$c->id] ?? [];
+            $profit = round((float) $c->loan_profit, 2);
+
+            return [
+                $c->customer_code,
+                party_name($c),
+                $c->area?->code ?? '—',
+                $c->phone,
+                $c->referred_by ?? '—',
+                round((float) $c->total_lent, 2),
+                round((float) $c->total_collected, 2),
+                $profit,
+                $profit >= 0 ? 'Profit' : 'Loss',
+                $r['label'] ?? 'Unrated',
+                $r['percent'] ?? '',
+                $r['recommended_limit'] ?? 0,
+                $r['outstanding'] ?? 0,
+                $r['avg_repayment_days'] ?? '—',
+                $r['completed_loans'] ?? 0,
+                $r['active_loans'] ?? 0,
+            ];
+        });
+    }
+
+    public function headings(): array
+    {
+        return [
+            'Code', 'Name', 'Area', 'Phone', 'Referred By',
+            'Total Lent (₹)', 'Total Collected (₹)', 'Profit / Loss (₹)', 'Status',
+            'Rating', 'Rating %', 'Recommended Limit', 'Outstanding',
+            'Avg Repayment (days)', 'Completed Loans', 'Active Loans',
+        ];
+    }
+
+    public function title(): string
+    {
+        return 'Customer Profit Report ' . now()->format('Y-m-d');
+    }
+
+    public function styles(Worksheet $sheet): array
+    {
+        return [
+            1 => [
+                'font' => ['bold' => true],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F0F4FF']],
+            ],
+        ];
+    }
+}

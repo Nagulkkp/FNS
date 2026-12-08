@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\SupplierRequest;
+use App\Models\Supplier;
+use App\Services\LedgerService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class SupplierController extends Controller
+{
+    public function __construct(private LedgerService $ledgerService) {}
+
+    public function index(Request $request)
+    {
+        $suppliers = Supplier::search($request->input('search'))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->latest()
+            ->paginate(per_page())
+            ->withQueryString();
+
+        return view('suppliers.index', compact('suppliers'));
+    }
+
+    public function create()
+    {
+        return view('suppliers.create');
+    }
+
+    public function store(SupplierRequest $request): RedirectResponse
+    {
+        $data = $request->validated();
+        $opening = (float) ($data['opening_balance'] ?? 0);
+
+        $supplier = DB::transaction(function () use ($data, $opening) {
+            $supplier = Supplier::create([
+                ...$data,
+                'supplier_code' => $this->generateCode(),
+                'opening_balance' => $opening,
+                'current_balance' => $opening,
+                'created_by' => auth()->id(),
+            ]);
+
+            $this->ledgerService->primaryLedgerFor('supplier', $supplier->id);
+
+            return $supplier;
+        });
+
+        return redirect()->route('suppliers.show', $supplier)
+            ->with('success', 'Supplier created successfully.');
+    }
+
+    public function show(Supplier $supplier)
+    {
+        $transactions = $supplier->transactions()
+            ->with('ledger')
+            ->latest('transaction_date')
+            ->latest('id')
+            ->paginate(15);
+
+        return view('suppliers.show', compact('supplier', 'transactions'));
+    }
+
+    public function edit(Supplier $supplier)
+    {
+        return view('suppliers.edit', compact('supplier'));
+    }
+
+    public function update(SupplierRequest $request, Supplier $supplier): RedirectResponse
+    {
+        $data = $request->validated();
+
+        DB::transaction(function () use ($supplier, $data) {
+            $oldOpening = (float) $supplier->opening_balance;
+            $newOpening = (float) ($data['opening_balance'] ?? 0);
+
+            $supplier->update($data);
+
+            $supplier->current_balance = (float) $supplier->current_balance + ($newOpening - $oldOpening);
+            $supplier->opening_balance = $newOpening;
+            $supplier->save();
+        });
+
+        return redirect()->route('suppliers.show', $supplier)
+            ->with('success', 'Supplier updated successfully.');
+    }
+
+    public function destroy(Supplier $supplier): RedirectResponse
+    {
+        $supplier->delete();
+
+        return redirect()->route('suppliers.index')
+            ->with('success', 'Supplier deleted successfully.');
+    }
+
+    private function generateCode(): string
+    {
+        $next = (Supplier::max('id') ?? 0) + 1;
+
+        return 'SUPP-' . str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+    }
+}

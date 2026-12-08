@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Ledger extends Model
+{
+    /** @use HasFactory<\Database\Factories\LedgerFactory> */
+    use HasFactory;
+
+    protected $fillable = [
+        'ledger_no',
+        'customer_id',
+        'supplier_id',
+        'ledger_type',
+        'is_loan',
+        'total_amount',
+        'principal_amount',
+        'collection_type',
+        'period_days',
+        'start_date',
+        'due_date',
+        'paid_amount',
+        'balance_amount',
+        'status',
+        'remarks',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_loan' => 'boolean',
+            'total_amount' => 'decimal:2',
+            'principal_amount' => 'decimal:2',
+            'period_days' => 'integer',
+            'start_date' => 'date',
+            'due_date' => 'date',
+            'paid_amount' => 'decimal:2',
+            'balance_amount' => 'decimal:2',
+        ];
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function party(): ?Model
+    {
+        return $this->ledger_type === 'customer' ? $this->customer : $this->supplier;
+    }
+
+    public function scopeOfType($query, string $type)
+    {
+        return $query->where('ledger_type', $type);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Loan API
+    |--------------------------------------------------------------------------
+    | A loan is a ledger flagged is_loan=true. It holds exactly one `credit`
+    | (the disbursal) plus `payment`/`debit` collections, so the existing
+    | amount columns already express the loan figures:
+    |   loan_amount given = total_amount, collected = paid_amount,
+    |   remaining = balance_amount.
+    */
+
+    public function scopeLoans($query)
+    {
+        return $query->where('is_loan', true);
+    }
+
+    public function scopeActiveLoans($query)
+    {
+        return $query->where('is_loan', true)->where('status', 'active');
+    }
+
+    /** The single disbursal (credit) transaction for this loan (eager-loadable). */
+    public function disbursalTxn(): HasOne
+    {
+        return $this->hasOne(Transaction::class)
+            ->where('transaction_type', 'credit')
+            ->orderBy('transaction_date')
+            ->orderBy('id');
+    }
+
+    public function disbursal(): ?Transaction
+    {
+        return $this->disbursalTxn()->first();
+    }
+
+    /** Amount given to the customer (the disbursed credit). */
+    public function getLoanAmountAttribute(): float
+    {
+        return (float) $this->total_amount;
+    }
+
+    /** Total collected back (payments + debit adjustments). */
+    public function getCollectedAttribute(): float
+    {
+        return (float) $this->paid_amount;
+    }
+
+    /** Outstanding balance still to be collected. */
+    public function getRemainingAttribute(): float
+    {
+        return (float) $this->balance_amount;
+    }
+
+    /** A loan is overdue when it is active, past due, and still owing. */
+    public function isOverdue(): bool
+    {
+        return $this->is_loan
+            && $this->status === 'active'
+            && $this->due_date
+            && $this->due_date->isPast()
+            && $this->remaining > 0.009;
+    }
+
+    /**
+     * Next expected collection date: one collection cadence after the last
+     * collection (or the start date when nothing has been collected yet).
+     */
+    public function nextDueDate(): ?Carbon
+    {
+        if (! $this->is_loan || $this->status !== 'active') {
+            return null;
+        }
+
+        $step = $this->collection_type === 'weekly' ? 7 : 1;
+
+        $lastCollection = $this->transactions()
+            ->where('is_active', true)
+            ->whereIn('transaction_type', ['payment', 'debit'])
+            ->max('transaction_date');
+
+        $base = $lastCollection
+            ? Carbon::parse($lastCollection)
+            : ($this->start_date ? $this->start_date->copy() : null);
+
+        return $base?->copy()->addDays($step);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'completed' => 'Completed',
+            'inactive' => 'Inactive',
+            default => $this->isOverdue() ? 'Overdue' : 'Active',
+        };
+    }
+}
