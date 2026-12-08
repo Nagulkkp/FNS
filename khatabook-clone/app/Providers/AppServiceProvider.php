@@ -28,11 +28,7 @@ class AppServiceProvider extends ServiceProvider
         Paginator::defaultSimpleView('vendor.pagination.custom-simple');
 
         View::composer('*', function ($view) {
-            static $appSetting = null;
-            if ($appSetting === null) {
-                $appSetting = Setting::current();
-            }
-            $view->with('appSetting', $appSetting);
+            $view->with('appSetting', Setting::current());
         });
 
         // Admin has unrestricted access to every ability.

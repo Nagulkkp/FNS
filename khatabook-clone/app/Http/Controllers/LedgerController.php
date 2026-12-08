@@ -54,8 +54,9 @@ class LedgerController extends Controller
     {
         $ledger->load(['customer', 'supplier']);
 
-        // Running balance statement (oldest first).
+        // Running balance statement (oldest first, active transactions only).
         $entries = $ledger->transactions()
+            ->where('is_active', true)
             ->orderBy('transaction_date')
             ->orderBy('id')
             ->get();
@@ -77,6 +78,7 @@ class LedgerController extends Controller
     public function destroy(Ledger $ledger): RedirectResponse
     {
         $ledger->delete();
+        $this->ledgerService->recalculateParty($ledger);
 
         return redirect()->route('ledgers.index')
             ->with('success', 'Ledger deleted successfully.');

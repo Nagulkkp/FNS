@@ -164,6 +164,48 @@ class Ledger extends Model
         return $base?->copy()->addDays($step);
     }
 
+    /** SQL expression for effective lent principal (actual principal or 80% of total). */
+    public static function effectivePrincipalSql(): string
+    {
+        return 'CASE WHEN principal_amount > 0 THEN principal_amount ELSE total_amount * 0.8 END';
+    }
+
+    /**
+     * Batch-compute next expected collection date (Y-m-d or null) for active loans.
+     *
+     * @param  \Illuminate\Support\Collection<int, self>  $loans
+     * @return array<int, ?string>
+     */
+    public static function nextDueDatesFor($loans): array
+    {
+        $activeIds = $loans->where('status', 'active')->pluck('id')->all();
+        if (empty($activeIds)) {
+            return [];
+        }
+
+        $lastByLoan = Transaction::query()
+            ->selectRaw('ledger_id, MAX(transaction_date) as last_date')
+            ->where('is_active', true)
+            ->whereIn('transaction_type', ['payment', 'debit'])
+            ->whereIn('ledger_id', $activeIds)
+            ->groupBy('ledger_id')
+            ->pluck('last_date', 'ledger_id');
+
+        $out = [];
+        foreach ($loans as $loan) {
+            if ($loan->status !== 'active') {
+                $out[$loan->id] = null;
+                continue;
+            }
+            $step = $loan->collection_type === 'weekly' ? 7 : 1;
+            $last = $lastByLoan->get($loan->id);
+            $base = $last ? Carbon::parse($last) : ($loan->start_date ? $loan->start_date->copy() : null);
+            $out[$loan->id] = $base?->copy()->addDays($step)->toDateString();
+        }
+
+        return $out;
+    }
+
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {

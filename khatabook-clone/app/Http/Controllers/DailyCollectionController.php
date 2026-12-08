@@ -137,9 +137,9 @@ class DailyCollectionController extends Controller
                 });
         }
 
-        $nextDue     = $this->nextDueDates($loans);
-        $summary     = $this->summary($loans);
-        $areas       = Area::ordered()->get();
+        $nextDue     = Ledger::nextDueDatesFor($loans);
+        $summary     = $this->summary($loans, $nextDue);
+        $areas       = Area::allOrdered();
         $grandTotals = [
             'loan'      => (float) $loans->sum('total_amount'),
             'paid'      => (float) $loans->sum('paid_amount'),
@@ -344,67 +344,28 @@ class DailyCollectionController extends Controller
     }
 
     /**
-     * Per-loan next due date (batched last-collection lookup), keyed by loan id.
-     *
-     * @return array<int, ?string>
-     */
-    private function nextDueDates($loans): array
-    {
-        $ids = $loans->pluck('id')->all();
-        if (empty($ids)) {
-            return [];
-        }
-
-        $lastByLoan = Transaction::query()
-            ->selectRaw('ledger_id, MAX(transaction_date) as last_date')
-            ->where('is_active', true)
-            ->whereIn('transaction_type', ['payment', 'debit'])
-            ->whereIn('ledger_id', $ids)
-            ->groupBy('ledger_id')
-            ->pluck('last_date', 'ledger_id');
-
-        $out = [];
-        foreach ($loans as $loan) {
-            if ($loan->status !== 'active') {
-                $out[$loan->id] = null;
-                continue;
-            }
-            $step = $loan->collection_type === 'weekly' ? 7 : 1;
-            $last = $lastByLoan->get($loan->id);
-            $base = $last ? Carbon::parse($last) : ($loan->start_date ? $loan->start_date->copy() : null);
-            $out[$loan->id] = $base?->copy()->addDays($step)->toDateString();
-        }
-
-        return $out;
-    }
-
-    /**
      * Summary-card figures. The active/outstanding totals reflect the filtered
      * set; today's collection is global.
      */
-    private function summary($loans): array
+    private function summary($loans, ?array $nextDue = null): array
     {
         $active = $loans->where('status', 'active');
 
-        $todaysCollection = (float) Transaction::query()
+        $todayTotals = Transaction::query()
             ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
             ->where('ledgers.is_loan', true)
             ->where('transactions.is_active', true)
-            ->where('transactions.transaction_type', 'payment')
+            ->whereIn('transactions.transaction_type', ['payment', 'credit'])
             ->whereDate('transactions.transaction_date', today())
-            ->sum('transactions.amount');
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'payment' THEN transactions.amount ELSE 0 END), 0) as collected")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as given")
+            ->first();
 
-        // Loan amount disbursed (given) today across all loans.
-        $todaysGiven = (float) Transaction::query()
-            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-            ->where('ledgers.is_loan', true)
-            ->where('transactions.is_active', true)
-            ->where('transactions.transaction_type', 'credit')
-            ->whereDate('transactions.transaction_date', today())
-            ->sum('transactions.amount');
+        $todaysCollection = (float) ($todayTotals->collected ?? 0);
+        $todaysGiven      = (float) ($todayTotals->given ?? 0);
 
         // Expected today = per-loan installment for active loans due today/overdue.
-        $nextDue = $this->nextDueDates($loans);
+        $nextDue ??= Ledger::nextDueDatesFor($loans);
         $expectedToday = 0.0;
         foreach ($active as $loan) {
             $due = $nextDue[$loan->id] ?? null;

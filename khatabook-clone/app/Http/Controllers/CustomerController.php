@@ -34,46 +34,10 @@ class CustomerController extends Controller
         $query = Customer::with('area')
             ->select('customers.*')
             ->addSelect([
-                'last_txn_at' => Transaction::select('transactions.created_at')
+                'last_txn_at' => Transaction::selectRaw('MAX(transactions.created_at)')
                     ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
                     ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->orderByDesc('transactions.created_at')
-                    ->limit(1),
-                'last_txn_no' => Transaction::select('transaction_no')
-                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->orderByDesc('transactions.created_at')
-                    ->limit(1),
-                'last_txn_type' => Transaction::select('transaction_type')
-                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->orderByDesc('transactions.created_at')
-                    ->limit(1),
-                'last_payment_method' => Transaction::select('payment_method')
-                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->orderByDesc('transactions.created_at')
-                    ->limit(1),
-                'last_txn_amount' => Transaction::select('amount')
-                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->orderByDesc('transactions.created_at')
-                    ->limit(1),
-                'total_given' => Transaction::selectRaw('COALESCE(SUM(amount), 0)')
-                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->where('transactions.transaction_type', 'credit'),
-                'total_collected' => Transaction::selectRaw('COALESCE(SUM(amount), 0)')
-                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->whereColumn('ledgers.customer_id', 'customers.id')
-                    ->where('transactions.is_active', true)
-                    ->where('transactions.transaction_type', 'payment'),
+                    ->where('transactions.is_active', true),
             ])
             ->search($request->input('search'))
             ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
@@ -105,11 +69,12 @@ class CustomerController extends Controller
         $customers = $query->paginate(per_page())->withQueryString();
 
         $customerIds = $customers->pluck('id')->all();
+        $this->hydratePageStats($customers, $customerIds);
         $returnPercentages = $this->computeReturnPercentages($customerIds);
         $ratings = $this->ratingService->byIds($customerIds);
 
-        // Filter-aware totals: same visibility/area/missing/search filters as main list
-        $totalsBase = Customer::query()
+        // Filter-aware totals: single aggregate query with same visibility/area/missing/search filters
+        $totalsAgg = Customer::query()
             ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
             ->when(! $hiddenOnly && ! $showHidden, fn ($q) => $q->visible())
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
@@ -117,10 +82,13 @@ class CustomerController extends Controller
                 fn ($q) => $q->where('status', 'active'))
             ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
             ->when($request->boolean('missing'), fn ($q) => $q->where('has_missing_amount', true))
-            ->search($request->input('search'));
+            ->search($request->input('search'))
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+            ->first();
 
-        $youllGiveTotal = abs((float) (clone $totalsBase)->where('current_balance', '<', 0)->sum('current_balance'));
-        $youllGetTotal  = (float) (clone $totalsBase)->where('current_balance', '>', 0)->sum('current_balance');
+        $youllGiveTotal = (float) ($totalsAgg->give_total ?? 0);
+        $youllGetTotal  = (float) ($totalsAgg->get_total ?? 0);
 
         // AJAX (filter / search / pagination) — return only the pieces that change.
         if ($request->ajax()) {
@@ -136,9 +104,62 @@ class CustomerController extends Controller
             ]);
         }
 
-        $areas = Area::ordered()->get();
+        $areas = Area::allOrdered();
 
         return view('customers.index', compact('customers', 'areas', 'youllGiveTotal', 'youllGetTotal', 'returnPercentages', 'ratings', 'showHidden', 'hiddenOnly'));
+    }
+
+    /**
+     * Batch-hydrate per-customer totals and latest transaction metadata for the
+     * paginated page only (avoids running 6 correlated subqueries across all rows).
+     */
+    private function hydratePageStats($customers, array $customerIds): void
+    {
+        if (empty($customerIds)) {
+            return;
+        }
+
+        $sums = DB::table('transactions')
+            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+            ->whereIn('ledgers.customer_id', $customerIds)
+            ->where('transactions.is_active', true)
+            ->whereIn('transactions.transaction_type', ['credit', 'payment'])
+            ->groupBy('ledgers.customer_id')
+            ->selectRaw('ledgers.customer_id')
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as total_given")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'payment' THEN transactions.amount ELSE 0 END), 0) as total_collected")
+            ->get()
+            ->keyBy('customer_id');
+
+        $ranked = DB::table('transactions')
+            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+            ->whereIn('ledgers.customer_id', $customerIds)
+            ->where('transactions.is_active', true)
+            ->select([
+                'ledgers.customer_id',
+                'transactions.transaction_no',
+                'transactions.transaction_type',
+                'transactions.payment_method',
+                'transactions.amount',
+            ])
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY ledgers.customer_id ORDER BY transactions.created_at DESC, transactions.id DESC) as rn');
+
+        $latest = DB::query()
+            ->fromSub($ranked, 'ranked_txns')
+            ->where('rn', 1)
+            ->get()
+            ->keyBy('customer_id');
+
+        foreach ($customers as $c) {
+            $s = $sums->get($c->id);
+            $l = $latest->get($c->id);
+            $c->total_given         = $s->total_given ?? 0;
+            $c->total_collected     = $s->total_collected ?? 0;
+            $c->last_txn_no         = $l->transaction_no ?? null;
+            $c->last_txn_type       = $l->transaction_type ?? null;
+            $c->last_payment_method = $l->payment_method ?? null;
+            $c->last_txn_amount     = $l->amount ?? null;
+        }
     }
 
     private function computeReturnPercentages(array $customerIds): array
@@ -147,54 +168,61 @@ class CustomerController extends Controller
             return [];
         }
 
-        $txns = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+        $txns = DB::table('transactions')
+            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
             ->whereIn('ledgers.customer_id', $customerIds)
             ->where('transactions.is_active', true)
             ->whereIn('transactions.transaction_type', ['credit', 'payment'])
-            ->select('ledgers.customer_id', 'transactions.transaction_type', 'transactions.transaction_date', 'transactions.amount')
+            ->select('ledgers.customer_id', 'transactions.transaction_type', 'transactions.transaction_date')
             ->orderBy('transactions.transaction_date')
+            ->orderBy('transactions.transaction_type') // 'credit' before 'payment' on same date
             ->get()
             ->groupBy('customer_id');
 
+        $dayTsCache = [];
+        $toDay = static function (mixed $date) use (&$dayTsCache): int {
+            $key = substr((string) $date, 0, 10);
+
+            return $dayTsCache[$key] ??= (int) (strtotime($key . ' UTC') / 86400);
+        };
+
         $result = [];
         foreach ($customerIds as $cid) {
-            $customerTxns = $txns->get($cid, collect());
-            $credits  = $customerTxns->where('transaction_type', 'credit')->sortBy('transaction_date')->values();
-            $payments = $customerTxns->where('transaction_type', 'payment')->sortBy('transaction_date')->values();
-
-            if ($credits->isEmpty()) {
+            $customerTxns = $txns->get($cid);
+            if (! $customerTxns || $customerTxns->isEmpty()) {
                 $result[$cid] = null;
                 continue;
             }
 
-            if ($payments->isEmpty()) {
-                $result[$cid] = 0;
-                continue;
-            }
+            $hasCredit     = false;
+            $hasPayment    = false;
+            $lastCreditDay = null;
+            $totalDays     = 0;
+            $count         = 0;
 
-            $totalDays = 0;
-            $count     = 0;
-
-            foreach ($payments as $payment) {
-                $payDate = Carbon::parse($payment->transaction_date);
-                $prior   = $credits->filter(
-                    fn ($c) => Carbon::parse($c->transaction_date)->lte($payDate)
-                )->last();
-
-                if ($prior) {
-                    $totalDays += Carbon::parse($prior->transaction_date)->diffInDays($payDate);
-                    $count++;
+            foreach ($customerTxns as $txn) {
+                $day = $toDay($txn->transaction_date);
+                if ($txn->transaction_type === 'credit') {
+                    $hasCredit     = true;
+                    $lastCreditDay = $day;
+                } else {
+                    $hasPayment = true;
+                    if ($lastCreditDay !== null) {
+                        $totalDays += $day - $lastCreditDay;
+                        $count++;
+                    }
                 }
             }
 
-            if ($count === 0) {
+            if (! $hasCredit) {
+                $result[$cid] = null;
+            } elseif (! $hasPayment || $count === 0) {
                 $result[$cid] = 0;
-                continue;
+            } else {
+                $avgDays      = $totalDays / $count;
+                $pct          = $avgDays <= 100 ? 100 : (int) round(10000 / $avgDays);
+                $result[$cid] = max(0, min(100, $pct));
             }
-
-            $avgDays      = $totalDays / $count;
-            $pct          = $avgDays <= 100 ? 100 : (int) round(100 * 100 / $avgDays);
-            $result[$cid] = max(0, min(100, $pct));
         }
 
         return $result;
@@ -202,7 +230,7 @@ class CustomerController extends Controller
 
     public function create()
     {
-        $areas = Area::ordered()->get();
+        $areas = Area::allOrdered();
         return view('customers.create', compact('areas'));
     }
 
@@ -304,7 +332,7 @@ class CustomerController extends Controller
 
     public function edit(Customer $customer)
     {
-        $areas = Area::ordered()->get();
+        $areas = Area::allOrdered();
         return view('customers.edit', compact('customer', 'areas'));
     }
 
@@ -397,26 +425,27 @@ class CustomerController extends Controller
 
         $ratings = $this->ratingService->byIds($customers->pluck('id')->all());
 
-        $areas     = Area::ordered()->get();
+        $areas     = Area::allOrdered();
         $referrers = Customer::whereNotNull('referred_by')
                         ->distinct()->pluck('referred_by')->sort()->values();
 
-        $profitSql = 'SUM(paid_amount) - SUM(CASE WHEN principal_amount > 0 THEN principal_amount ELSE total_amount * 0.8 END)';
+        $principalExpr = Ledger::effectivePrincipalSql();
+        $profitAgg = DB::query()
+            ->fromSub(
+                DB::table('ledgers')
+                    ->selectRaw("customer_id, SUM(paid_amount) - SUM({$principalExpr}) as net_profit")
+                    ->where('is_loan', true)
+                    ->groupBy('customer_id'),
+                'lp'
+            )
+            ->selectRaw('SUM(CASE WHEN net_profit > 0 THEN 1 ELSE 0 END) as profitable_count')
+            ->selectRaw('SUM(CASE WHEN net_profit <= 0 THEN 1 ELSE 0 END) as loss_count')
+            ->first();
 
         $stats = [
             'nill'       => Customer::where('has_missing_amount', true)->count(),
-            'profitable' => DB::table('ledgers')
-                            ->selectRaw('customer_id')
-                            ->where('is_loan', true)
-                            ->groupBy('customer_id')
-                            ->havingRaw("{$profitSql} > 0")
-                            ->get()->count(),
-            'loss'       => DB::table('ledgers')
-                            ->selectRaw('customer_id')
-                            ->where('is_loan', true)
-                            ->groupBy('customer_id')
-                            ->havingRaw("{$profitSql} <= 0")
-                            ->get()->count(),
+            'profitable' => (int) ($profitAgg->profitable_count ?? 0),
+            'loss'       => (int) ($profitAgg->loss_count ?? 0),
         ];
 
         return view('customers.report', compact('customers', 'areas', 'referrers', 'stats', 'ratings'));
@@ -434,6 +463,11 @@ class CustomerController extends Controller
 
         return response()->streamDownload(function () use ($customers, $ratings) {
             $out = fopen('php://output', 'w');
+            $csvSafe = static function (mixed $v): string {
+                $s = (string) ($v ?? '');
+
+                return preg_match('/^[=+\-@\t\r]/', $s) ? "'" . $s : $s;
+            };
             fputcsv($out, [
                 'Code', 'Name', 'Area', 'Phone', 'Referred By',
                 'Total Lent', 'Total Collected', 'Profit / Loss',
@@ -443,11 +477,11 @@ class CustomerController extends Controller
             foreach ($customers as $c) {
                 $r = $ratings[$c->id] ?? [];
                 fputcsv($out, [
-                    $c->customer_code,
-                    party_name($c),
-                    $c->area?->code,
-                    $c->phone,
-                    $c->referred_by,
+                    $csvSafe($c->customer_code),
+                    $csvSafe(party_name($c)),
+                    $csvSafe($c->area?->code),
+                    $csvSafe($c->phone),
+                    $csvSafe($c->referred_by),
                     round((float) $c->total_lent, 2),
                     round((float) $c->total_collected, 2),
                     round((float) $c->loan_profit, 2),
@@ -495,7 +529,7 @@ class CustomerController extends Controller
      */
     private function reportQuery(Request $request)
     {
-        $principalExpr = 'CASE WHEN principal_amount > 0 THEN principal_amount ELSE total_amount * 0.8 END';
+        $principalExpr = Ledger::effectivePrincipalSql();
 
         $query = Customer::with('area')->visible()
             ->addSelect([

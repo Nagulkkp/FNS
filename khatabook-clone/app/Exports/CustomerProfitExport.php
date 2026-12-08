@@ -46,9 +46,11 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
 
     public function headings(): array
     {
+        $sym = currency_symbol();
+
         return [
             'Code', 'Name', 'Area', 'Phone', 'Referred By',
-            'Total Lent (₹)', 'Total Collected (₹)', 'Profit / Loss (₹)', 'Status',
+            "Total Lent ({$sym})", "Total Collected ({$sym})", "Profit / Loss ({$sym})", 'Status',
             'Rating', 'Rating %', 'Recommended Limit', 'Outstanding',
             'Avg Repayment (days)', 'Completed Loans', 'Active Loans',
         ];

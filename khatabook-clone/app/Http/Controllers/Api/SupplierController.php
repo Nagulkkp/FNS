@@ -51,9 +51,20 @@ class SupplierController extends Controller
 
     public function update(SupplierRequest $request, Supplier $supplier)
     {
-        $supplier->update($request->validated());
+        $data = $request->validated();
 
-        return new SupplierResource($supplier);
+        DB::transaction(function () use ($supplier, $data) {
+            $oldOpening = (float) $supplier->opening_balance;
+            $newOpening = (float) ($data['opening_balance'] ?? $oldOpening);
+
+            $supplier->update($data);
+
+            $supplier->current_balance = (float) $supplier->current_balance + ($newOpening - $oldOpening);
+            $supplier->opening_balance = $newOpening;
+            $supplier->save();
+        });
+
+        return new SupplierResource($supplier->fresh());
     }
 
     public function destroy(Supplier $supplier)

@@ -13,6 +13,7 @@ use App\Services\KhatabookPdfImporter;
 use App\Services\LedgerService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
@@ -106,6 +107,7 @@ class ImportController extends Controller
 
             // Drop routes/areas this import created that no longer hold any customer.
             Area::where('pdf_import_id', $pdfImport->id)->doesntHave('customers')->delete();
+            Area::clearCache();
         });
 
         if ($pdfImport->stored_path) {
@@ -219,7 +221,10 @@ class ImportController extends Controller
             if ($targets['ledgers']      ?? false) Ledger::query()->delete();
             if ($targets['transactions'] ?? false) Transaction::query()->delete();
             if ($targets['reminders']    ?? false) Reminder::query()->delete();
-            if ($targets['areas']        ?? false) Area::query()->delete();
+            if ($targets['areas']        ?? false) {
+                Area::query()->delete();
+                Area::clearCache();
+            }
         });
 
         $labels  = ['areas' => 'Areas', 'customers' => 'Customers', 'ledgers' => 'Ledgers', 'transactions' => 'Transactions', 'reminders' => 'Reminders'];

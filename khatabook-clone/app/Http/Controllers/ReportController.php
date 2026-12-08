@@ -23,10 +23,15 @@ class ReportController extends Controller
             $request->filled('area_id') ? (int) $request->area_id : null,
         );
 
-        $youllGive = abs((float) Customer::visible()->where('current_balance', '<', 0)->sum('current_balance'));
-        $youllGet  = (float) Customer::visible()->where('current_balance', '>', 0)->sum('current_balance');
+        $balanceAgg = Customer::visible()
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+            ->first();
 
-        $areas = Area::ordered()->get();
+        $youllGive = (float) ($balanceAgg->give_total ?? 0);
+        $youllGet  = (float) ($balanceAgg->get_total ?? 0);
+
+        $areas = Area::allOrdered();
 
         return view('reports.index', compact('report', 'youllGive', 'youllGet', 'areas'));
     }
@@ -37,6 +42,7 @@ class ReportController extends Controller
             $request->input('period', 'monthly'),
             $request->input('from'),
             $request->input('to'),
+            $request->filled('area_id') ? (int) $request->area_id : null,
         );
 
         $pdf = Pdf::loadView('reports.pdf', [
@@ -53,6 +59,7 @@ class ReportController extends Controller
             $request->input('period', 'monthly'),
             $request->input('from'),
             $request->input('to'),
+            $request->filled('area_id') ? (int) $request->area_id : null,
         );
 
         return Excel::download(

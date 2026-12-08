@@ -3,9 +3,23 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class Setting extends Model
 {
+    public const CACHE_KEY = 'app_setting_current';
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => static::clearCache());
+        static::deleted(fn () => static::clearCache());
+    }
+
+    public static function clearCache(): void
+    {
+        app()->forgetInstance(self::CACHE_KEY);
+        Cache::forget(self::CACHE_KEY);
+    }
     protected $fillable = [
         'company_name',
         'display_name',
@@ -35,6 +49,28 @@ class Setting extends Model
      */
     public static function current(): self
     {
-        return static::firstOrCreate(['id' => 1]);
+        if (app()->bound(self::CACHE_KEY)) {
+            return app()->make(self::CACHE_KEY);
+        }
+
+        $attrs = Cache::rememberForever(
+            self::CACHE_KEY,
+            fn () => static::firstOrCreate(['id' => 1])->getAttributes()
+        );
+
+        if (is_array($attrs)) {
+            $instance = new static();
+            $instance->setRawAttributes($attrs, true);
+            $instance->exists = true;
+            app()->instance(self::CACHE_KEY, $instance);
+
+            return $instance;
+        }
+
+        Cache::forget(self::CACHE_KEY);
+        $instance = static::firstOrCreate(['id' => 1]);
+        app()->instance(self::CACHE_KEY, $instance);
+
+        return $instance;
     }
 }

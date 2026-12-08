@@ -39,7 +39,10 @@ class KhatabookPdfImporter
     ];
 
     private array $customerCache = [];
+    private array $ledgerCache   = [];
+    private array $touchedLedgers = [];
     private ?int  $customerSeq   = null;
+    private ?int  $txnSeq        = null;
 
     /** Import this batch belongs to (used to tag created records for later cleanup) */
     private ?int  $pdfImportId   = null;
@@ -58,7 +61,12 @@ class KhatabookPdfImporter
 
     public function import(string $pdfPath, int $userId, ?int $pdfImportId = null): array
     {
-        $this->pdfImportId = $pdfImportId;
+        $this->pdfImportId   = $pdfImportId;
+        $this->customerCache = [];
+        $this->ledgerCache   = [];
+        $this->touchedLedgers = [];
+        $this->customerSeq   = null;
+        $this->txnSeq        = null;
         $this->loadAreaCodes();
 
         $text = $this->extractText($pdfPath);
@@ -75,6 +83,11 @@ class KhatabookPdfImporter
         DB::transaction(function () use ($rows, $knownRawNames, $userId) {
             foreach ($rows as $row) {
                 $this->importRow($row, $knownRawNames, $userId);
+            }
+
+            // Recalculate each touched ledger & owning party ONCE instead of per row.
+            foreach ($this->touchedLedgers as $ledger) {
+                $this->ledgerService->recalculate($ledger->fresh());
             }
         });
 
@@ -477,18 +490,28 @@ class KhatabookPdfImporter
         $txnType = $row['debit'] > 0 ? 'credit' : 'payment';
         $amount  = $row['debit'] > 0 ? $row['debit'] : $row['credit'];
 
-        $ledger = $this->ledgerService->primaryLedgerFor('customer', $customer->id);
+        $ledger = $this->ledgerCache[$customer->id]
+            ??= $this->ledgerService->primaryLedgerFor('customer', $customer->id);
 
-        $this->transactionService->record([
+        if ($this->txnSeq === null) {
+            $this->txnSeq = (int) (Transaction::max('id') ?? 0);
+        }
+        $this->txnSeq++;
+
+        Transaction::create([
+            'transaction_no'   => 'TXN-' . str_pad((string) $this->txnSeq, 8, '0', STR_PAD_LEFT),
             'ledger_id'        => $ledger->id,
             'transaction_type' => $txnType,
             'amount'           => $amount,
             'payment_method'   => 'cash',
             'transaction_date' => $row['date']->toDateString(),
             'note'             => $note,
+            'is_active'        => true,
             'created_by'       => $userId,
             'pdf_import_id'    => $this->pdfImportId,
         ]);
+
+        $this->touchedLedgers[$ledger->id] = $ledger;
 
         $this->results['transactions_imported']++;
 

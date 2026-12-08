@@ -32,7 +32,7 @@ class TransactionController extends Controller
             ->paginate(per_page())
             ->withQueryString();
 
-        $areas = Area::ordered()->get();
+        $areas = Area::allOrdered();
 
         // Per-entry loan balance: the amount still owed on the loan *as of* each
         // transaction, so every row shows its historical balance rather than the
@@ -109,7 +109,7 @@ class TransactionController extends Controller
     {
         $this->service->update($transaction, $request->validated());
 
-        $redirectTo = $request->input('redirect_to', route('transactions.index'));
+        $redirectTo = $this->safeRedirectUrl($request->input('redirect_to'), route('transactions.index'));
 
         return redirect($redirectTo)->with('success', 'Transaction updated successfully.');
     }
@@ -118,9 +118,30 @@ class TransactionController extends Controller
     {
         $this->service->delete($transaction);
 
-        $redirectTo = $request->input('redirect_to', route('transactions.index'));
+        $redirectTo = $this->safeRedirectUrl($request->input('redirect_to'), route('transactions.index'));
 
         return redirect($redirectTo)->with('success', 'Transaction deleted successfully.');
+    }
+
+    /**
+     * Allow only same-origin or relative redirects to prevent open redirects.
+     */
+    private function safeRedirectUrl(?string $target, string $fallback): string
+    {
+        if (! $target) {
+            return $fallback;
+        }
+
+        if (str_starts_with($target, '/') && ! str_starts_with($target, '//')) {
+            return $target;
+        }
+
+        $appUrl = rtrim(url('/'), '/');
+        if ($target === $appUrl || str_starts_with($target, $appUrl . '/')) {
+            return $target;
+        }
+
+        return $fallback;
     }
 
     public function toggleActive(Transaction $transaction): RedirectResponse

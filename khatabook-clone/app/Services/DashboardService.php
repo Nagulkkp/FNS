@@ -6,36 +6,58 @@ use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Supplier;
 use App\Models\Transaction;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
     /**
-     * Headline statistics for the dashboard cards.
+     * Headline statistics for the dashboard cards (consolidated aggregate queries).
      */
     public function stats(): array
     {
+        $customerAgg = Customer::visible()
+            ->selectRaw('COUNT(*) as total_customers')
+            ->selectRaw('COALESCE(SUM(current_balance), 0) as outstanding_balance')
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as youll_get')
+            ->first();
+
+        $txnAgg = Transaction::excludeHidden()
+            ->active()
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as total_credit")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END), 0) as total_debit")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END), 0) as total_collection")
+            ->first();
+
+        $loanAgg = Ledger::loans()
+            ->selectRaw("SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_loans")
+            ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_loans")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'active' THEN balance_amount ELSE 0 END), 0) as loan_outstanding")
+            ->first();
+
+        $todaysCollection = (float) Transaction::query()
+            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+            ->where('ledgers.is_loan', true)
+            ->where('transactions.is_active', true)
+            ->where('transactions.transaction_type', 'payment')
+            ->whereDate('transactions.transaction_date', today())
+            ->sum('transactions.amount');
+
         return [
-            'total_customers'    => Customer::visible()->count(),
+            'total_customers'    => (int) ($customerAgg->total_customers ?? 0),
             'total_suppliers'    => Supplier::count(),
-            'total_credit'       => (float) Transaction::excludeHidden()->active()->where('transaction_type', 'credit')->sum('amount'),
-            'total_debit'        => (float) Transaction::excludeHidden()->active()->where('transaction_type', 'debit')->sum('amount'),
-            'total_collection'   => (float) Transaction::excludeHidden()->active()->where('transaction_type', 'payment')->sum('amount'),
-            'outstanding_balance'=> (float) Customer::visible()->sum('current_balance'),
-            'youll_give'         => abs((float) Customer::visible()->where('current_balance', '<', 0)->sum('current_balance')),
-            'youll_get'          => (float) Customer::visible()->where('current_balance', '>', 0)->sum('current_balance'),
+            'total_credit'       => (float) ($txnAgg->total_credit ?? 0),
+            'total_debit'        => (float) ($txnAgg->total_debit ?? 0),
+            'total_collection'   => (float) ($txnAgg->total_collection ?? 0),
+            'outstanding_balance'=> (float) ($customerAgg->outstanding_balance ?? 0),
+            'youll_give'         => (float) ($customerAgg->youll_give ?? 0),
+            'youll_get'          => (float) ($customerAgg->youll_get ?? 0),
 
             // Loan-collection metrics
-            'active_loans'       => Ledger::activeLoans()->count(),
-            'completed_loans'    => Ledger::loans()->where('status', 'completed')->count(),
-            'loan_outstanding'   => (float) Ledger::activeLoans()->sum('balance_amount'),
-            'todays_collection'  => (float) Transaction::query()
-                ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                ->where('ledgers.is_loan', true)
-                ->where('transactions.is_active', true)
-                ->where('transactions.transaction_type', 'payment')
-                ->whereDate('transactions.transaction_date', today())
-                ->sum('transactions.amount'),
+            'active_loans'       => (int) ($loanAgg->active_loans ?? 0),
+            'completed_loans'    => (int) ($loanAgg->completed_loans ?? 0),
+            'loan_outstanding'   => (float) ($loanAgg->loan_outstanding ?? 0),
+            'todays_collection'  => $todaysCollection,
         ];
     }
 
@@ -45,11 +67,16 @@ class DashboardService
     public function monthlyChart(): array
     {
         $start = now()->copy()->subMonths(11)->startOfMonth();
+        $driver = DB::connection()->getDriverName();
+        $ymExpr = $driver === 'sqlite'
+            ? "strftime('%Y-%m', transaction_date)"
+            : "DATE_FORMAT(transaction_date, '%Y-%m')";
 
         $data = Transaction::query()
+            ->excludeHidden()
             ->where('is_active', true)
             ->where('transaction_date', '>=', $start->toDateString())
-            ->selectRaw("DATE_FORMAT(transaction_date, '%Y-%m') as ym")
+            ->selectRaw("{$ymExpr} as ym")
             ->selectRaw("SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END) as credit")
             ->selectRaw("SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END) as debit")
             ->selectRaw("SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END) as payment")

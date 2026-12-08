@@ -39,10 +39,16 @@ class ReportService
 
         $transactions = (clone $query)->orderBy('transaction_date')->orderBy('id')->get();
 
-        $creditTotal = (float) (clone $query)->where('transaction_type', 'credit')->sum('amount');
-        $debitTotal = (float) (clone $query)->where('transaction_type', 'debit')->sum('amount');
-        $collectionTotal = (float) (clone $query)->where('transaction_type', 'payment')->sum('amount');
-        $balanceTotal = $creditTotal - $debitTotal - $collectionTotal;
+        $totals = (clone $query)
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as credit_total")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END), 0) as debit_total")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END), 0) as collection_total")
+            ->first();
+
+        $creditTotal     = (float) ($totals->credit_total ?? 0);
+        $debitTotal      = (float) ($totals->debit_total ?? 0);
+        $collectionTotal = (float) ($totals->collection_total ?? 0);
+        $balanceTotal    = $creditTotal - $debitTotal - $collectionTotal;
 
         return [
             'period' => $period ?? 'monthly',

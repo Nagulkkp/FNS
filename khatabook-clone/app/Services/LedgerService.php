@@ -63,10 +63,15 @@ class LedgerService
      */
     public function recalculate(Ledger $ledger): void
     {
-        $base = $ledger->transactions()->where('is_active', true);
-        $credits = (float) (clone $base)->where('transaction_type', 'credit')->sum('amount');
-        $debits = (float) (clone $base)->where('transaction_type', 'debit')->sum('amount');
-        $payments = (float) (clone $base)->where('transaction_type', 'payment')->sum('amount');
+        $totals = $ledger->transactions()
+            ->where('is_active', true)
+            ->selectRaw('transaction_type, COALESCE(SUM(amount), 0) as total')
+            ->groupBy('transaction_type')
+            ->pluck('total', 'transaction_type');
+
+        $credits = (float) ($totals['credit'] ?? 0);
+        $debits = (float) ($totals['debit'] ?? 0);
+        $payments = (float) ($totals['payment'] ?? 0);
 
         $ledger->total_amount = $credits;
         $ledger->paid_amount = $debits + $payments;

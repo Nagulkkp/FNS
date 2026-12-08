@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Area;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class AreaController extends Controller
 {
@@ -67,6 +68,8 @@ class AreaController extends Controller
         foreach ($request->order as $position => $id) {
             Area::where('id', $id)->update(['sort_order' => $position + 1]);
         }
+
+        Area::clearCache();
 
         return response()->json(['ok' => true]);
     }

@@ -51,6 +51,7 @@ class Supplier extends Model
     public function calculatedBalance(): float
     {
         $totals = $this->transactions()
+            ->where('transactions.is_active', true)
             ->selectRaw('transaction_type, COALESCE(SUM(amount), 0) as total')
             ->groupBy('transaction_type')
             ->pluck('total', 'transaction_type');

@@ -16,7 +16,8 @@ class CustomerController extends Controller
 
     public function index(Request $request)
     {
-        $customers = Customer::search($request->input('search'))
+        $customers = Customer::visible()
+            ->search($request->input('search'))
             ->latest()
             ->paginate($request->integer('per_page', 15));
 
@@ -51,9 +52,20 @@ class CustomerController extends Controller
 
     public function update(CustomerRequest $request, Customer $customer)
     {
-        $customer->update($request->validated());
+        $data = $request->validated();
 
-        return new CustomerResource($customer);
+        DB::transaction(function () use ($customer, $data) {
+            $oldOpening = (float) $customer->opening_balance;
+            $newOpening = (float) ($data['opening_balance'] ?? $oldOpening);
+
+            $customer->update($data);
+
+            $customer->current_balance = (float) $customer->current_balance + ($newOpening - $oldOpening);
+            $customer->opening_balance = $newOpening;
+            $customer->save();
+        });
+
+        return new CustomerResource($customer->fresh());
     }
 
     public function destroy(Customer $customer)

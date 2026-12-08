@@ -37,10 +37,10 @@ class ImportKhatabook extends Command
 
         $this->newLine();
         $this->table(['Metric', 'Count'], [
-            ['Customers created',    $results['customers_created']],
-            ['Transactions imported', $results['transactions_imported']],
-            ['Duplicates skipped',   $results['duplicates_skipped']],
-            ['Parse errors',         $results['parse_errors']],
+            ['Customers created',     $results['customers_created'] ?? 0],
+            ['Transactions imported', $results['transactions_imported'] ?? 0],
+            ['Duplicates skipped',    $results['duplicates_skipped'] ?? 0],
+            ['Parse errors',          $results['parse_errors'] ?? 0],
         ]);
 
         if (!empty($results['errors'])) {

@@ -8,7 +8,7 @@ if (! function_exists('app_setting')) {
      */
     function app_setting(?string $key = null, mixed $default = null): mixed
     {
-        $setting = once(fn () => Setting::current());
+        $setting = Setting::current();
 
         if ($key === null) {
             return $setting;
