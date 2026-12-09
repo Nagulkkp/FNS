@@ -26,11 +26,11 @@
                     </div>
                     <hr>
                     <div class="d-flex justify-content-between"><span class="text-muted">Opening</span><span>{{ money($supplier->opening_balance) }}</span></div>
-                    @php($currentBalance = $supplier->calculatedBalance())
+                    @php $currentBalance = $supplier->calculatedBalance(); @endphp
                     <div class="d-flex justify-content-between fw-bold"><span>Current Balance</span><span class="{{ $currentBalance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($currentBalance) }}</span></div>
                     <div class="d-grid gap-2 mt-3">
-                        <a href="{{ route('transactions.create', ['type' => 'credit', 'supplier_id' => $supplier->id]) }}" class="btn btn-outline-danger btn-sm">Add Purchase (Credit)</a>
-                        <a href="{{ route('transactions.create', ['type' => 'payment', 'supplier_id' => $supplier->id]) }}" class="btn btn-outline-success btn-sm">Record Payment</a>
+                        <a href="{{ route('transactions.create', ['type' => 'credit', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}" class="btn btn-outline-danger btn-sm">Add Purchase (Credit)</a>
+                        <a href="{{ route('transactions.create', ['type' => 'payment', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}" class="btn btn-outline-success btn-sm">Record Payment</a>
                         <a href="{{ route('suppliers.edit', $supplier) }}" class="btn btn-soft btn-sm">Edit Profile</a>
                     </div>
                 </div>
@@ -40,25 +40,43 @@
         <div class="col-lg-8">
             <div class="card">
                 <div class="card-body">
-                    <h6 class="fw-bold mb-3">Ledger History</h6>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <h6 class="fw-bold mb-0">Ledger History</h6>
+                        @if(($inactiveCount ?? 0) > 0)
+                            <a href="{{ request()->fullUrlWithQuery(['show_inactive' => $showInactive ? null : 1]) }}"
+                               class="btn btn-sm {{ $showInactive ? 'btn-warning' : 'btn-soft' }}">
+                                <i class="bi bi-archive me-1"></i>{{ $showInactive ? 'Hide Inactive' : "Show Inactive ({$inactiveCount})" }}
+                            </a>
+                        @endif
+                    </div>
+
+                    @php $backHere = request()->fullUrl(); @endphp
 
                     @if(($appSetting->mobile_layout ?? 'app') === 'app')
                         {{-- Mobile App Card Layout --}}
                         <div class="d-lg-none">
                             <div class="customer-card-list rounded-2 overflow-hidden border">
                                 @forelse($transactions as $txn)
-                                    <div class="d-flex align-items-start gap-3 px-3 py-3 border-bottom customer-card-item bg-white">
+                                    <div @class(['d-flex align-items-start gap-3 px-3 py-3 border-bottom customer-card-item', 'bg-white' => $txn->is_active, 'table-warning-subtle' => ! $txn->is_active])>
                                         <div class="flex-grow-1 min-w-0">
-                                            <div class="d-flex align-items-center gap-2 mb-1">
+                                            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                                                 <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span>
                                                 <span class="small text-muted">{{ $txn->transaction_no }}</span>
+                                                @unless($txn->is_active)
+                                                    <span class="badge-soft badge-soft--muted" style="font-size:.6rem">Inactive</span>
+                                                @endunless
                                             </div>
-                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }}</div>
+                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span></div>
                                             @if($txn->note)
                                                 <div class="small text-truncate mt-1">{{ $txn->note }}</div>
                                             @endif
                                         </div>
-                                        <div class="fw-semibold text-nowrap">{{ money($txn->amount) }}</div>
+                                        <div class="text-end flex-shrink-0">
+                                            <div class="fw-semibold text-nowrap">{{ money($txn->amount) }}</div>
+                                            <div class="mt-1">
+                                                @include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $backHere])
+                                            </div>
+                                        </div>
                                     </div>
                                 @empty
                                     <div class="text-center text-muted py-4 bg-white">No transactions yet.</div>
@@ -70,18 +88,25 @@
                         <div class="d-none d-lg-block">
                             <div class="table-responsive table-sticky">
                                 <table class="table table-hover align-middle mb-0">
-                                    <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Note</th><th class="text-end">Amount</th></tr></thead>
+                                    <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Method</th><th>Note</th><th class="text-end">Amount</th><th class="text-end">Actions</th></tr></thead>
                                     <tbody>
                                         @forelse($transactions as $txn)
-                                            <tr>
+                                            <tr @class(['table-warning-subtle' => ! $txn->is_active])>
                                                 <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                                <td class="small text-muted">{{ $txn->transaction_no }}</td>
+                                                <td class="small text-muted">
+                                                    {{ $txn->transaction_no }}
+                                                    @unless($txn->is_active)
+                                                        <span class="badge-soft badge-soft--muted ms-1" style="font-size:.6rem">Inactive</span>
+                                                    @endunless
+                                                </td>
                                                 <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
+                                                <td class="small text-uppercase">{{ $txn->payment_method }}</td>
                                                 <td class="small">{{ $txn->note ?? '—' }}</td>
                                                 <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
+                                                <td>@include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $backHere])</td>
                                             </tr>
                                         @empty
-                                            <tr><td colspan="5" class="text-center text-muted py-4">No transactions yet.</td></tr>
+                                            <tr><td colspan="7" class="text-center text-muted py-4">No transactions yet.</td></tr>
                                         @endforelse
                                     </tbody>
                                 </table>
@@ -90,18 +115,25 @@
                     @else
                         <div class="table-responsive table-sticky">
                             <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Note</th><th class="text-end">Amount</th></tr></thead>
+                                <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Method</th><th>Note</th><th class="text-end">Amount</th><th class="text-end">Actions</th></tr></thead>
                                 <tbody>
                                     @forelse($transactions as $txn)
-                                        <tr>
+                                        <tr @class(['table-warning-subtle' => ! $txn->is_active])>
                                             <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                            <td class="small text-muted">{{ $txn->transaction_no }}</td>
+                                            <td class="small text-muted">
+                                                {{ $txn->transaction_no }}
+                                                @unless($txn->is_active)
+                                                    <span class="badge-soft badge-soft--muted ms-1" style="font-size:.6rem">Inactive</span>
+                                                @endunless
+                                            </td>
                                             <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
+                                            <td class="small text-uppercase">{{ $txn->payment_method }}</td>
                                             <td class="small">{{ $txn->note ?? '—' }}</td>
                                             <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
+                                            <td>@include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $backHere])</td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="5" class="text-center text-muted py-4">No transactions yet.</td></tr>
+                                        <tr><td colspan="7" class="text-center text-muted py-4">No transactions yet.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>

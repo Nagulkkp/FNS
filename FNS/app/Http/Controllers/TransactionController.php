@@ -5,15 +5,20 @@ namespace App\Http\Controllers;
 use App\Http\Requests\TransactionRequest;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\Ledger;
 use App\Models\Supplier;
 use App\Models\Transaction;
+use App\Services\LedgerService;
 use App\Services\TransactionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class TransactionController extends Controller
 {
-    public function __construct(private TransactionService $service) {}
+    public function __construct(
+        private TransactionService $service,
+        private LedgerService $ledgerService,
+    ) {}
 
     public function index(Request $request)
     {
@@ -41,59 +46,53 @@ class TransactionController extends Controller
             }
         }
 
-        // Per-entry loan balance: the amount still owed on the loan *as of* each
-        // transaction, so every row shows its historical balance rather than the
-        // loan's single current remaining figure.
-        $loanBalanceMap = $this->loanBalanceMap(collect($transactions->items()));
+        // Per-entry historical ledger balance as of each transaction, so closing
+        // a loan shows ₹0.00 / Settled on that row even if a new loan follows.
+        $loanBalanceMap = $this->ledgerService->entryBalanceMap($transactions->items());
 
         return view('transactions.index', compact('transactions', 'areas', 'loanBalanceMap'));
     }
 
-    /**
-     * Build a map of transaction id → loan balance owed as of that entry, for the
-     * loan transactions on the current page. Computed over the full active history
-     * of each involved loan ledger (credits add to the balance, payments/debits
-     * reduce it), keyed by transaction id.
-     *
-     * @return array<int, float>
-     */
-    private function loanBalanceMap(\Illuminate\Support\Collection $pageTxns): array
-    {
-        $loanLedgerIds = $pageTxns
-            ->filter(fn ($t) => $t->ledger && $t->ledger->is_loan)
-            ->pluck('ledger_id')->unique()->values()->all();
-
-        if (empty($loanLedgerIds)) {
-            return [];
-        }
-
-        $map     = [];
-        $running = [];
-
-        Transaction::whereIn('ledger_id', $loanLedgerIds)
-            ->where('is_active', true)
-            ->orderBy('ledger_id')
-            ->orderBy('transaction_date')
-            ->orderBy('id')
-            ->get(['id', 'ledger_id', 'transaction_type', 'amount'])
-            ->each(function ($t) use (&$map, &$running) {
-                $bal = $running[$t->ledger_id] ?? 0.0;
-                $bal += $t->transaction_type === 'credit' ? (float) $t->amount : -(float) $t->amount;
-                $running[$t->ledger_id] = $bal;
-                $map[$t->id] = round($bal, 2);
-            });
-
-        return $map;
-    }
-
     public function create(Request $request)
     {
+        $presetLedger = $request->filled('ledger_id')
+            ? Ledger::with(['customer', 'supplier'])->find($request->input('ledger_id'))
+            : null;
+
+        $presetCustomer = $request->input('customer_id') ?: $presetLedger?->customer_id;
+        $presetSupplier = $request->input('supplier_id') ?: $presetLedger?->supplier_id;
+        $presetType     = $request->input('type', $presetLedger?->is_loan ? 'payment' : 'credit');
+
+        $customerLedgers = Ledger::where('ledger_type', 'customer')
+            ->whereNotNull('customer_id')
+            ->where('status', '!=', 'inactive')
+            ->orderByDesc('is_loan')
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->get(['id', 'customer_id', 'ledger_no', 'is_loan', 'status', 'balance_amount', 'collection_type'])
+            ->groupBy('customer_id')
+            ->map(fn ($group) => $group->map(fn ($l) => [
+                'id'      => $l->id,
+                'no'      => $l->ledger_no,
+                'is_loan' => (bool) $l->is_loan,
+                'status'  => $l->status,
+                'balance' => (float) $l->balance_amount,
+                'label'   => $l->is_loan
+                    ? "{$l->ledger_no} · Loan (" . ucfirst($l->collection_type ?? 'daily') . ', ' . ucfirst($l->status) . ' · ' . money($l->balance_amount) . ' left)'
+                    : "{$l->ledger_no} · General Ledger (" . money($l->balance_amount) . ')',
+            ])->values());
+
+        $redirectTo = $this->safeRedirectUrl($request->input('redirect_to'), '');
+
         return view('transactions.create', [
-            'customers' => Customer::active()->orderBy('name')->get(),
-            'suppliers' => Supplier::active()->orderBy('name')->get(),
-            'presetType' => $request->input('type', 'credit'),
-            'presetCustomer' => $request->input('customer_id'),
-            'presetSupplier' => $request->input('supplier_id'),
+            'customers'       => Customer::active()->orderBy('name')->get(),
+            'suppliers'       => Supplier::active()->orderBy('name')->get(),
+            'presetType'      => $presetType,
+            'presetCustomer'  => $presetCustomer,
+            'presetSupplier'  => $presetSupplier,
+            'presetLedger'    => $presetLedger?->id,
+            'customerLedgers' => $customerLedgers,
+            'redirectTo'      => $redirectTo,
         ]);
     }
 
@@ -101,7 +100,9 @@ class TransactionController extends Controller
     {
         $transaction = $this->service->record($request->validated());
 
-        return redirect()->route('transactions.index')
+        $redirectTo = $this->safeRedirectUrl($request->input('redirect_to'), route('transactions.index'));
+
+        return redirect($redirectTo)
             ->with('success', 'Transaction ' . $transaction->transaction_no . ' recorded successfully.');
     }
 
@@ -151,11 +152,16 @@ class TransactionController extends Controller
         return $fallback;
     }
 
-    public function toggleActive(Transaction $transaction): RedirectResponse
+    public function toggleActive(Request $request, Transaction $transaction): RedirectResponse
     {
         $this->service->setActive($transaction, ! $transaction->is_active);
 
         $label = $transaction->is_active ? 'reactivated' : 'marked inactive';
+        $redirectTo = $this->safeRedirectUrl($request->input('redirect_to'), '');
+
+        if ($redirectTo !== '') {
+            return redirect($redirectTo)->with('success', "Transaction {$transaction->transaction_no} {$label}. Balances recalculated.");
+        }
 
         return back()->with('success', "Transaction {$transaction->transaction_no} {$label}. Balances recalculated.");
     }

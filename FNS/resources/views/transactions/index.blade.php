@@ -108,23 +108,11 @@
                 </div>
                 @foreach($dayTxns as $txn)
                     @php
-                        $party    = $txn->ledger->customer ?? $txn->ledger->supplier;
-                        $area     = $txn->ledger->customer?->area ?? null;
-                        $isGiven  = $txn->transaction_type === 'credit';
-                        $avatarBg = $isGiven ? '#dc2626' : '#16a34a';
-                        $balance    = isset($party->current_balance) ? (float)$party->current_balance : null;
-                        $hasMissing = $party?->has_missing_amount ?? false;
-                        if ($hasMissing) {
-                            $signalClass = 'txn-signal-overdue'; $signalIcon = 'bi-exclamation-triangle-fill'; $signalText = 'Missing';
-                        } elseif ($balance === null) {
-                            $signalClass = ''; $signalIcon = ''; $signalText = '';
-                        } elseif ($balance > 0) {
-                            $signalClass = 'txn-signal-pending'; $signalIcon = 'bi-clock-fill'; $signalText = money($balance);
-                        } elseif ($balance < 0) {
-                            $signalClass = 'txn-signal-negative'; $signalIcon = 'bi-arrow-return-left'; $signalText = money(abs($balance));
-                        } else {
-                            $signalClass = 'txn-signal-settled'; $signalIcon = 'bi-check-circle-fill'; $signalText = 'Settled';
-                        }
+                        $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
+                        $area       = $txn->ledger->customer?->area ?? null;
+                        $isGiven    = $txn->transaction_type === 'credit';
+                        $avatarBg   = $isGiven ? '#dc2626' : '#16a34a';
+                        $entryBal   = $loanBalanceMap[$txn->id] ?? null;
                         $typeIcon   = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
                         $typeColor  = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
                         $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
@@ -136,14 +124,20 @@
                                 @if($area)
                                     <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
                                 @endif
-                                <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
+                                @if($txn->ledger->customer_id)
+                                    <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                @elseif($txn->ledger->supplier_id)
+                                    <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                @else
+                                    <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
+                                @endif
                             </div>
                             <div class="mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem;color:#9ca3af">
                                 <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
                                 <i class="bi {{ $methodIcon }}"></i>
                                 <span>{{ $txn->transaction_no }} · {{ $txn->created_at->diffForHumans() }}</span>
                                 @if($txn->ledger->is_loan)
-                                    @php $entryLoanBal = $loanBalanceMap[$txn->id] ?? $txn->ledger->remaining; @endphp
+                                    @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                                     <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
                                 @endif
                             </div>
@@ -155,12 +149,7 @@
                             <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
                                 {{ $isGiven ? 'Given' : 'Collected' }}
                             </div>
-                            @if($signalText)
-                                <span class="txn-signal {{ $signalClass }} mt-1">
-                                    <i class="bi {{ $signalIcon }}" style="font-size:.65rem"></i>
-                                    {{ $signalText }}
-                                </span>
-                            @endif
+                            <x-txn-signal :txn="$txn" :entry-balance="$entryBal" class="mt-1" />
                             <div class="d-flex gap-1 mt-1 justify-content-end">
                                 <a href="{{ route('transactions.edit', $txn) }}" class="btn btn-sm btn-outline-primary py-0 px-1"><i class="bi bi-pencil"></i></a>
                                 <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"

@@ -3,6 +3,11 @@
 
 @section('content')
     <x-page-header title="New Loan" subtitle="Disburse a loan to a customer" icon="bi-cash-stack">
+        @if($presetCustomer)
+            <a href="{{ route('customers.show', $presetCustomer) }}" class="btn btn-soft btn-sm">
+                <i class="bi bi-person me-1"></i> Back to Customer
+            </a>
+        @endif
         <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
             <i class="bi bi-arrow-left me-1"></i> Back to Collections
         </a>
@@ -15,17 +20,17 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label">Customer <span class="text-danger">*</span></label>
-                        <select name="customer_id" class="form-select @error('customer_id') is-invalid @enderror" required>
+                        <select name="customer_id" id="loanCustomerSelect" class="form-select @error('customer_id') is-invalid @enderror" required>
                             <option value="">Select customer</option>
                             @foreach($customers as $c)
-                                <option value="{{ $c->id }}" @selected(old('customer_id', $presetCustomer)==$c->id)>{{ $c->name }} ({{ $c->customer_code }})</option>
+                                <option value="{{ $c->id }}" @selected(old('customer_id', $presetCustomer)==$c->id)>{{ party_name($c) }} ({{ $c->customer_code }})</option>
                             @endforeach
                         </select>
                         @error('customer_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Loan Amount Given <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" min="0.01" name="amount" value="{{ old('amount') }}" class="form-control @error('amount') is-invalid @enderror" required>
+                        <input type="number" step="0.01" min="0.01" name="amount" id="loanAmountInput" value="{{ old('amount') }}" class="form-control @error('amount') is-invalid @enderror" required>
                         @error('amount') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-3">
@@ -35,16 +40,34 @@
                         <div class="form-text">For profit reporting only. Customer repays the given amount.</div>
                     </div>
 
+                    {{-- Live Customer Credit Insight + Installment Preview --}}
+                    <div class="col-12 d-none" id="loanInsightBox">
+                        <div class="p-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background:#f8fafc;border:1px solid #e2e8f0">
+                            <div class="d-flex flex-wrap align-items-center gap-3 small">
+                                <span>
+                                    Rating: <strong id="insRating">—</strong>
+                                    <span class="text-muted" id="insPct"></span>
+                                </span>
+                                <span>Recommended Limit: <strong class="text-brand" id="insLimit">—</strong></span>
+                                <span>Active Loans: <strong id="insActive">0</strong> (<span class="text-danger" id="insOutstanding">—</span>)</span>
+                                <span>Completed: <strong class="text-success" id="insCompleted">0</strong></span>
+                            </div>
+                            <div class="small fw-semibold text-primary d-none" id="insInstallmentWrap">
+                                Est. Installment: <span id="insInstallment">—</span>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="col-md-3">
                         <label class="form-label">Collection Type <span class="text-danger">*</span></label>
-                        <select name="collection_type" class="form-select" required>
+                        <select name="collection_type" id="loanCollectionType" class="form-select" required>
                             <option value="daily"  @selected(old('collection_type','daily')==='daily')>Daily</option>
                             <option value="weekly" @selected(old('collection_type')==='weekly')>Weekly</option>
                         </select>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Period (days) <span class="text-danger">*</span></label>
-                        <input type="number" min="1" max="1000" name="period_days" value="{{ old('period_days', 100) }}" class="form-control @error('period_days') is-invalid @enderror" required>
+                        <input type="number" min="1" max="1000" name="period_days" id="loanPeriodDays" value="{{ old('period_days', 100) }}" class="form-control @error('period_days') is-invalid @enderror" required>
                         @error('period_days') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-3">
@@ -67,9 +90,62 @@
                 </div>
                 <div class="mt-4 d-flex gap-2">
                     <button class="btn btn-brand"><i class="bi bi-check-lg me-1"></i> Create Loan</button>
-                    <a href="{{ route('collections.index') }}" class="btn btn-soft">Cancel</a>
+                    <a href="{{ $presetCustomer ? route('customers.show', $presetCustomer) : route('collections.index') }}" class="btn btn-soft">Cancel</a>
                 </div>
             </form>
         </div>
     </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const insights  = @json($customerInsights ?? []);
+    const currSym   = @json(currency_symbol());
+    const custSel   = document.getElementById('loanCustomerSelect');
+    const amtInput  = document.getElementById('loanAmountInput');
+    const typeSel   = document.getElementById('loanCollectionType');
+    const daysInput = document.getElementById('loanPeriodDays');
+    const box       = document.getElementById('loanInsightBox');
+
+    function updateInsight() {
+        const cid = custSel ? custSel.value : '';
+        const info = cid ? insights[cid] : null;
+        const amt = parseFloat(amtInput ? amtInput.value : 0) || 0;
+        const days = Math.max(1, parseInt(daysInput ? daysInput.value : 100, 10) || 100);
+        const isWeekly = typeSel && typeSel.value === 'weekly';
+
+        if (!info && amt <= 0) {
+            box && box.classList.add('d-none');
+            return;
+        }
+        box && box.classList.remove('d-none');
+
+        if (info) {
+            document.getElementById('insRating').textContent = info.rating_label;
+            document.getElementById('insPct').textContent = info.rating_percent !== null ? '(' + info.rating_percent + '%)' : '';
+            document.getElementById('insLimit').textContent = info.recommended_limit;
+            document.getElementById('insActive').textContent = info.active_loans;
+            document.getElementById('insOutstanding').textContent = info.outstanding;
+            document.getElementById('insCompleted').textContent = info.completed_loans;
+        }
+
+        const instWrap = document.getElementById('insInstallmentWrap');
+        if (amt > 0) {
+            const divisor = isWeekly ? Math.max(1, Math.ceil(days / 7)) : days;
+            const inst = (amt / divisor).toFixed(2);
+            document.getElementById('insInstallment').textContent = currSym + inst + ' / ' + (isWeekly ? 'week' : 'day');
+            instWrap && instWrap.classList.remove('d-none');
+        } else {
+            instWrap && instWrap.classList.add('d-none');
+        }
+    }
+
+    custSel && custSel.addEventListener('change', updateInsight);
+    amtInput && amtInput.addEventListener('input', updateInsight);
+    typeSel && typeSel.addEventListener('change', updateInsight);
+    daysInput && daysInput.addEventListener('input', updateInsight);
+    updateInsight();
+})();
+</script>
+@endpush

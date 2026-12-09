@@ -2,15 +2,19 @@
 @section('title', 'New Transaction')
 
 @section('content')
+    @php $backUrl = $redirectTo ?: route('transactions.index'); @endphp
     <x-page-header title="Record Transaction" icon="bi-plus-circle">
-        <a href="{{ route('transactions.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Transactions
+        <a href="{{ $backUrl }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="card">
         <div class="card-body">
             <form action="{{ route('transactions.store') }}" method="POST">
                 @csrf
+                @if($redirectTo)
+                    <input type="hidden" name="redirect_to" value="{{ $redirectTo }}">
+                @endif
                 <div class="row g-3">
                     <div class="col-md-4">
                         <label class="form-label">Party Type <span class="text-danger">*</span></label>
@@ -21,26 +25,36 @@
                     </div>
                     <div class="col-md-8" id="customerWrap">
                         <label class="form-label">Customer <span class="text-danger">*</span></label>
-                        <select name="customer_id" class="form-select">
+                        <select name="customer_id" id="customerSelect" class="form-select @error('customer_id') is-invalid @enderror">
                             <option value="">Select customer</option>
                             @foreach($customers as $c)
-                                <option value="{{ $c->id }}" @selected(old('customer_id', $presetCustomer)==$c->id)>{{ $c->name }} ({{ $c->customer_code }})</option>
+                                <option value="{{ $c->id }}" @selected(old('customer_id', $presetCustomer)==$c->id)>{{ party_name($c) }} ({{ $c->customer_code }})</option>
                             @endforeach
                         </select>
+                        @error('customer_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-8 d-none" id="supplierWrap">
                         <label class="form-label">Supplier <span class="text-danger">*</span></label>
-                        <select name="supplier_id" class="form-select">
+                        <select name="supplier_id" class="form-select @error('supplier_id') is-invalid @enderror">
                             <option value="">Select supplier</option>
                             @foreach($suppliers as $s)
-                                <option value="{{ $s->id }}" @selected(old('supplier_id', $presetSupplier)==$s->id)>{{ $s->name }} ({{ $s->supplier_code }})</option>
+                                <option value="{{ $s->id }}" @selected(old('supplier_id', $presetSupplier)==$s->id)>{{ party_name($s) }} ({{ $s->supplier_code }})</option>
                             @endforeach
                         </select>
+                        @error('supplier_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div class="col-md-12 d-none" id="ledgerWrap">
+                        <label class="form-label">Target Loan / Ledger</label>
+                        <select name="ledger_id" id="ledgerSelect" class="form-select">
+                            <option value="">Auto (Primary Ledger)</option>
+                        </select>
+                        <div class="form-text">Choose a specific active loan when recording a payment, or leave on Auto for general ledger entries.</div>
                     </div>
 
                     <div class="col-md-4">
                         <label class="form-label">Transaction Type <span class="text-danger">*</span></label>
-                        <select name="transaction_type" class="form-select" required>
+                        <select name="transaction_type" id="txnTypeSelect" class="form-select" required>
                             <option value="credit" @selected(old('transaction_type', $presetType)==='credit')>Credit (You Gave)</option>
                             <option value="debit" @selected(old('transaction_type', $presetType)==='debit')>Debit (Adjustment)</option>
                             <option value="payment" @selected(old('transaction_type', $presetType)==='payment')>Payment (You Got)</option>
@@ -71,7 +85,7 @@
                 </div>
                 <div class="mt-4 d-flex gap-2">
                     <button class="btn btn-brand">Save Transaction</button>
-                    <a href="{{ route('transactions.index') }}" class="btn btn-soft">Cancel</a>
+                    <a href="{{ $backUrl }}" class="btn btn-soft">Cancel</a>
                 </div>
             </form>
         </div>
@@ -80,13 +94,58 @@
 
 @push('scripts')
 <script>
-    const typeSel = document.getElementById('ledgerType');
+(function () {
+    const typeSel     = document.getElementById('ledgerType');
+    const custSel     = document.getElementById('customerSelect');
+    const txnTypeSel  = document.getElementById('txnTypeSelect');
+    const ledgerWrap  = document.getElementById('ledgerWrap');
+    const ledgerSel   = document.getElementById('ledgerSelect');
+    const ledgersMap  = @json($customerLedgers ?? []);
+    const presetLdg   = @json(old('ledger_id', $presetLedger ?? null));
+
+    function populateLedgers() {
+        const isCustomer = typeSel.value === 'customer';
+        const cid = custSel ? custSel.value : '';
+        const list = (isCustomer && cid && ledgersMap[cid]) ? ledgersMap[cid] : [];
+
+        if (!isCustomer || !list.length) {
+            ledgerWrap.classList.add('d-none');
+            ledgerSel.innerHTML = '<option value="">Auto (Primary Ledger)</option>';
+            return;
+        }
+
+        ledgerWrap.classList.remove('d-none');
+        ledgerSel.innerHTML = '<option value="">Auto (Primary Ledger)</option>';
+        let activeLoanId = null;
+
+        list.forEach(function (item) {
+            const opt = document.createElement('option');
+            opt.value = item.id;
+            opt.textContent = item.label;
+            ledgerSel.appendChild(opt);
+            if (item.is_loan && item.status === 'active' && !activeLoanId) {
+                activeLoanId = String(item.id);
+            }
+        });
+
+        if (presetLdg && list.some(i => String(i.id) === String(presetLdg))) {
+            ledgerSel.value = String(presetLdg);
+        } else if ((txnTypeSel.value === 'payment' || txnTypeSel.value === 'debit') && activeLoanId) {
+            ledgerSel.value = activeLoanId;
+        }
+    }
+
     function toggleParty() {
         const isCustomer = typeSel.value === 'customer';
         document.getElementById('customerWrap').classList.toggle('d-none', !isCustomer);
         document.getElementById('supplierWrap').classList.toggle('d-none', isCustomer);
+        populateLedgers();
     }
+
     typeSel.addEventListener('change', toggleParty);
+    custSel && custSel.addEventListener('change', populateLedgers);
+    txnTypeSel && txnTypeSel.addEventListener('change', populateLedgers);
     toggleParty();
+})();
 </script>
 @endpush

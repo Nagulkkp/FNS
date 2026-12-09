@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\Ledger;
+use App\Services\CustomerRatingService;
 use App\Services\LoanService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -12,13 +13,34 @@ use Illuminate\Validation\Rule;
 
 class LoanController extends Controller
 {
-    public function __construct(private LoanService $loanService) {}
+    public function __construct(
+        private LoanService $loanService,
+        private CustomerRatingService $ratingService,
+    ) {}
 
     public function create(Request $request)
     {
+        $customers = Customer::active()->orderBy('name')->get();
+        $ratings   = $this->ratingService->byIds($customers->pluck('id')->all());
+
+        $customerInsights = $customers->mapWithKeys(function ($c) use ($ratings) {
+            $r = $ratings[$c->id] ?? [];
+
+            return [$c->id => [
+                'rating_label'      => $r['label'] ?? 'Unrated',
+                'rating_color'      => $r['color'] ?? 'muted',
+                'rating_percent'    => $r['percent'] ?? null,
+                'recommended_limit' => money($r['recommended_limit'] ?? 5000),
+                'active_loans'      => $r['active_loans'] ?? 0,
+                'completed_loans'   => $r['completed_loans'] ?? 0,
+                'outstanding'       => money($r['outstanding'] ?? 0),
+            ]];
+        });
+
         return view('loans.create', [
-            'customers'      => Customer::active()->orderBy('name')->get(),
-            'presetCustomer' => $request->input('customer_id'),
+            'customers'        => $customers,
+            'presetCustomer'   => $request->input('customer_id'),
+            'customerInsights' => $customerInsights,
         ]);
     }
 

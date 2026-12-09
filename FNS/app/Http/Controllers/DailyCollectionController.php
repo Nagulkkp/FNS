@@ -140,6 +140,20 @@ class DailyCollectionController extends Controller
         }
 
         $nextDue     = Ledger::nextDueDatesFor($loans);
+
+        // Optional "Due Today / Overdue Only" filter (computed from nextDue).
+        if ($request->boolean('due_today')) {
+            $todayStr = today()->toDateString();
+            $loans = $loans->filter(function ($l) use ($nextDue, $todayStr) {
+                if ($l->status !== 'active') {
+                    return false;
+                }
+                $due = $nextDue[$l->id] ?? null;
+
+                return ($due && $due <= $todayStr) || $l->isOverdue();
+            })->values();
+        }
+
         $summary     = $this->summary($loans, $nextDue);
         $areas       = Area::allOrdered();
         $grandTotals = [
@@ -155,7 +169,7 @@ class DailyCollectionController extends Controller
 
         if ($request->ajax() || $request->expectsJson()) {
             return response()->json([
-                'tbody'       => view('collections._tbody', compact('grouped', 'ratings', 'todayCollections', 'todayDisbursals'))->render(),
+                'tbody'       => view('collections._tbody', compact('grouped', 'ratings', 'nextDue', 'todayCollections', 'todayDisbursals'))->render(),
                 'grandTotals' => [
                     'paid'      => money($grandTotals['paid']),
                     'loan'      => money($grandTotals['loan']),
@@ -171,6 +185,7 @@ class DailyCollectionController extends Controller
                     'todays_remaining'  => money($summary['todays_remaining']),
                     'active_customers'  => $summary['active_customers'],
                     'active_loans'      => $summary['active_loans'],
+                    'completed_loans'   => $summary['completed_loans'],
                 ],
                 'totalCount' => $loans->count(),
             ]);

@@ -31,6 +31,7 @@ class DashboardController extends Controller
             'stats' => $this->dashboard->stats(),
             'chart' => $this->dashboard->monthlyChart(),
             'recent' => $this->dashboard->recentTransactions(),
+            'dueLoans' => $this->dashboard->dueLoans(),
             'upcomingReminders' => $upcomingReminders,
             'overdueReminders' => $overdueReminders,
         ]);

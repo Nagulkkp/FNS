@@ -23,6 +23,12 @@
             $todayCount = $todayCollections[$loan->id]['count']  ?? 0;
             $todayAmt   = $todayCollections[$loan->id]['amount'] ?? 0;
             $todayGiven = $todayDisbursals[$loan->id] ?? 0;
+            $divisor    = $loan->collection_type === 'weekly'
+                ? max(1, (int) ceil(($loan->period_days ?: 100) / 7))
+                : max(1, (int) ($loan->period_days ?: 100));
+            $installment = $loan->total_amount > 0 ? round(min($loan->remaining, $loan->total_amount / $divisor), 2) : 0;
+            $nextDueDate = $nextDue[$loan->id] ?? null;
+            $isDueToday  = $loan->status === 'active' && $nextDueDate && $nextDueDate <= today()->toDateString();
             $rowClass   = $todayCount > 1 ? 'has-multiple-entries' : ($todayCount === 1 ? 'has-today-entry' : '');
             if ($todayGiven > 0) { $rowClass .= ' has-new-loan'; }
         @endphp
@@ -35,15 +41,29 @@
             class="{{ trim($rowClass) }}">
             <td class="col-sticky coll-cell-cust" data-label="Customer">
                 <a href="{{ route('customers.show', $loan->customer_id) }}" class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
-                <div class="small text-muted">{{ $loan->ledger_no }} · {{ ucfirst($loan->collection_type ?? 'daily') }}</div>
+                <div class="small text-muted">
+                    <a href="{{ route('loans.show', $loan) }}" class="text-muted text-decoration-none">{{ $loan->ledger_no }}</a>
+                    · {{ ucfirst($loan->collection_type ?? 'daily') }}
+                    @if($isDueToday && $todayCount === 0)
+                        <span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">Due</span>
+                    @endif
+                </div>
             </td>
             <td data-collect-cell class="coll-cell-collect" data-label="Collect Today">
                 @if($loan->status === 'active')
                     <form class="collect-form d-flex gap-1" data-action="{{ route('collections.collect', $loan) }}">
                         @csrf
-                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="0.00">
+                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="{{ $installment > 0 ? number_format($installment, 0, '.', '') : '0.00' }}">
                         <button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>
                     </form>
+                    @if($installment > 0)
+                        <button type="button" class="btn btn-link p-0 text-decoration-none text-muted quick-inst-btn"
+                                style="font-size:.68rem"
+                                data-amount="{{ number_format($installment, 2, '.', '') }}"
+                                title="Tap to fill installment">
+                            <i class="bi bi-lightning-charge text-warning"></i> Inst: {{ money($installment) }}
+                        </button>
+                    @endif
                 @else
                     <span class="text-muted small">—</span>
                 @endif
@@ -87,9 +107,11 @@
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><a class="dropdown-item" href="{{ route('loans.create', ['customer_id' => $loan->customer_id]) }}"><i class="bi bi-plus-circle me-2"></i>Add New Loan</a></li>
+                        <li><a class="dropdown-item" href="{{ route('loans.edit', $loan) }}"><i class="bi bi-pencil me-2"></i>Edit Loan Details</a></li>
                         @if($loan->disbursalTxn)
-                            <li><a class="dropdown-item" href="{{ route('transactions.edit', $loan->disbursalTxn) }}"><i class="bi bi-pencil me-2"></i>Edit Loan</a></li>
+                            <li><a class="dropdown-item" href="{{ route('transactions.edit', ['transaction' => $loan->disbursalTxn, 'redirect_to' => route('collections.index')]) }}"><i class="bi bi-receipt me-2"></i>Edit Disbursal Txn</a></li>
                         @endif
+                        <li><a class="dropdown-item" href="{{ route('ledgers.show', $loan) }}"><i class="bi bi-journal-text me-2"></i>Ledger Statement</a></li>
                         <li><a class="dropdown-item" href="{{ route('loans.show', $loan) }}"><i class="bi bi-clock-history me-2"></i>Transaction History</a></li>
                         <li><a class="dropdown-item" href="{{ route('loans.show', $loan) }}#collections"><i class="bi bi-list-check me-2"></i>Collection History</a></li>
                         <li><hr class="dropdown-divider"></li>

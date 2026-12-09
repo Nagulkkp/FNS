@@ -8,6 +8,11 @@ use Illuminate\Support\Carbon;
 
 class ReportService
 {
+    public function __construct(private ?LedgerService $ledgerService = null)
+    {
+        $this->ledgerService ??= app(LedgerService::class);
+    }
+
     /**
      * Resolve a [from, to] date range from a named period or custom dates.
      */
@@ -58,12 +63,14 @@ class ReportService
         $debitTotal      = (float) ($totals->debit_total ?? 0);
         $collectionTotal = (float) ($totals->collection_total ?? 0);
         $balanceTotal    = $creditTotal - $debitTotal - $collectionTotal;
+        $entryBalanceMap = $this->ledgerService->entryBalanceMap($transactions);
 
         return [
             'period' => $period ?? 'monthly',
             'from' => $start->toDateString(),
             'to' => $end->toDateString(),
             'transactions' => $transactions,
+            'entry_balance_map' => $entryBalanceMap,
             'credit_total' => $creditTotal,
             'debit_total' => $debitTotal,
             'collection_total' => $collectionTotal,

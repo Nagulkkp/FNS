@@ -72,14 +72,21 @@
                     </div>
 
                     <hr>
+                    @php
+                        $rawCustPhone = $customer->phone ? preg_replace('/\D+/', '', $customer->phone) : '';
+                        $hasCustPhone = $rawCustPhone && $rawCustPhone !== '0000000000' && strlen($rawCustPhone) >= 7;
+                        $waCustPhone  = strlen($rawCustPhone) === 10 ? '91' . $rawCustPhone : $rawCustPhone;
+                        $waCustText   = rawurlencode("Hello {$customer->name}, your current outstanding balance is " . money($currentBalance) . ". Thank you — " . app_setting('company_name', 'FNS'));
+                        $singleActiveLoan = $loans->where('status', 'active')->count() === 1 ? $loans->where('status', 'active')->first() : null;
+                    @endphp
                     <div class="d-flex flex-wrap gap-2 justify-content-center">
-                        <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id]) }}"
+                        <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id, 'redirect_to' => route('customers.show', $customer)]) }}"
                            class="btn btn-outline-danger btn-sm p-0 d-flex align-items-center justify-content-center"
                            style="width:2.25rem;height:2.25rem;border-radius:.5rem"
                            data-bs-toggle="tooltip" title="Add Credit (You Gave)">
                             <i class="bi bi-arrow-up-circle"></i>
                         </a>
-                        <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $customer->id]) }}"
+                        <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $customer->id, 'ledger_id' => $singleActiveLoan?->id, 'redirect_to' => route('customers.show', $customer)]) }}"
                            class="btn btn-outline-success btn-sm p-0 d-flex align-items-center justify-content-center"
                            style="width:2.25rem;height:2.25rem;border-radius:.5rem"
                            data-bs-toggle="tooltip" title="Record Payment (You Got)">
@@ -97,6 +104,15 @@
                            data-bs-toggle="tooltip" title="Send Reminder">
                             <i class="bi bi-bell"></i>
                         </a>
+                        @if($hasCustPhone && $currentBalance > 0.009)
+                            <a href="https://wa.me/{{ $waCustPhone }}?text={{ $waCustText }}"
+                               target="_blank" rel="external" data-no-pjax
+                               class="btn btn-outline-success btn-sm p-0 d-flex align-items-center justify-content-center"
+                               style="width:2.25rem;height:2.25rem;border-radius:.5rem"
+                               data-bs-toggle="tooltip" title="WhatsApp Balance Reminder">
+                                <i class="bi bi-whatsapp"></i>
+                            </a>
+                        @endif
                         <a href="{{ route('customers.edit', $customer) }}"
                            class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center"
                            style="width:2.25rem;height:2.25rem;border-radius:.5rem"
@@ -207,7 +223,9 @@
                                         $pl = $plMap->get($loan->ledger_no);
                                     @endphp
                                     <tr>
-                                        <td class="small text-muted">{{ $loan->ledger_no }}</td>
+                                        <td class="small">
+                                            <a href="{{ route('loans.show', $loan) }}" class="fw-semibold text-decoration-none">{{ $loan->ledger_no }}</a>
+                                        </td>
                                         <td class="small">{{ optional($loan->start_date)->format('d M Y') ?? '—' }}</td>
                                         <td class="text-end">{{ money($loan->loan_amount) }}</td>
                                         <td class="text-end text-credit">{{ money($loan->collected) }}</td>
@@ -229,12 +247,20 @@
                                             @endif
                                         </td>
                                         <td>
-                                            <a href="{{ route('loans.edit', $loan) }}"
-                                               class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center"
-                                               style="width:1.9rem;height:1.9rem;border-radius:.4rem"
-                                               data-bs-toggle="tooltip" title="Edit Loan">
-                                                <i class="bi bi-pencil" style="font-size:.75rem"></i>
-                                            </a>
+                                            <div class="d-flex gap-1 justify-content-end">
+                                                <a href="{{ route('loans.show', $loan) }}"
+                                                   class="btn btn-outline-primary btn-sm p-0 d-flex align-items-center justify-content-center"
+                                                   style="width:1.9rem;height:1.9rem;border-radius:.4rem"
+                                                   data-bs-toggle="tooltip" title="Loan Details & Collect">
+                                                    <i class="bi bi-eye" style="font-size:.75rem"></i>
+                                                </a>
+                                                <a href="{{ route('loans.edit', $loan) }}"
+                                                   class="btn btn-outline-secondary btn-sm p-0 d-flex align-items-center justify-content-center"
+                                                   style="width:1.9rem;height:1.9rem;border-radius:.4rem"
+                                                   data-bs-toggle="tooltip" title="Edit Loan">
+                                                    <i class="bi bi-pencil" style="font-size:.75rem"></i>
+                                                </a>
+                                            </div>
                                         </td>
                                     </tr>
                                 @empty
@@ -294,6 +320,14 @@
                                                        class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit">
                                                         <i class="bi bi-pencil" style="font-size:.75rem"></i>
                                                     </a>
+                                                    <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
+                                                          onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
+                                                        @csrf @method('PATCH')
+                                                        <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                        <button class="btn btn-outline-warning btn-sm py-0 px-2" title="Mark inactive">
+                                                            <i class="bi bi-pause-circle" style="font-size:.75rem"></i>
+                                                        </button>
+                                                    </form>
                                                     <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                           onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                         @csrf @method('DELETE')
@@ -304,7 +338,7 @@
                                                     </form>
                                                 </div>
                                             </div>
-                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · {{ $txn->created_at->diffForHumans() }}</div>
+                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span> · {{ $txn->created_at->diffForHumans() }}</div>
                                             @if($txn->note)
                                                 <div class="small text-truncate mt-1">{{ $txn->note }}</div>
                                             @endif
@@ -352,6 +386,14 @@
                                                            class="btn btn-outline-secondary btn-sm" title="Edit">
                                                             <i class="bi bi-pencil"></i>
                                                         </a>
+                                                        <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
+                                                              onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
+                                                            @csrf @method('PATCH')
+                                                            <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                            <button class="btn btn-outline-warning btn-sm" title="Mark inactive">
+                                                                <i class="bi bi-pause-circle"></i>
+                                                            </button>
+                                                        </form>
                                                         <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                               onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                             @csrf @method('DELETE')
@@ -404,6 +446,14 @@
                                                        class="btn btn-outline-secondary btn-sm" title="Edit">
                                                         <i class="bi bi-pencil"></i>
                                                     </a>
+                                                    <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
+                                                          onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
+                                                        @csrf @method('PATCH')
+                                                        <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                        <button class="btn btn-outline-warning btn-sm" title="Mark inactive">
+                                                            <i class="bi bi-pause-circle"></i>
+                                                        </button>
+                                                    </form>
                                                     <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                           onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                         @csrf @method('DELETE')

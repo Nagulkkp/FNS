@@ -34,6 +34,8 @@ class LedgerService
     /**
      * Fetch (or lazily create) the primary ledger for a party so that
      * quick transactions always have a ledger to attach to.
+     * Prefers an existing non-loan ledger so quick entries don't accidentally
+     * land on a closed/completed loan ledger.
      */
     public function primaryLedgerFor(string $type, int $partyId): Ledger
     {
@@ -41,8 +43,13 @@ class LedgerService
 
         $ledger = Ledger::where('ledger_type', $type)
             ->where($column, $partyId)
+            ->where('is_loan', false)
             ->orderBy('id')
-            ->first();
+            ->first()
+            ?? Ledger::where('ledger_type', $type)
+                ->where($column, $partyId)
+                ->orderBy('id')
+                ->first();
 
         if ($ledger) {
             return $ledger;
@@ -57,6 +64,77 @@ class LedgerService
             $column => $partyId,
             'remarks' => 'Primary ledger for ' . $party->name,
         ]);
+    }
+
+    /**
+     * Build a map of transaction id => ledger running balance *as of* that
+     * active transaction. Used on Transactions and Reports lists so closing
+     * a loan shows ₹0.00 / Settled on that row even when a newer loan exists.
+     *
+     * @param  iterable<\App\Models\Transaction>  $transactions
+     * @return array<int, float>
+     */
+    public function entryBalanceMap(iterable $transactions): array
+    {
+        $collection = collect($transactions);
+        $ledgerIds  = $collection->pluck('ledger_id')->filter()->unique()->values()->all();
+
+        if (empty($ledgerIds)) {
+            return [];
+        }
+
+        $ledgers = Ledger::with(['customer', 'supplier'])
+            ->whereIn('id', $ledgerIds)
+            ->get()
+            ->keyBy('id');
+
+        // For non-loan ledgers that act as the party's primary ledger, seed
+        // running balance with the party's opening_balance.
+        $primaryIds = [];
+        foreach ($ledgers as $ledger) {
+            if ($ledger->is_loan) {
+                continue;
+            }
+            $fk  = $ledger->ledger_type === 'customer' ? 'customer_id' : 'supplier_id';
+            $pid = $ledger->{$fk};
+            if ($pid && ! isset($primaryIds[$ledger->ledger_type . ':' . $pid])) {
+                $firstNonLoanId = Ledger::where('ledger_type', $ledger->ledger_type)
+                    ->where($fk, $pid)
+                    ->where('is_loan', false)
+                    ->min('id');
+                $primaryIds[$ledger->ledger_type . ':' . $pid] = (int) $firstNonLoanId;
+            }
+        }
+
+        $running = [];
+        foreach ($ledgers as $id => $ledger) {
+            if ($ledger->is_loan) {
+                $running[$id] = 0.0;
+                continue;
+            }
+            $fk  = $ledger->ledger_type === 'customer' ? 'customer_id' : 'supplier_id';
+            $pid = $ledger->{$fk};
+            $isPrimary = $pid && ($primaryIds[$ledger->ledger_type . ':' . $pid] ?? null) === (int) $id;
+            $party = $ledger->customer ?? $ledger->supplier;
+            $running[$id] = $isPrimary && $party ? (float) $party->opening_balance : 0.0;
+        }
+
+        $map = [];
+        DB::table('transactions')
+            ->whereIn('ledger_id', $ledgerIds)
+            ->where('is_active', true)
+            ->orderBy('ledger_id')
+            ->orderBy('transaction_date')
+            ->orderBy('id')
+            ->get(['id', 'ledger_id', 'transaction_type', 'amount'])
+            ->each(function ($t) use (&$map, &$running) {
+                $bal = $running[$t->ledger_id] ?? 0.0;
+                $bal += $t->transaction_type === 'credit' ? (float) $t->amount : -(float) $t->amount;
+                $running[$t->ledger_id] = $bal;
+                $map[$t->id] = round($bal, 2);
+            });
+
+        return $map;
     }
 
     /**

@@ -8,6 +8,16 @@
         </a>
     </x-page-header>
 
+    <x-money-summary
+        :debit="$youllGiveTotal"
+        :credit="$youllGetTotal"
+        :net="$youllGiveTotal - $youllGetTotal"
+        title="Suppliers Summary"
+        debitLabel="You'll Give"
+        creditLabel="You'll Get"
+        netLabel="Net Position"
+        class="mb-3" />
+
     <form method="GET" class="toolbar">
         <div class="toolbar__row">
             <div class="toolbar__search">

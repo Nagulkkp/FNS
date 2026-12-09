@@ -1,21 +1,62 @@
 @extends('layouts.app')
 @section('title', 'Loan ' . $loan->ledger_no)
 
-@section('content')
-    <x-page-header title="Loan {{ $loan->ledger_no }}" :subtitle="$loan->customer?->name" icon="bi-cash-stack">
-        <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-person me-1"></i> Customer
-        </a>
-        <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Collections
-        </a>
-    </x-page-header>
+@push('styles')
+<style>
+@media print {
+    .sidebar, .topbar, .bottom-nav, .no-print, .page-header__actions { display: none !important; }
+    .main-area { margin-left: 0 !important; padding: 0 !important; }
+    .card { border: 1px solid #cbd5e1 !important; box-shadow: none !important; }
+}
+</style>
+@endpush
 
+@section('content')
     @php
         $statusColor = $loan->status === 'completed' ? 'success'
             : ($loan->isOverdue() ? 'danger'
             : ($loan->status === 'inactive' ? 'muted' : 'blue'));
+        $divisor = $loan->collection_type === 'weekly'
+            ? max(1, (int) ceil(($loan->period_days ?: 100) / 7))
+            : max(1, (int) ($loan->period_days ?: 100));
+        $installment = round($loan->loan_amount / $divisor, 2);
+        $suggestedPay = $loan->remaining > 0 ? round(min($loan->remaining, $installment), 2) : 0;
+        $progressPct = $loan->loan_amount > 0 ? min(100, round(($loan->collected / $loan->loan_amount) * 100, 1)) : 0;
+        $nextDue = $loan->nextDueDate();
+
+        $cust = $loan->customer;
+        $rawPhone = $cust?->phone ? preg_replace('/\D+/', '', $cust->phone) : '';
+        $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+        $waPhone  = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
+        $waText   = rawurlencode("Hello " . ($cust?->name ?? '') . ", your loan {$loan->ledger_no} remaining balance is " . money($loan->remaining) . ". Thank you — " . app_setting('company_name', 'FNS'));
     @endphp
+
+    <x-page-header title="Loan {{ $loan->ledger_no }}" :subtitle="party_name($loan->customer)" icon="bi-cash-stack">
+        <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Collections
+        </a>
+        <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-person me-1"></i> Customer
+        </a>
+        <a href="{{ route('ledgers.show', $loan) }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-journal-text me-1"></i> Statement
+        </a>
+        <a href="{{ route('loans.edit', $loan) }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-pencil me-1"></i> Edit Loan
+        </a>
+        <a href="{{ route('loans.create', ['customer_id' => $loan->customer_id]) }}" class="btn btn-brand btn-sm">
+            <i class="bi bi-plus-lg me-1"></i> {{ $loan->status === 'completed' ? 'Issue New Loan' : 'New Loan' }}
+        </a>
+        @if($hasPhone && $loan->remaining > 0.009)
+            <a href="https://wa.me/{{ $waPhone }}?text={{ $waText }}" target="_blank" rel="external"
+               class="btn btn-outline-success btn-sm" data-no-pjax title="Send balance via WhatsApp">
+                <i class="bi bi-whatsapp"></i>
+            </a>
+        @endif
+        <button type="button" class="btn btn-soft btn-sm" onclick="window.print()" title="Print">
+            <i class="bi bi-printer"></i>
+        </button>
+    </x-page-header>
 
     <div class="summary-grid mb-3">
         <x-summary-tile :value="money($loan->loan_amount)" label="Loan Amount" tone="blue" icon="bi-cash-stack" />
@@ -26,22 +67,95 @@
 
     <div class="card mb-3">
         <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center small mb-1">
+                <span class="text-muted fw-semibold">Repayment Progress</span>
+                <span class="fw-bold">{{ $progressPct }}% collected</span>
+            </div>
+            <div class="progress mb-3" style="height:8px">
+                <div class="progress-bar bg-{{ $loan->status === 'completed' ? 'success' : 'primary' }}"
+                     style="width: {{ $progressPct }}%"></div>
+            </div>
+
             <div class="row small">
                 <div class="col-md-3 mb-2"><span class="text-muted">Type:</span> <strong>{{ ucfirst($loan->collection_type ?? 'daily') }}</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Period:</span> <strong>{{ $loan->period_days }} days</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Start:</span> <strong>{{ optional($loan->start_date)->format('d M Y') ?? '—' }}</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Due:</span> <strong>{{ optional($loan->due_date)->format('d M Y') ?? '—' }}</strong></div>
+                <div class="col-md-3 mb-2"><span class="text-muted">Est. Installment:</span> <strong>{{ money($installment) }} / {{ $loan->collection_type === 'weekly' ? 'wk' : 'day' }}</strong></div>
+                <div class="col-md-3 mb-2"><span class="text-muted">Next Due:</span> <strong>{{ $nextDue ? $nextDue->format('d M Y') : '—' }}</strong></div>
                 @if($loan->principal_amount)
                     <div class="col-md-3 mb-2"><span class="text-muted">Principal:</span> <strong>{{ money($loan->principal_amount) }}</strong></div>
                     <div class="col-md-3 mb-2"><span class="text-muted">Profit:</span> <strong>{{ money($loan->loan_amount - $loan->principal_amount) }}</strong></div>
                 @endif
             </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top no-print">
+                @if($loan->status !== 'completed')
+                    <form action="{{ route('loans.complete', $loan) }}" method="POST" class="d-inline"
+                          onsubmit="return confirm('Mark loan {{ $loan->ledger_no }} as completed?')">
+                        @csrf
+                        <button class="btn btn-outline-success btn-sm"><i class="bi bi-check2-circle me-1"></i>Mark Completed</button>
+                    </form>
+                @endif
+                @if($loan->status !== 'inactive')
+                    <form action="{{ route('loans.inactivate', $loan) }}" method="POST" class="d-inline"
+                          onsubmit="return confirm('Mark loan {{ $loan->ledger_no }} inactive? It will be excluded from party balance.')">
+                        @csrf
+                        <button class="btn btn-outline-warning btn-sm"><i class="bi bi-pause-circle me-1"></i>Mark Inactive</button>
+                    </form>
+                @else
+                    <form action="{{ route('loans.reactivate', $loan) }}" method="POST" class="d-inline">
+                        @csrf
+                        <button class="btn btn-outline-primary btn-sm"><i class="bi bi-play-circle me-1"></i>Reactivate Loan</button>
+                    </form>
+                @endif
+            </div>
         </div>
     </div>
 
+    @if($loan->status === 'active')
+        <div class="card mb-3 no-print">
+            <div class="card-body">
+                <h6 class="fw-bold mb-2"><i class="bi bi-cash-coin text-success me-1"></i> Quick Collect Payment</h6>
+                <form action="{{ route('collections.collect', $loan) }}" method="POST" class="row g-2 align-items-end">
+                    @csrf
+                    <div class="col-sm-3">
+                        <label class="form-label small mb-1">Amount <span class="text-danger">*</span></label>
+                        <input type="number" step="0.01" min="0.01" name="amount"
+                               value="{{ old('amount', $suggestedPay > 0 ? number_format($suggestedPay, 2, '.', '') : '') }}"
+                               class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small mb-1">Method</label>
+                        <select name="payment_method" class="form-select form-select-sm">
+                            @foreach(['cash','upi','bank','card','cheque'] as $m)
+                                <option value="{{ $m }}">{{ ucfirst($m) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small mb-1">Date</label>
+                        <input type="date" name="transaction_date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-sm-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-success btn-sm flex-grow-1">
+                            <i class="bi bi-check-lg me-1"></i> Collect
+                        </button>
+                        @if($loan->remaining > 0.009)
+                            <button type="button" class="btn btn-soft btn-sm" title="Fill full remaining balance"
+                                    onclick="this.closest('form').querySelector('[name=amount]').value='{{ number_format($loan->remaining, 2, '.', '') }}'">
+                                Full
+                            </button>
+                        @endif
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <div class="card" id="collections">
         <div class="card-body">
-            <h6 class="fw-bold mb-3"><i class="bi bi-clock-history me-1"></i> Transaction & Collection History</h6>
+            <h6 class="fw-bold mb-3"><i class="bi bi-clock-history me-1"></i> Transaction &amp; Collection History</h6>
             <div class="table-responsive table-sticky">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -52,6 +166,7 @@
                             <th>Method</th>
                             <th>Note</th>
                             <th class="text-end">Amount</th>
+                            <th class="text-end no-print">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -60,12 +175,13 @@
                                 <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
                                 <td class="small text-muted">{{ $txn->transaction_no }}</td>
                                 <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
-                                <td class="small">{{ ucfirst($txn->payment_method) }}</td>
+                                <td class="small text-uppercase">{{ $txn->payment_method }}</td>
                                 <td class="small">{{ $txn->note ?? '—' }}</td>
                                 <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
+                                <td class="no-print">@include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => route('loans.show', $loan)])</td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="text-center text-muted py-4">No transactions yet.</td></tr>
+                            <tr><td colspan="7" class="text-center text-muted py-4">No transactions yet.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

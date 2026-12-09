@@ -8,41 +8,92 @@
         </a>
     </x-page-header>
 
-    <form method="GET" class="toolbar">
-        <div class="toolbar__row">
-            <select name="type" class="form-select form-select-sm" style="max-width:200px" onchange="this.form.requestSubmit()">
-                <option value="">All ledgers</option>
+    <form method="GET" class="khata-filter-area mb-3">
+        <div class="khata-search-row">
+            <div class="input-group input-group-sm flex-grow-1">
+                <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
+                    <i class="bi bi-search text-muted"></i>
+                </span>
+                <input type="text" name="search" value="{{ request('search') }}"
+                       class="form-control border-start-0 ps-0"
+                       style="border-radius:0 .5rem .5rem 0"
+                       placeholder="Search party name, phone, code or LED #…">
+            </div>
+            <button class="btn btn-brand btn-sm" title="Search"><i class="bi bi-search"></i></button>
+            <a href="{{ route('ledgers.index') }}" class="btn btn-soft btn-sm" title="Clear"><i class="bi bi-x-lg"></i></a>
+        </div>
+        <div class="khata-filter-inline mt-2">
+            <select name="type" class="form-select" onchange="this.form.requestSubmit()">
+                <option value="">All Parties</option>
                 <option value="customer" @selected(request('type')==='customer')>Customer</option>
                 <option value="supplier" @selected(request('type')==='supplier')>Supplier</option>
+            </select>
+            <select name="kind" class="form-select" onchange="this.form.requestSubmit()">
+                <option value="">All Kinds</option>
+                <option value="loan" @selected(request('kind')==='loan')>Loans Only</option>
+                <option value="general" @selected(request('kind')==='general')>General Ledgers</option>
+            </select>
+            <select name="status" class="form-select" onchange="this.form.requestSubmit()">
+                <option value="">All Statuses</option>
+                <option value="active" @selected(request('status')==='active')>Active</option>
+                <option value="completed" @selected(request('status')==='completed')>Completed</option>
+                <option value="inactive" @selected(request('status')==='inactive')>Inactive</option>
             </select>
         </div>
     </form>
 
     <div class="row g-3">
         @forelse($ledgers as $ledger)
-            @php $party = $ledger->customer ?? $ledger->supplier; @endphp
+            @php
+                $party = $ledger->customer ?? $ledger->supplier;
+                $partyRoute = $ledger->customer_id
+                    ? route('customers.show', $ledger->customer_id)
+                    : ($ledger->supplier_id ? route('suppliers.show', $ledger->supplier_id) : null);
+                $statusTone = $ledger->status === 'completed' ? 'success' : ($ledger->status === 'inactive' ? 'muted' : 'blue');
+            @endphp
             <div class="col-md-6 col-xl-4">
                 <div class="card card-lift h-100">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="badge-soft {{ $ledger->ledger_type === 'customer' ? 'badge-soft--blue' : 'badge-soft--warning' }}">
-                                <i class="bi {{ $ledger->ledger_type === 'customer' ? 'bi-person' : 'bi-truck' }}"></i>{{ ucfirst($ledger->ledger_type) }}
-                            </span>
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-center gap-1">
+                            <div class="d-flex gap-1 flex-wrap align-items-center">
+                                <span class="badge-soft {{ $ledger->ledger_type === 'customer' ? 'badge-soft--blue' : 'badge-soft--warning' }}">
+                                    <i class="bi {{ $ledger->ledger_type === 'customer' ? 'bi-person' : 'bi-truck' }}"></i>{{ ucfirst($ledger->ledger_type) }}
+                                </span>
+                                @if($ledger->is_loan)
+                                    <span class="badge-soft badge-soft--{{ $statusTone }}">{{ $ledger->status_label }} Loan</span>
+                                @endif
+                            </div>
                             <span class="small text-muted">{{ $ledger->ledger_no }}</span>
                         </div>
-                        <h6 class="fw-bold mt-2 mb-1">{{ party_name($party, 'Unassigned') }}</h6>
+                        <h6 class="fw-bold mt-2 mb-1">
+                            @if($partyRoute)
+                                <a href="{{ $partyRoute }}" class="text-dark text-decoration-none">{{ party_name($party, 'Unassigned') }}</a>
+                            @else
+                                {{ party_name($party, 'Unassigned') }}
+                            @endif
+                        </h6>
                         <p class="small text-muted mb-2">{{ $ledger->transactions_count }} transactions</p>
                         <div class="d-flex justify-content-between small"><span class="text-muted">Total</span><span>{{ money($ledger->total_amount) }}</span></div>
                         <div class="d-flex justify-content-between small"><span class="text-muted">Paid</span><span>{{ money($ledger->paid_amount) }}</span></div>
-                        <div class="d-flex justify-content-between fw-bold pt-1 mt-1 border-top"><span>Balance</span><span class="{{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</span></div>
-                        <a href="{{ route('ledgers.show', $ledger) }}" class="btn btn-soft btn-sm w-100 mt-3">
-                            <i class="bi bi-file-earmark-text me-1"></i> View Statement
-                        </a>
+                        <div class="d-flex justify-content-between fw-bold pt-1 mt-1 border-top">
+                            <span>Balance</span>
+                            <span class="{{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</span>
+                        </div>
+                        <div class="d-flex gap-2 mt-auto pt-3">
+                            <a href="{{ route('ledgers.show', $ledger) }}" class="btn btn-soft btn-sm flex-grow-1">
+                                <i class="bi bi-file-earmark-text me-1"></i> View Statement
+                            </a>
+                            @if($ledger->is_loan)
+                                <a href="{{ route('loans.show', $ledger) }}" class="btn btn-outline-primary btn-sm" title="Loan Details">
+                                    <i class="bi bi-cash-stack"></i>
+                                </a>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </div>
         @empty
-            <div class="col-12"><div class="card"><div class="card-body text-center text-muted py-5">No ledgers yet.</div></div></div>
+            <div class="col-12"><div class="card"><div class="card-body text-center text-muted py-5">No ledgers found.</div></div></div>
         @endforelse
     </div>
 

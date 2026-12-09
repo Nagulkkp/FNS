@@ -18,7 +18,7 @@
                             @forelse($overdue as $r)
                                 <tr>
                                     <td>
-                                        <div class="fw-semibold">{{ party_name($r->customer) }}</div>
+                                        <a href="{{ route('customers.show', $r->customer_id) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($r->customer) }}</a>
                                         <div class="small text-muted">{{ $r->message }}</div>
                                     </td>
                                     <td class="small text-danger">{{ $r->reminder_date->format('d M Y') }}</td>
@@ -45,7 +45,7 @@
                             @forelse($upcoming as $r)
                                 <tr>
                                     <td>
-                                        <div class="fw-semibold">{{ party_name($r->customer) }}</div>
+                                        <a href="{{ route('customers.show', $r->customer_id) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($r->customer) }}</a>
                                         <div class="small text-muted">{{ $r->message }}</div>
                                     </td>
                                     <td class="small">{{ $r->reminder_date->format('d M Y') }}</td>

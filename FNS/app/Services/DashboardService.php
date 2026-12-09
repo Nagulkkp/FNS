@@ -126,4 +126,46 @@ class DashboardService
 
         return $txns;
     }
+
+    /**
+     * Top active loans that are due today or past due, for the dashboard
+     * quick-action collection widget.
+     */
+    public function dueLoans(int $limit = 6)
+    {
+        $loans = Ledger::activeLoans()
+            ->with('customer')
+            ->where('balance_amount', '>', 0.009)
+            ->whereHas('customer', fn ($c) => $c
+                ->where('is_hidden', false)
+                ->where(fn ($q) => $q->where('has_missing_amount', false)->orWhereNull('has_missing_amount')))
+            ->get();
+
+        if ($loans->isEmpty()) {
+            return collect();
+        }
+
+        $nextDue   = Ledger::nextDueDatesFor($loans);
+        $todayStr  = today()->toDateString();
+        $areasById = Area::allOrdered()->keyBy('id');
+
+        return $loans
+            ->filter(function ($l) use ($nextDue, $todayStr) {
+                $due = $nextDue[$l->id] ?? null;
+
+                return ($due && $due <= $todayStr) || $l->isOverdue();
+            })
+            ->sortBy([
+                fn ($a, $b) => ($b->isOverdue() ? 1 : 0) <=> ($a->isOverdue() ? 1 : 0),
+                fn ($a, $b) => strcmp($nextDue[$a->id] ?? '9999-12-31', $nextDue[$b->id] ?? '9999-12-31'),
+            ])
+            ->take($limit)
+            ->values()
+            ->each(function ($l) use ($areasById, $nextDue) {
+                if ($l->customer) {
+                    $l->customer->setRelation('area', $l->customer->area_id ? $areasById->get($l->customer->area_id) : null);
+                }
+                $l->next_due_date = $nextDue[$l->id] ?? null;
+            });
+    }
 }

@@ -16,8 +16,28 @@ class LedgerController extends Controller
 
     public function index(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+        $kind   = $request->input('kind', '');
+        $status = $request->input('status', '');
+
         $ledgers = Ledger::with(['customer', 'supplier'])
             ->when($request->filled('type'), fn ($q) => $q->where('ledger_type', $request->type))
+            ->when($kind === 'loan', fn ($q) => $q->where('is_loan', true))
+            ->when($kind === 'general', fn ($q) => $q->where('is_loan', false))
+            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($w) use ($search) {
+                    $w->where('ledger_no', 'like', "%{$search}%")
+                        ->orWhereHas('customer', fn ($c) => $c
+                            ->where('name', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('customer_code', 'like', "%{$search}%"))
+                        ->orWhereHas('supplier', fn ($s) => $s
+                            ->where('name', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('supplier_code', 'like', "%{$search}%"));
+                });
+            })
             ->withCount('transactions')
             ->latest()
             ->paginate(per_page())
@@ -50,29 +70,40 @@ class LedgerController extends Controller
             ->with('success', 'Ledger created successfully.');
     }
 
-    public function show(Ledger $ledger)
+    public function show(Request $request, Ledger $ledger)
     {
-        $ledger->load(['customer', 'supplier']);
+        $ledger->load(['customer.area', 'supplier']);
+        $showInactive = $request->boolean('show_inactive');
 
-        // Running balance statement (oldest first, active transactions only).
+        // Running balance statement (oldest first over active transactions).
         $entries = $ledger->transactions()
-            ->where('is_active', true)
+            ->when(! $showInactive, fn ($q) => $q->where('is_active', true))
             ->orderBy('transaction_date')
             ->orderBy('id')
             ->get();
 
-        $running = 0;
+        $running = 0.0;
         $statement = $entries->map(function ($txn) use (&$running) {
+            if (! $txn->is_active) {
+                $txn->running_balance = null;
+                return $txn;
+            }
             $delta = $txn->transaction_type === 'credit'
                 ? (float) $txn->amount
                 : -1 * (float) $txn->amount;
             $running += $delta;
-            $txn->running_balance = $running;
+            $txn->running_balance = round($running, 2);
 
             return $txn;
         });
 
-        return view('ledgers.show', compact('ledger', 'statement'));
+        if ($request->input('order') === 'desc') {
+            $statement = $statement->reverse()->values();
+        }
+
+        $inactiveCount = $ledger->transactions()->where('is_active', false)->count();
+
+        return view('ledgers.show', compact('ledger', 'statement', 'showInactive', 'inactiveCount'));
     }
 
     public function destroy(Ledger $ledger): RedirectResponse

@@ -61,6 +61,15 @@
         @if($customer->referred_by)
             <div class="small text-muted mt-1"><i class="bi bi-person-check text-success"></i> Referred by {{ $customer->referred_by }}</div>
         @endif
+        @if(($activeLoans ?? collect())->isNotEmpty())
+            <div class="d-flex flex-wrap gap-1 mt-2">
+                @foreach($activeLoans as $al)
+                    <a href="{{ route('loans.show', $al) }}" class="badge-soft badge-soft--blue text-decoration-none" style="font-size:.68rem">
+                        <i class="bi bi-cash-stack"></i> {{ $al->ledger_no }} · {{ money($al->balance_amount) }} left
+                    </a>
+                @endforeach
+            </div>
+        @endif
     </div>
 
     {{-- ── Entry headers ── --}}
@@ -106,12 +115,20 @@
                             {{ Str::limit($txn->note, 80) }}
                         </div>
                     @endif
-                    {{-- Edit / delete entry --}}
+                    {{-- Edit / toggle / delete entry --}}
                     <div class="d-flex gap-1 mt-1">
                         <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.index', ['customer_id' => $customer->id])]) }}"
                            class="btn btn-outline-secondary btn-sm py-0 px-1" title="Edit entry">
                             <i class="bi bi-pencil" style="font-size:.7rem"></i>
                         </a>
+                        <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline m-0"
+                              onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="redirect_to" value="{{ route('customers.index', ['customer_id' => $customer->id]) }}">
+                            <button type="submit" class="btn btn-outline-warning btn-sm py-0 px-1" title="Mark inactive">
+                                <i class="bi bi-pause-circle" style="font-size:.7rem"></i>
+                            </button>
+                        </form>
                         <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline m-0"
                               onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Balances will be recalculated. Cannot be undone.')">
                             @csrf @method('DELETE')
@@ -143,12 +160,12 @@
 
     {{-- ── Action buttons ── --}}
     <div style="display:flex;gap:.75rem;padding:.875rem 1.25rem;background:#fff;border-top:1px solid #e2e8f0;flex-shrink:0">
-        <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id]) }}"
+        <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id, 'redirect_to' => route('customers.index', ['customer_id' => $customer->id])]) }}"
            class="btn flex-fill btn-sm fw-semibold"
            style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:.5rem">
             <i class="bi bi-arrow-up me-1"></i> You Gave ₹
         </a>
-        <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $customer->id]) }}"
+        <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $customer->id, 'ledger_id' => ($activeLoans ?? collect())->count() === 1 ? $activeLoans->first()->id : null, 'redirect_to' => route('customers.index', ['customer_id' => $customer->id])]) }}"
            class="btn flex-fill btn-sm fw-semibold"
            style="background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:.5rem">
             <i class="bi bi-arrow-down me-1"></i> You Got ₹

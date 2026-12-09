@@ -69,6 +69,7 @@ class Customer extends Model
     {
         $totals = $this->transactions()
             ->where('transactions.is_active', true)
+            ->where('ledgers.status', '!=', 'inactive')
             ->selectRaw('transaction_type, COALESCE(SUM(amount), 0) as total')
             ->groupBy('transaction_type')
             ->pluck('total', 'transaction_type');

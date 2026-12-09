@@ -281,18 +281,26 @@ class CustomerController extends Controller
         $lastCollection = [];
 
         foreach ($transactions as $txn) {
-            $txn->setRelation('ledger', $ledgerMap->get($txn->ledger_id));
+            $ledger = $ledgerMap->get($txn->ledger_id);
+            $txn->setRelation('ledger', $ledger);
+            $isInactiveLedger = $ledger && $ledger->status === 'inactive';
             $amt = (float) $txn->amount;
             if ($txn->transaction_type === 'credit') {
-                $credits += $amt;
+                if (! $isInactiveLedger) {
+                    $credits += $amt;
+                }
             } elseif ($txn->transaction_type === 'debit') {
-                $debits += $amt;
+                if (! $isInactiveLedger) {
+                    $debits += $amt;
+                }
                 $dateStr = $txn->transaction_date?->toDateString() ?? (string) $txn->transaction_date;
                 if (! isset($lastCollection[$txn->ledger_id]) || $dateStr > $lastCollection[$txn->ledger_id]) {
                     $lastCollection[$txn->ledger_id] = $dateStr;
                 }
             } else {
-                $payments += $amt;
+                if (! $isInactiveLedger) {
+                    $payments += $amt;
+                }
                 $dateStr = $txn->transaction_date?->toDateString() ?? (string) $txn->transaction_date;
                 if (! isset($lastCollection[$txn->ledger_id]) || $dateStr > $lastCollection[$txn->ledger_id]) {
                     $lastCollection[$txn->ledger_id] = $dateStr;
@@ -392,11 +400,13 @@ class CustomerController extends Controller
     {
         $customer->setRelation('area', $customer->area_id ? Area::allOrdered()->firstWhere('id', $customer->area_id) : null);
 
-        // Load active transactions in chronological order to compute running balance
+        // Load active transactions on non-inactive ledgers chronologically to compute running balance
         $allTxns = $customer->transactions()
             ->where('transactions.is_active', true)
+            ->where('ledgers.status', '!=', 'inactive')
             ->select([
                 'transactions.id',
+                'transactions.ledger_id',
                 'transactions.transaction_no',
                 'transactions.transaction_type',
                 'transactions.amount',
@@ -421,8 +431,13 @@ class CustomerController extends Controller
 
         // Display newest first — full history
         $transactions = $allTxns->reverse()->values();
+        $activeLoans  = $customer->ledgers()
+            ->loans()
+            ->where('status', 'active')
+            ->orderBy('start_date')
+            ->get(['id', 'ledger_no', 'balance_amount', 'collection_type']);
 
-        return view('customers.panel', compact('customer', 'transactions', 'balanceMap'));
+        return view('customers.panel', compact('customer', 'transactions', 'balanceMap', 'activeLoans'));
     }
 
     public function toggleHidden(Customer $customer): RedirectResponse

@@ -2,24 +2,34 @@
 @section('title', 'Dashboard')
 
 @section('content')
-    <x-page-header title="Dashboard" subtitle="Overview of your customers, balances and recent activity" icon="bi-speedometer2" />
+    <x-page-header title="Dashboard" subtitle="Overview of your customers, balances and recent activity" icon="bi-speedometer2">
+        <a href="{{ route('collections.index') }}" class="btn btn-brand btn-sm">
+            <i class="bi bi-cash-coin me-1"></i> Daily Collection
+        </a>
+        <a href="{{ route('loans.create') }}" class="btn btn-soft btn-sm">
+            <i class="bi bi-plus-lg me-1"></i> New Loan
+        </a>
+        <a href="{{ route('customers.create') }}" class="btn btn-soft btn-sm d-none d-md-inline-flex">
+            <i class="bi bi-person-plus me-1"></i> Add Customer
+        </a>
+    </x-page-header>
 
     {{-- ── Count / KPI summary tiles ── --}}
     <div class="summary-grid mb-3">
-        <x-summary-tile :value="number_format($stats['total_customers'])" label="Customers"   tone="blue"    icon="bi-people" />
-        <x-summary-tile :value="number_format($stats['total_suppliers'])" label="Suppliers"   tone="violet"  icon="bi-truck" />
-        <x-summary-tile :value="money($stats['total_credit'])"            label="Total Credit" tone="danger"  icon="bi-arrow-up-circle" />
-        <x-summary-tile :value="money($stats['total_debit'])"             label="Total Debit"  tone="warning" icon="bi-arrow-down-circle" />
-        <x-summary-tile :value="money($stats['total_collection'])"        label="Collection"   tone="success" icon="bi-cash-coin" />
-        <x-summary-tile :value="money($stats['outstanding_balance'])"     label="Outstanding"  tone="brand"   icon="bi-wallet2" />
+        <x-summary-tile :value="number_format($stats['total_customers'])" label="Customers"   tone="blue"    icon="bi-people" :href="route('customers.index')" />
+        <x-summary-tile :value="number_format($stats['total_suppliers'])" label="Suppliers"   tone="violet"  icon="bi-truck" :href="route('suppliers.index')" />
+        <x-summary-tile :value="money($stats['total_credit'])"            label="Total Credit" tone="danger"  icon="bi-arrow-up-circle" :href="route('transactions.index', ['type' => 'credit'])" />
+        <x-summary-tile :value="money($stats['total_debit'])"             label="Total Debit"  tone="warning" icon="bi-arrow-down-circle" :href="route('transactions.index', ['type' => 'debit'])" />
+        <x-summary-tile :value="money($stats['total_collection'])"        label="Collection"   tone="success" icon="bi-cash-coin" :href="route('transactions.index', ['type' => 'payment'])" />
+        <x-summary-tile :value="money($stats['outstanding_balance'])"     label="Outstanding"  tone="brand"   icon="bi-wallet2" :href="route('customers.report')" />
     </div>
 
     {{-- ── Loan-collection tiles ── --}}
     <div class="summary-grid mb-3">
-        <x-summary-tile :value="money($stats['todays_collection'])" label="Today's Collection" tone="success" icon="bi-calendar-check" />
-        <x-summary-tile :value="money($stats['loan_outstanding'])"  label="Loan Outstanding"   tone="danger"  icon="bi-cash-stack" />
-        <x-summary-tile :value="number_format($stats['active_loans'])"    label="Active Loans"    tone="blue"  icon="bi-journal-text" />
-        <x-summary-tile :value="number_format($stats['completed_loans'])" label="Completed Loans" tone="success" icon="bi-check2-circle" />
+        <x-summary-tile :value="money($stats['todays_collection'])" label="Today's Collection" tone="success" icon="bi-calendar-check" :href="route('collections.index', ['collection_date' => today()->toDateString()])" />
+        <x-summary-tile :value="money($stats['loan_outstanding'])"  label="Loan Outstanding"   tone="danger"  icon="bi-cash-stack" :href="route('collections.index')" />
+        <x-summary-tile :value="number_format($stats['active_loans'])"    label="Active Loans"    tone="blue"  icon="bi-journal-text" :href="route('collections.index', ['status' => ['active']])" />
+        <x-summary-tile :value="number_format($stats['completed_loans'])" label="Completed Loans" tone="success" icon="bi-check2-circle" :href="route('collections.index', ['status' => ['completed']])" />
     </div>
 
     {{-- ── You'll Give / You'll Get / Net summary ── --}}
@@ -50,15 +60,17 @@
         </div>
         <div class="col-lg-4">
             <div class="card h-100">
-                <div class="card-header d-flex align-items-center gap-2">
-                    <i class="bi bi-bell text-brand"></i>
-                    <span>Reminders</span>
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <span><i class="bi bi-bell text-brand me-1"></i> Reminders</span>
+                    <a href="{{ route('reminders.index') }}" class="small text-decoration-none">View all</a>
                 </div>
                 <div class="card-body">
                     <p class="text-muted small mb-1">Overdue</p>
                     @forelse($overdueReminders as $r)
                         <div class="d-flex justify-content-between border-bottom py-1 small">
-                            <span><i class="bi bi-exclamation-circle text-danger"></i> {{ party_name($r->customer) }}</span>
+                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-dark text-decoration-none">
+                                <i class="bi bi-exclamation-circle text-danger"></i> {{ party_name($r->customer) }}
+                            </a>
                             <span class="text-muted">{{ $r->reminder_date->format('d M') }}</span>
                         </div>
                     @empty
@@ -67,7 +79,9 @@
                     <p class="text-muted small mb-1 mt-3">Upcoming</p>
                     @forelse($upcomingReminders as $r)
                         <div class="d-flex justify-content-between border-bottom py-1 small">
-                            <span><i class="bi bi-bell text-warning"></i> {{ party_name($r->customer) }}</span>
+                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-dark text-decoration-none">
+                                <i class="bi bi-bell text-warning"></i> {{ party_name($r->customer) }}
+                            </a>
                             <span class="text-muted">{{ $r->reminder_date->format('d M') }}</span>
                         </div>
                     @empty
@@ -77,6 +91,54 @@
             </div>
         </div>
     </div>
+
+    @if(($dueLoans ?? collect())->isNotEmpty())
+    <div class="card mt-3">
+        <div class="card-header d-flex align-items-center justify-content-between gap-2">
+            <span><i class="bi bi-calendar-event text-warning me-1"></i> Due Today &amp; Overdue Loans</span>
+            <a href="{{ route('collections.index', ['due_today' => 1]) }}" class="small text-decoration-none">Collect All →</a>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Customer</th>
+                            <th>Loan</th>
+                            <th>Next Due</th>
+                            <th class="text-end">Remaining</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($dueLoans as $dl)
+                            <tr>
+                                <td>
+                                    @if($dl->customer?->area)
+                                        <span class="area-badge me-1" style="font-size:.6rem;padding:.1rem .35rem">{{ $dl->customer->area->code }}</span>
+                                    @endif
+                                    <a href="{{ route('customers.show', $dl->customer_id) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($dl->customer) }}</a>
+                                </td>
+                                <td class="small text-muted">{{ $dl->ledger_no }} · {{ ucfirst($dl->collection_type ?? 'daily') }}</td>
+                                <td class="small">
+                                    @if($dl->isOverdue())
+                                        <span class="badge-soft badge-soft--danger">Overdue ({{ optional($dl->due_date)->format('d M') }})</span>
+                                    @else
+                                        <span class="badge-soft badge-soft--warning">Due {{ $dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today' }}</span>
+                                    @endif
+                                </td>
+                                <td class="text-end fw-semibold text-debit">{{ money($dl->remaining) }}</td>
+                                <td class="text-end">
+                                    <a href="{{ route('loans.show', $dl) }}" class="btn btn-soft btn-sm py-0 px-2">Collect</a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    @endif
 
     <div class="card mt-3">
         <div class="card-header d-flex align-items-center gap-2">

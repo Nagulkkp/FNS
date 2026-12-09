@@ -45,12 +45,14 @@
                             <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
                             <td>
                                 <div class="d-flex gap-1 justify-content-end">
-                                    <a href="{{ route('transactions.edit', $txn) }}" class="btn btn-sm btn-outline-primary py-0 px-1" title="Edit">
+                                    @php $backHere = route('customers.inactive-transactions', $customer); @endphp
+                                    <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => $backHere]) }}" class="btn btn-sm btn-outline-primary py-0 px-1" title="Edit">
                                         <i class="bi bi-pencil"></i>
                                     </a>
                                     <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
                                           onsubmit="return confirm('Reactivate this transaction? It will be included in balances again.')">
                                         @csrf @method('PATCH')
+                                        <input type="hidden" name="redirect_to" value="{{ $backHere }}">
                                         <button class="btn btn-sm btn-outline-success py-0 px-1" title="Reactivate">
                                             <i class="bi bi-arrow-counterclockwise"></i>
                                         </button>
@@ -58,6 +60,7 @@
                                     <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
                                           onsubmit="return confirm('Permanently delete this transaction? This cannot be undone.')">
                                         @csrf @method('DELETE')
+                                        <input type="hidden" name="redirect_to" value="{{ $backHere }}">
                                         <button class="btn btn-sm btn-outline-danger py-0 px-1" title="Delete">
                                             <i class="bi bi-trash"></i>
                                         </button>

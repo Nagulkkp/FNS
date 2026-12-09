@@ -5,6 +5,7 @@
     <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
           onsubmit="return confirm('{{ $txn->is_active ? 'Mark this transaction inactive? It will be excluded from balances.' : 'Reactivate this transaction? It will be included in balances again.' }}')">
         @csrf @method('PATCH')
+        <input type="hidden" name="redirect_to" value="{{ $redirectTo }}">
         <button class="btn-icon btn-icon-view" data-bs-toggle="tooltip"
                 title="{{ $txn->is_active ? 'Mark inactive' : 'Reactivate' }}">
             <i class="bi {{ $txn->is_active ? 'bi-pause-circle' : 'bi-arrow-counterclockwise' }}"></i>

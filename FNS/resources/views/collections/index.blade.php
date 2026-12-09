@@ -103,6 +103,12 @@
             <input type="date" name="from" value="{{ request('from') }}" class="form-control dc-filter-date">
             <input type="date" name="to"   value="{{ request('to') }}"   class="form-control dc-filter-date">
 
+            <label class="form-check d-flex align-items-center gap-1 mb-0" style="white-space:nowrap">
+                <input type="checkbox" class="form-check-input mt-0" name="due_today" value="1"
+                       @checked(request()->boolean('due_today'))>
+                <span class="small text-muted">Due / Overdue</span>
+            </label>
+
             <button type="button" class="btn btn-soft btn-sm" data-bs-toggle="collapse" data-bs-target="#dcMoreFilters"
                     aria-expanded="{{ $dcHasAdvanced ? 'true' : 'false' }}" title="More filters">
                 <i class="bi bi-sliders me-1"></i>More
@@ -851,6 +857,9 @@
             setTile('sumTodayRem',    data.summary.todays_remaining);
             setTile('sumActiveCust',  String(data.summary.active_customers));
             setTile('sumActiveLoans', String(data.summary.active_loans));
+            if (data.summary.completed_loans !== undefined) {
+                setTile('sumCompleted', String(data.summary.completed_loans));
+            }
 
             // Reflect URL in address bar
             history.pushState({}, '', url);
@@ -864,7 +873,7 @@
     }
 
     // Bind filter form events
-    filterForm && filterForm.querySelectorAll('select').forEach(function (s) {
+    filterForm && filterForm.querySelectorAll('select, input[type=checkbox]').forEach(function (s) {
         s.addEventListener('change', applyCollectionFilter);
     });
     filterForm && filterForm.querySelectorAll('input[type=date], input[type=number]').forEach(function (i) {
@@ -873,6 +882,18 @@
     filterForm && filterForm.addEventListener('submit', function (e) {
         e.preventDefault();
         applyCollectionFilter();
+    });
+
+    // Quick-fill installment pill click
+    collTbody && collTbody.addEventListener('click', function (e) {
+        var btn = e.target.closest('.quick-inst-btn');
+        if (!btn) return;
+        var cell = btn.closest('[data-collect-cell]');
+        var inp = cell ? cell.querySelector('.collect-input') : null;
+        if (inp) {
+            inp.value = btn.dataset.amount;
+            inp.focus();
+        }
     });
 
     // ── Today's-entry edit / delete popover ──────────────────────

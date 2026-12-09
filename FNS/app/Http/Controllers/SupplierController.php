@@ -15,13 +15,22 @@ class SupplierController extends Controller
 
     public function index(Request $request)
     {
-        $suppliers = Supplier::search($request->input('search'))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->latest()
+        $query = Supplier::search($request->input('search'))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status));
+
+        $totalsAgg = (clone $query)
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+            ->first();
+
+        $youllGiveTotal = (float) ($totalsAgg->give_total ?? 0);
+        $youllGetTotal  = (float) ($totalsAgg->get_total ?? 0);
+
+        $suppliers = $query->latest()
             ->paginate(per_page())
             ->withQueryString();
 
-        return view('suppliers.index', compact('suppliers'));
+        return view('suppliers.index', compact('suppliers', 'youllGiveTotal', 'youllGetTotal'));
     }
 
     public function create()
@@ -52,15 +61,20 @@ class SupplierController extends Controller
             ->with('success', 'Supplier created successfully.');
     }
 
-    public function show(Supplier $supplier)
+    public function show(Request $request, Supplier $supplier)
     {
+        $showInactive = $request->boolean('show_inactive');
+        $inactiveCount = $supplier->transactions()->where('transactions.is_active', false)->count();
+
         $transactions = $supplier->transactions()
             ->with('ledger')
+            ->when(! $showInactive, fn ($q) => $q->where('transactions.is_active', true))
             ->latest('transaction_date')
             ->latest('id')
-            ->paginate(15);
+            ->paginate(per_page(15, [15, 50, 100]))
+            ->withQueryString();
 
-        return view('suppliers.show', compact('supplier', 'transactions'));
+        return view('suppliers.show', compact('supplier', 'transactions', 'showInactive', 'inactiveCount'));
     }
 
     public function edit(Supplier $supplier)
