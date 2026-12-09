@@ -85,20 +85,24 @@
             </div>
         </div>
 
-        <div class="position-relative mb-2">
-            <div class="input-group input-group-sm">
-                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                <input type="text" id="mapSearch" class="form-control"
-                       placeholder="Search area, street, or locality (e.g. T. Nagar, Chennai)…">
-                <button type="button" id="mapSearchBtn" class="btn btn-outline-secondary">
-                    Search
-                </button>
+        <div class="map-container-wrap">
+            <div class="map-overlay-search">
+                <div class="input-group input-group-sm">
+                    <input type="text" id="mapSearch" class="form-control ps-3"
+                           placeholder="Search area, street, landmark…">
+                    <button type="button" id="mapSearchBtn" class="btn btn-brand btn-sm px-3" style="border-radius:0 9999px 9999px 0">
+                        <x-lucide name="search" size="16" />
+                    </button>
+                </div>
+                <div id="mapSearchResults" class="list-group map-overlay-results d-none"></div>
             </div>
-            <div id="mapSearchResults" class="list-group shadow-sm position-absolute w-100 d-none"
-                 style="z-index:1050;max-height:220px;overflow-y:auto;"></div>
-        </div>
 
-        <div id="customerMap" class="responsive-route-map" style="border:1px solid #dee2e6;"></div>
+            <div id="customerMap" class="responsive-route-map" style="border:1px solid #dee2e6;"></div>
+
+            <button type="button" id="floatingLocateBtn" class="map-floating-locate" title="My Current Location">
+                <x-lucide name="locate-fixed" size="20" />
+            </button>
+        </div>
         <div id="mapStatusMsg" class="form-text text-muted mt-1">
             Tip: Switch between <strong>Street Map</strong> and <strong>Satellite</strong> (top-right map icon) to pinpoint the exact house.
         </div>
@@ -166,9 +170,10 @@
         var searchInp  = document.getElementById('mapSearch');
         var searchBtn  = document.getElementById('mapSearchBtn');
         var resultsBox = document.getElementById('mapSearchResults');
-        var gpsBtn     = document.getElementById('useMyLocationBtn');
-        var clearBtn   = document.getElementById('clearLocationBtn');
-        var statusMsg  = document.getElementById('mapStatusMsg');
+        var gpsBtn      = document.getElementById('useMyLocationBtn');
+        var floatLocBtn = document.getElementById('floatingLocateBtn');
+        var clearBtn    = document.getElementById('clearLocationBtn');
+        var statusMsg   = document.getElementById('mapStatusMsg');
 
         var parsedLat = parseFloat(latInput.value);
         var parsedLng = parseFloat(lngInput.value);
@@ -203,6 +208,7 @@
 
         var marker = L.marker([startLat, startLng], { draggable: true }).addTo(map);
         marker.bindTooltip('Drag me or click map to set location', { direction: 'top' });
+        var liveDot = null;
 
         function setCoordinates(lat, lng, zoomLevel) {
             var fixedLat = Number(lat).toFixed(8);
@@ -211,11 +217,55 @@
             lngInput.value = fixedLng;
             marker.setLatLng([lat, lng]);
             if (zoomLevel) {
-                map.setView([lat, lng], zoomLevel);
+                map.flyTo([lat, lng], zoomLevel, { duration: 0.65 });
             }
             if (statusMsg) {
                 statusMsg.innerHTML = '<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Pin set: ' + fixedLat + ', ' + fixedLng + '</span>';
             }
+        }
+
+        function updateLiveDot(uLat, uLng) {
+            var dotIcon = L.divIcon({
+                className: '',
+                html: '<div class="gps-live-dot" title="You are here"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+            if (liveDot) {
+                liveDot.setLatLng([uLat, uLng]);
+            } else {
+                liveDot = L.marker([uLat, uLng], { icon: dotIcon }).addTo(map).bindTooltip('You are here');
+            }
+        }
+
+        function centerOnCurrentGps(movePin, showErrors) {
+            if (!navigator.geolocation) {
+                if (showErrors) alert('Geolocation is not supported by your browser.');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    var uLat = pos.coords.latitude;
+                    var uLng = pos.coords.longitude;
+                    updateLiveDot(uLat, uLng);
+                    if (movePin) {
+                        setCoordinates(uLat, uLng, 16);
+                    } else {
+                        map.flyTo([uLat, uLng], 15, { duration: 0.65 });
+                    }
+                },
+                function (err) {
+                    if (showErrors) alert('Unable to retrieve GPS location: ' + (err.message || 'Permission denied'));
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+            );
+        }
+
+        // Auto-center on live GPS when creating a customer without saved coordinates
+        if (!hasSaved) {
+            centerOnCurrentGps(true, false);
+        } else {
+            centerOnCurrentGps(false, false);
         }
 
         marker.on('dragend', function () {
@@ -246,29 +296,8 @@
             }
         });
 
-        gpsBtn && gpsBtn.addEventListener('click', function () {
-            if (!navigator.geolocation) {
-                alert('Geolocation is not supported by your browser.');
-                return;
-            }
-            var origHtml = gpsBtn.innerHTML;
-            gpsBtn.disabled = true;
-            gpsBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Locating...';
-
-            navigator.geolocation.getCurrentPosition(
-                function (pos) {
-                    gpsBtn.disabled = false;
-                    gpsBtn.innerHTML = origHtml;
-                    setCoordinates(pos.coords.latitude, pos.coords.longitude, 18);
-                },
-                function (err) {
-                    gpsBtn.disabled = false;
-                    gpsBtn.innerHTML = origHtml;
-                    alert('Unable to retrieve GPS location: ' + (err.message || 'Permission denied'));
-                },
-                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-            );
-        });
+        gpsBtn && gpsBtn.addEventListener('click', function () { centerOnCurrentGps(true, true); });
+        floatLocBtn && floatLocBtn.addEventListener('click', function () { centerOnCurrentGps(true, true); });
 
         function performSearch() {
             var q = (searchInp.value || '').trim();
@@ -309,7 +338,6 @@
             })
             .finally(function () {
                 searchBtn.disabled = false;
-                searchBtn.textContent = 'Search';
             });
         }
 

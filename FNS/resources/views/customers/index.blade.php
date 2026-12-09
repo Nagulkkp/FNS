@@ -66,23 +66,28 @@
               x-data="{ open: false }"
               @keydown.escape.window="open = false"
               class="khata-filter-area compact-filter-popover">
+            <input type="hidden" name="user_lat" id="custUserLat" value="{{ request('user_lat') }}">
+            <input type="hidden" name="user_lng" id="custUserLng" value="{{ request('user_lng') }}">
             <div class="d-flex align-items-center gap-2 flex-nowrap">
                 <div class="input-group input-group-sm flex-grow-1" style="min-width:0">
                     <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
-                        <i class="bi bi-search text-muted"></i>
+                        <x-lucide name="search" size="15" class="text-muted" />
                     </span>
                     <input type="text" name="search" value="{{ request('search') }}"
                            class="form-control border-start-0 ps-0"
                            style="border-radius:0 .5rem .5rem 0;height:38px"
                            placeholder="Search name, phone, code…">
                 </div>
-                <button type="submit" class="btn btn-brand btn-sm flex-shrink-0" style="height:38px" title="Search">
-                    <i class="bi bi-search"></i>
+                <button type="button" id="nearestFirstBtn"
+                        class="btn {{ $sortBy === 'nearest' ? 'btn-brand' : 'btn-soft' }} btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                        style="height:38px" title="Sort customers nearest to your current GPS">
+                    <x-lucide name="compass" size="15" />
+                    <span class="d-none d-sm-inline">Nearest</span>
                 </button>
                 <button type="button" @click="open = !open"
                         class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
                         style="height:38px" title="Filters">
-                    <i class="bi bi-sliders"></i>
+                    <x-lucide name="sliders-horizontal" size="15" />
                     <span class="d-none d-sm-inline">Filters</span>
                     @if($custFilterCount > 0)
                         <span class="badge rounded-pill bg-success">{{ $custFilterCount }}</span>
@@ -123,8 +128,9 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label small text-muted mb-1">Sort By</label>
-                        <select name="sort_by" class="form-select form-select-sm">
+                        <select name="sort_by" id="custSortSelect" class="form-select form-select-sm">
                             <option value=""             @selected($sortBy==='')>Most Recent</option>
+                            <option value="nearest"      @selected($sortBy==='nearest')>Nearest First (GPS)</option>
                             <option value="name"         @selected($sortBy==='name')>Name A–Z</option>
                             <option value="balance_desc" @selected($sortBy==='balance_desc')>Amount ↓</option>
                             <option value="balance_asc"  @selected($sortBy==='balance_asc')>Amount ↑</option>
@@ -630,7 +636,43 @@ var activeItem = null;
             form.querySelectorAll('input[type=text], input[name=search]').forEach(function (i) { i.value = ''; });
             form.querySelectorAll('select').forEach(function (s) { s.selectedIndex = 0; });
             form.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = false; });
+            var nBtn = document.getElementById('nearestFirstBtn');
+            if (nBtn) { nBtn.classList.remove('btn-brand'); nBtn.classList.add('btn-soft'); }
             load(baseUrl, true);
+        });
+    }
+
+    // Nearest First GPS toggle
+    var nearestBtn = document.getElementById('nearestFirstBtn');
+    var sortSelect = document.getElementById('custSortSelect');
+    var uLatInp    = document.getElementById('custUserLat');
+    var uLngInp    = document.getElementById('custUserLng');
+    if (nearestBtn) {
+        nearestBtn.addEventListener('click', function () {
+            if (sortSelect && sortSelect.value === 'nearest') {
+                sortSelect.value = '';
+                nearestBtn.classList.remove('btn-brand');
+                nearestBtn.classList.add('btn-soft');
+                applyFilters();
+                return;
+            }
+            if (!navigator.geolocation) {
+                alert('Geolocation is not supported by your browser.');
+                return;
+            }
+            nearestBtn.disabled = true;
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                nearestBtn.disabled = false;
+                if (uLatInp) uLatInp.value = pos.coords.latitude.toFixed(8);
+                if (uLngInp) uLngInp.value = pos.coords.longitude.toFixed(8);
+                if (sortSelect) sortSelect.value = 'nearest';
+                nearestBtn.classList.remove('btn-soft');
+                nearestBtn.classList.add('btn-brand');
+                applyFilters();
+            }, function () {
+                nearestBtn.disabled = false;
+                alert('Unable to retrieve your GPS location for Nearest First sorting.');
+            }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
         });
     }
 

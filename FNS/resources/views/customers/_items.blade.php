@@ -48,16 +48,31 @@
                     </form>
                 @endif
                 <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
+                @if(isset($customer->distance_km))
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.62rem">{{ number_format($customer->distance_km, 1) }} km away</span>
+                @endif
                 @if($customer->latitude && $customer->longitude)
                     <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
                        target="_blank" rel="external noopener" data-no-pjax
                        onclick="event.stopPropagation()"
-                       class="btn btn-outline-primary btn-sm py-0 px-1 ms-1"
-                       style="font-size:.65rem;line-height:1.3"
+                       class="btn-pill btn-pill--blue py-0 px-2 ms-1"
+                       style="height:24px;font-size:.66rem"
                        title="Navigate to {{ party_name($customer) }}">
-                        <i class="bi bi-cursor-fill"></i> Navigate
+                        <x-lucide name="navigation" size="12" /> <span class="d-none d-xl-inline">Navigate</span>
                     </a>
                 @endif
+                <button type="button"
+                        class="btn-pill btn-pill--amber py-0 px-2"
+                        style="height:24px;font-size:.66rem"
+                        data-pin-customer
+                        data-cust-id="{{ $customer->id }}"
+                        data-cust-name="{{ party_name($customer) }}"
+                        data-cust-lat="{{ $customer->latitude }}"
+                        data-cust-lng="{{ $customer->longitude }}"
+                        data-cust-landmark="{{ $customer->landmark }}"
+                        title="{{ ($customer->latitude && $customer->longitude) ? 'Change Location' : 'Set Location' }}">
+                    <x-lucide name="map-pin" size="12" />
+                </button>
             </div>
             <div class="small text-muted mt-1 d-flex align-items-center gap-1" style="font-size:.72rem">
                 <span>{{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}</span>
@@ -118,6 +133,9 @@
                         <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
                     @endif
                     <span class="fw-semibold text-dark text-truncate" style="font-size:.9rem">{{ party_name($customer) }}</span>
+                    @if(isset($customer->distance_km))
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.62rem">{{ number_format($customer->distance_km, 1) }} km away</span>
+                    @endif
                 </div>
                 <div class="small text-muted" style="font-size:.74rem">
                     {{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}

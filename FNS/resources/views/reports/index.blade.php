@@ -194,18 +194,24 @@
                                             {{ $isGiven ? 'Given' : 'Collected' }}
                                         </div>
                                         <x-txn-signal :txn="$txn" :entry-balance="$entryBal" class="mt-1" />
-                                        <div class="d-flex gap-1 mt-1 justify-content-end">
-                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => request()->fullUrl()]) }}" class="btn btn-sm btn-outline-primary py-0 px-1"><i class="bi bi-pencil"></i></a>
+                                        <div class="d-flex gap-1 mt-2 justify-content-end">
+                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => request()->fullUrl()]) }}" class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
+                                                <x-lucide name="pencil" size="16" />
+                                            </a>
                                             <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
                                                   onsubmit="return confirm('Mark this transaction inactive? It will be excluded from balances.')">
                                                 @csrf @method('PATCH')
-                                                <button class="btn btn-sm btn-outline-warning py-0 px-1" title="Mark inactive"><i class="bi bi-pause-circle"></i></button>
+                                                <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
+                                                    <x-lucide name="pause" size="16" />
+                                                </button>
                                             </form>
                                             <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
                                                   onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
                                                 @csrf @method('DELETE')
                                                 <input type="hidden" name="redirect_to" value="{{ request()->fullUrl() }}">
-                                                <button class="btn btn-sm btn-outline-danger py-0 px-1"><i class="bi bi-trash"></i></button>
+                                                <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
+                                                    <x-lucide name="trash-2" size="16" />
+                                                </button>
                                             </form>
                                         </div>
                                     </div>

@@ -233,20 +233,20 @@
                             @endif
                         </div>
                         <div class="d-flex gap-1 flex-shrink-0">
-                            <a href="{{ route('transactions.edit', $txn) }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px" title="Edit">
-                                <i class="bi bi-pencil"></i>
+                            <a href="{{ route('transactions.edit', $txn) }}" class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
+                                <x-lucide name="pencil" size="16" />
                             </a>
                             @if($waText)
                                 <a href="https://wa.me/{{ $waPhone }}?text={{ $waText }}" target="_blank" rel="external noopener" data-no-pjax
-                                   class="btn btn-sm btn-outline-success d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px" title="WhatsApp Receipt">
-                                    <i class="bi bi-whatsapp"></i>
+                                   class="btn-pill btn-pill--icon btn-pill--green" title="WhatsApp Receipt">
+                                    <x-lucide name="message-circle" size="16" />
                                 </a>
                             @endif
                             <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
                                   onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
                                 @csrf @method('DELETE')
-                                <button class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px" title="Delete">
-                                    <i class="bi bi-trash"></i>
+                                <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
+                                    <x-lucide name="trash-2" size="16" />
                                 </button>
                             </form>
                         </div>

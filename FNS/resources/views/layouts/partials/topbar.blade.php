@@ -1,13 +1,16 @@
+@php $isDashboard = request()->routeIs('dashboard'); @endphp
 <header class="topbar">
-    <button class="btn btn-light btn-sm btn-tap" id="drawerToggle" aria-label="Toggle menu">
-        <i class="bi bi-list fs-5"></i>
+    {{-- Desktop always shows sidebar toggle; Mobile shows Menu ONLY on Dashboard and Back ONLY on inner pages --}}
+    <button class="btn btn-light btn-sm btn-tap {{ $isDashboard ? 'd-inline-flex' : 'd-none d-lg-inline-flex' }}"
+            id="drawerToggle" aria-label="Toggle menu">
+        <x-lucide name="menu" size="20" />
     </button>
     <button type="button"
-            class="btn btn-light btn-sm btn-tap only-mobile-flex {{ request()->routeIs('dashboard') ? 'd-none' : '' }}"
+            class="btn btn-light btn-sm btn-tap only-mobile-flex {{ $isDashboard ? 'd-none' : '' }}"
             id="mobileBackBtn"
             aria-label="Go back"
             onclick="if (window.history.length > 1) { window.history.back(); } else if (window.App) { App.navigate('{{ route('dashboard') }}'); } else { window.location.href = '{{ route('dashboard') }}'; }">
-        <i class="bi bi-arrow-left fs-5"></i>
+        <x-lucide name="arrow-left" size="20" />
     </button>
     <h1 class="page-title">@yield('title', 'Dashboard')</h1>
     <div class="ms-auto d-flex align-items-center gap-2">
@@ -17,7 +20,7 @@
                 data-bs-toggle="modal"
                 data-bs-target="#quickSearchModal"
                 aria-label="Quick search">
-            <i class="bi bi-search"></i>
+            <x-lucide name="search" size="19" />
         </button>
         @can('manage-transactions')
             <button type="button"

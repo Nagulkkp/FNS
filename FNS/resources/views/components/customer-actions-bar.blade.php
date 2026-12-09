@@ -4,6 +4,7 @@
     'paidAt' => null,
     'remainingBalance' => null,
     'compact' => false,
+    'showPinButton' => true,
 ])
 @php
     $rawPhone = $customer?->phone ? preg_replace('/\D+/', '', $customer->phone) : '';
@@ -34,17 +35,15 @@
 
     $hasLoc = $customer && $customer->latitude !== null && $customer->longitude !== null;
     $navUrl = $hasLoc ? ('https://www.google.com/maps/dir/?api=1&destination=' . $customer->latitude . ',' . $customer->longitude) : null;
-    $btnSizeClass = $compact ? 'btn-sm py-1 px-2' : 'btn-sm py-1 px-3';
 @endphp
 
-@if($hasPhone || $hasLoc)
 <div {{ $attributes->merge(['class' => 'cust-action-bar']) }} onclick="event.stopPropagation()">
     @if($hasPhone)
         <a href="tel:{{ $rawPhone }}"
            rel="external" data-no-pjax
-           class="btn btn-outline-secondary {{ $btnSizeClass }} cust-action-btn"
+           class="btn-pill btn-pill--slate"
            title="Call {{ party_name($customer) }}">
-            <i class="bi bi-telephone-fill"></i>
+            <x-lucide name="phone" size="15" />
             <span>Call</span>
         </a>
     @endif
@@ -52,9 +51,9 @@
     @if($hasLoc)
         <a href="{{ $navUrl }}"
            target="_blank" rel="external noopener" data-no-pjax
-           class="btn btn-outline-primary {{ $btnSizeClass }} cust-action-btn"
+           class="btn-pill btn-pill--blue"
            title="Navigate via Google Maps">
-            <i class="bi bi-cursor-fill"></i>
+            <x-lucide name="navigation" size="15" />
             <span>Navigate</span>
         </a>
     @endif
@@ -62,11 +61,25 @@
     @if($waUrl)
         <a href="{{ $waUrl }}"
            target="_blank" rel="external noopener" data-no-pjax
-           class="btn btn-outline-success {{ $btnSizeClass }} cust-action-btn"
+           class="btn-pill btn-pill--green"
            title="Send WhatsApp Receipt">
-            <i class="bi bi-whatsapp"></i>
+            <x-lucide name="message-circle" size="15" />
             <span>WhatsApp</span>
         </a>
     @endif
+
+    @if($showPinButton && $customer)
+        <button type="button"
+                class="btn-pill btn-pill--amber"
+                data-pin-customer
+                data-cust-id="{{ $customer->id }}"
+                data-cust-name="{{ party_name($customer) }}"
+                data-cust-lat="{{ $customer->latitude }}"
+                data-cust-lng="{{ $customer->longitude }}"
+                data-cust-landmark="{{ $customer->landmark }}"
+                title="{{ $hasLoc ? 'Change Location' : 'Set Location' }}">
+            <x-lucide name="map-pin" size="15" />
+            <span>{{ $hasLoc ? 'Change Pin' : 'Set Pin' }}</span>
+        </button>
+    @endif
 </div>
-@endif

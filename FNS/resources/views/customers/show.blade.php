@@ -52,21 +52,35 @@
                             <p class="mb-0 mt-2 d-flex align-items-center gap-2 flex-wrap">
                                 <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
                                    target="_blank" rel="external noopener" data-no-pjax
-                                   class="btn btn-primary btn-sm">
-                                    <i class="bi bi-cursor-fill me-1"></i> Navigate
+                                   class="btn-pill btn-pill--blue">
+                                    <x-lucide name="navigation" size="14" /> Navigate
                                 </a>
-                                <a href="{{ route('customers.edit', $customer) }}" class="btn btn-soft btn-sm" title="Change Permanent Location">
-                                    <i class="bi bi-geo-alt"></i> Edit Pin
-                                </a>
+                                <button type="button"
+                                        class="btn-pill btn-pill--amber"
+                                        data-pin-customer
+                                        data-cust-id="{{ $customer->id }}"
+                                        data-cust-name="{{ party_name($customer) }}"
+                                        data-cust-lat="{{ $customer->latitude }}"
+                                        data-cust-lng="{{ $customer->longitude }}"
+                                        data-cust-landmark="{{ $customer->landmark }}">
+                                    <x-lucide name="map-pin" size="14" /> Change Location
+                                </button>
                                 <span class="text-muted" style="font-size:.72rem">
                                     {{ number_format((float) $customer->latitude, 5) }}, {{ number_format((float) $customer->longitude, 5) }}
                                 </span>
                             </p>
                         @else
                             <p class="mb-0 mt-2">
-                                <a href="{{ route('customers.edit', $customer) }}" class="btn btn-outline-secondary btn-sm">
-                                    <i class="bi bi-geo-alt me-1"></i> Add Permanent Location
-                                </a>
+                                <button type="button"
+                                        class="btn-pill btn-pill--brand"
+                                        data-pin-customer
+                                        data-cust-id="{{ $customer->id }}"
+                                        data-cust-name="{{ party_name($customer) }}"
+                                        data-cust-lat=""
+                                        data-cust-lng=""
+                                        data-cust-landmark="{{ $customer->landmark }}">
+                                    <x-lucide name="map-pin" size="14" /> Add Permanent Location
+                                </button>
                             </p>
                         @endif
                     </div>
@@ -348,23 +362,23 @@
                                                 <span class="small text-muted">{{ $txn->transaction_no }}</span>
                                                 <div class="ms-auto d-flex gap-1 flex-shrink-0">
                                                     <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
-                                                       class="btn btn-outline-secondary btn-sm py-0 px-2" title="Edit">
-                                                        <i class="bi bi-pencil" style="font-size:.75rem"></i>
+                                                       class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
+                                                        <x-lucide name="pencil" size="15" />
                                                     </a>
                                                     <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
                                                           onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
                                                         @csrf @method('PATCH')
                                                         <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                        <button class="btn btn-outline-warning btn-sm py-0 px-2" title="Mark inactive">
-                                                            <i class="bi bi-pause-circle" style="font-size:.75rem"></i>
+                                                        <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
+                                                            <x-lucide name="pause" size="15" />
                                                         </button>
                                                     </form>
                                                     <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                           onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                         @csrf @method('DELETE')
                                                         <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                        <button class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete">
-                                                            <i class="bi bi-trash3" style="font-size:.75rem"></i>
+                                                        <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
+                                                            <x-lucide name="trash-2" size="15" />
                                                         </button>
                                                     </form>
                                                 </div>
@@ -422,23 +436,23 @@
                                                 <td class="text-end">
                                                     <div class="d-flex gap-1 justify-content-end">
                                                         <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
-                                                           class="btn btn-outline-secondary btn-sm" title="Edit">
-                                                            <i class="bi bi-pencil"></i>
+                                                           class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
+                                                            <x-lucide name="pencil" size="15" />
                                                         </a>
                                                         <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
                                                               onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
                                                             @csrf @method('PATCH')
                                                             <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                            <button class="btn btn-outline-warning btn-sm" title="Mark inactive">
-                                                                <i class="bi bi-pause-circle"></i>
+                                                            <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
+                                                                <x-lucide name="pause" size="15" />
                                                             </button>
                                                         </form>
                                                         <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                               onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                             @csrf @method('DELETE')
                                                             <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                            <button class="btn btn-outline-danger btn-sm" title="Delete">
-                                                                <i class="bi bi-trash3"></i>
+                                                            <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
+                                                                <x-lucide name="trash-2" size="15" />
                                                             </button>
                                                         </form>
                                                     </div>

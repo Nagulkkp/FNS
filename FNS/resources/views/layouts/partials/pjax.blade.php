@@ -316,10 +316,14 @@
         if (opts.push !== false) history.pushState({ pjax: true }, '', finalUrl);
 
         updateActiveNav();
+        var isDash  = location.pathname === '/dashboard' || location.pathname === '/';
         var backBtn = document.getElementById('mobileBackBtn');
-        if (backBtn) {
-            var isDash = location.pathname === '/dashboard' || location.pathname === '/';
-            backBtn.classList.toggle('d-none', isDash);
+        var drawBtn = document.getElementById('drawerToggle');
+        if (backBtn) backBtn.classList.toggle('d-none', isDash);
+        if (drawBtn) {
+            drawBtn.classList.toggle('d-inline-flex', isDash);
+            drawBtn.classList.toggle('d-none', !isDash);
+            drawBtn.classList.toggle('d-lg-inline-flex', !isDash);
         }
         App.initPage();
         window.scrollTo(0, 0);

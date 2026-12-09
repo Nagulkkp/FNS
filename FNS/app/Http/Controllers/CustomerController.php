@@ -10,10 +10,13 @@ use App\Models\Ledger;
 use App\Models\Transaction;
 use App\Services\CustomerRatingService;
 use App\Services\LedgerService;
+use App\Services\TodayCollectionReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -56,17 +59,88 @@ class CustomerController extends Controller
             default   => null,
         };
 
-        // Sorting
-        match ($sortBy) {
-            'name'         => $query->orderBy('customers.name', $sortDir),
-            'balance'      => $query->orderBy('current_balance', $sortDir),
-            'balance_desc' => $query->orderByDesc('current_balance'),
-            'balance_asc'  => $query->orderBy('current_balance'),
-            'phone'        => $query->orderBy('customers.phone', $sortDir),
-            default        => $query->orderByDesc('last_txn_at'),
-        };
+        $userLat = $request->filled('user_lat') && is_numeric($request->input('user_lat')) ? (float) $request->input('user_lat') : null;
+        $userLng = $request->filled('user_lng') && is_numeric($request->input('user_lng')) ? (float) $request->input('user_lng') : null;
+        $distanceMap = [];
 
-        $customers = $query->paginate(per_page())->withQueryString();
+        if ($sortBy === 'nearest' && $userLat !== null && $userLng !== null) {
+            $perPageCount = per_page();
+            $currentPage  = max(1, (int) $request->input('page', 1));
+            $candidates   = (clone $query)->get(['customers.id', 'customers.latitude', 'customers.longitude']);
+
+            $scored = $candidates->map(function ($row) use ($userLat, $userLng) {
+                $hasLoc = $row->latitude !== null && $row->longitude !== null;
+                $dist = $hasLoc
+                    ? TodayCollectionReportService::haversineKm($userLat, $userLng, (float) $row->latitude, (float) $row->longitude)
+                    : null;
+
+                return [
+                    'id'       => $row->id,
+                    'has_loc'  => $hasLoc,
+                    'distance' => $dist,
+                    'sort_key' => $hasLoc ? $dist : 9999999.0,
+                ];
+            })->sortBy('sort_key')->values();
+
+            $total = $scored->count();
+            $slice = $scored->slice(($currentPage - 1) * $perPageCount, $perPageCount)->values();
+            $pageIds = $slice->pluck('id')->all();
+            foreach ($slice as $item) {
+                if ($item['distance'] !== null) {
+                    $distanceMap[$item['id']] = $item['distance'];
+                }
+            }
+
+            $rowsById = empty($pageIds)
+                ? collect()
+                : Customer::whereIn('id', $pageIds)
+                    ->select('customers.*')
+                    ->addSelect([
+                        'last_txn_at' => Transaction::selectRaw('MAX(transactions.created_at)')
+                            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                            ->whereColumn('ledgers.customer_id', 'customers.id')
+                            ->where('transactions.is_active', true),
+                    ])
+                    ->get()
+                    ->keyBy('id');
+
+            $orderedItems = collect($pageIds)->map(function ($id) use ($rowsById, $distanceMap) {
+                $c = $rowsById->get($id);
+                if ($c && isset($distanceMap[$id])) {
+                    $c->distance_km = $distanceMap[$id];
+                }
+
+                return $c;
+            })->filter()->values();
+
+            $customers = (new LengthAwarePaginator(
+                $orderedItems,
+                $total,
+                $perPageCount,
+                $currentPage,
+                ['path' => $request->url(), 'query' => $request->query()]
+            ));
+        } else {
+            // Sorting
+            match ($sortBy) {
+                'name'         => $query->orderBy('customers.name', $sortDir),
+                'balance'      => $query->orderBy('current_balance', $sortDir),
+                'balance_desc' => $query->orderByDesc('current_balance'),
+                'balance_asc'  => $query->orderBy('current_balance'),
+                'phone'        => $query->orderBy('customers.phone', $sortDir),
+                default        => $query->orderByDesc('last_txn_at'),
+            };
+
+            $customers = $query->paginate(per_page())->withQueryString();
+
+            if ($userLat !== null && $userLng !== null) {
+                foreach ($customers as $c) {
+                    if ($c->latitude !== null && $c->longitude !== null) {
+                        $c->distance_km = TodayCollectionReportService::haversineKm($userLat, $userLng, (float) $c->latitude, (float) $c->longitude);
+                    }
+                }
+            }
+        }
 
         $areas     = Area::allOrdered();
         $areasById = $areas->keyBy('id');
@@ -395,6 +469,40 @@ class CustomerController extends Controller
 
         return redirect()->route('customers.index')
             ->with('success', 'Customer deleted successfully.');
+    }
+
+    /**
+     * Quick-update a customer's permanent GPS coordinates & landmark (AJAX or form).
+     */
+    public function updateLocation(Request $request, Customer $customer): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'latitude'  => ['required', 'numeric', 'min:-90', 'max:90'],
+            'longitude' => ['required', 'numeric', 'min:-180', 'max:180'],
+            'landmark'  => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $customer->update([
+            'latitude'  => round((float) $data['latitude'], 8),
+            'longitude' => round((float) $data['longitude'], 8),
+            'landmark'  => array_key_exists('landmark', $data) ? $data['landmark'] : $customer->landmark,
+        ]);
+
+        $customer->refresh();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok'             => true,
+                'customer_id'    => $customer->id,
+                'customer_name'  => party_name($customer),
+                'latitude'       => (float) $customer->latitude,
+                'longitude'      => (float) $customer->longitude,
+                'landmark'       => $customer->landmark,
+                'navigation_url' => $customer->navigation_url,
+            ]);
+        }
+
+        return back()->with('success', 'Customer location updated.');
     }
 
     public function transactionsPanel(Customer $customer)

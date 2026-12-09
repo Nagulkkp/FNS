@@ -55,6 +55,9 @@
     {{-- Quick Collect bottom sheet / modal & Quick Search modal --}}
     @include('layouts.partials.quick-collect-modal')
 
+    {{-- Interactive Pin-Drop Customer Location modal --}}
+    @include('layouts.partials.pin-location-modal')
+
     {{-- Global party detail hover card (used by party-avatar component) --}}
     <div id="partyHoverCard" style="display:none">
         <div class="chc-header">
@@ -304,6 +307,230 @@
         .finally(function () {
             qcSubmitBtn.disabled = false;
             qcSubmitBtn.innerHTML = origBtnHtml;
+        });
+    });
+})();
+
+// ── Global Interactive Pin-Drop Customer Location Modal ──────────────
+(function () {
+    var modalEl = document.getElementById('pinLocationModal');
+    if (!modalEl) return;
+
+    var custIdInp    = document.getElementById('pinModalCustomerId');
+    var custNameEl   = document.getElementById('pinCustName');
+    var landmarkInp  = document.getElementById('pinModalLandmark');
+    var latInp       = document.getElementById('pinModalLat');
+    var lngInp       = document.getElementById('pinModalLng');
+    var hintEl       = document.getElementById('pinModalCoordsHint');
+    var searchInp    = document.getElementById('pinModalSearchInput');
+    var searchBtn    = document.getElementById('pinModalSearchBtn');
+    var resultsEl    = document.getElementById('pinModalSearchResults');
+    var locateBtn    = document.getElementById('pinModalLocateBtn');
+    var formEl       = document.getElementById('pinLocationForm');
+    var saveBtn      = document.getElementById('pinModalSaveBtn');
+    var csrfToken    = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    var pinMap = null, pinMarker = null, liveDot = null, onSavedCallback = null;
+
+    function ensureLeafletAndCss(cb) {
+        if (!document.getElementById('leaflet-cdn-css')) {
+            var lnk = document.createElement('link');
+            lnk.id = 'leaflet-cdn-css';
+            lnk.rel = 'stylesheet';
+            lnk.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(lnk);
+        }
+        if (window.L) { cb(); return; }
+        var existing = document.getElementById('leaflet-cdn-js');
+        if (existing) { existing.addEventListener('load', cb); return; }
+        var s = document.createElement('script');
+        s.id = 'leaflet-cdn-js';
+        s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        s.onload = cb;
+        document.head.appendChild(s);
+    }
+
+    function setPinCoords(lat, lng, flyZoom) {
+        var fLat = Number(lat).toFixed(8);
+        var fLng = Number(lng).toFixed(8);
+        latInp.value = fLat;
+        lngInp.value = fLng;
+        if (pinMarker) pinMarker.setLatLng([lat, lng]);
+        if (pinMap && flyZoom) pinMap.flyTo([lat, lng], flyZoom, { duration: 0.6 });
+        if (hintEl) hintEl.textContent = 'Selected: ' + fLat + ', ' + fLng;
+    }
+
+    function showLiveUserDot(lat, lng) {
+        if (!pinMap || !window.L) return;
+        var icon = L.divIcon({ className: '', html: '<div class="gps-live-dot" title="You are here"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+        if (liveDot) {
+            liveDot.setLatLng([lat, lng]);
+        } else {
+            liveDot = L.marker([lat, lng], { icon: icon, interactive: true }).addTo(pinMap).bindTooltip('You are here');
+        }
+    }
+
+    function locateUserInPinModal(movePin) {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(function (pos) {
+            var uLat = pos.coords.latitude;
+            var uLng = pos.coords.longitude;
+            showLiveUserDot(uLat, uLng);
+            if (movePin) {
+                setPinCoords(uLat, uLng, 17);
+            } else if (pinMap) {
+                pinMap.flyTo([uLat, uLng], 16, { duration: 0.6 });
+            }
+        }, function () {}, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
+    }
+
+    function initPinMap(startLat, startLng, hasSaved) {
+        var mapDiv = document.getElementById('pinModalMap');
+        if (!pinMap) {
+            var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OSM' });
+            var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', { maxZoom: 19, attribution: '&copy; Esri' });
+            pinMap = L.map(mapDiv, { center: [startLat, startLng], zoom: hasSaved ? 17 : 13, dragging: true, tap: true, layers: [osm] });
+            L.control.layers({ 'Street': osm, 'Satellite': sat }).addTo(pinMap);
+            pinMarker = L.marker([startLat, startLng], { draggable: true }).addTo(pinMap);
+            pinMarker.on('dragend', function () {
+                var p = pinMarker.getLatLng();
+                setPinCoords(p.lat, p.lng);
+            });
+            pinMap.on('click', function (e) {
+                setPinCoords(e.latlng.lat, e.latlng.lng);
+            });
+        } else {
+            pinMap.setView([startLat, startLng], hasSaved ? 17 : 13);
+            pinMarker.setLatLng([startLat, startLng]);
+        }
+        setTimeout(function () { pinMap.invalidateSize(); }, 220);
+        if (!hasSaved) {
+            locateUserInPinModal(true);
+        } else {
+            locateUserInPinModal(false);
+        }
+    }
+
+    window.openPinLocationModal = function (opts) {
+        opts = opts || {};
+        custIdInp.value = opts.id || '';
+        custNameEl.textContent = opts.name || 'Customer';
+        landmarkInp.value = opts.landmark || '';
+        onSavedCallback = typeof opts.onSaved === 'function' ? opts.onSaved : null;
+        resultsEl.classList.add('d-none');
+        searchInp.value = '';
+
+        var hasSaved = opts.lat !== null && opts.lat !== '' && opts.lng !== null && opts.lng !== '' && !isNaN(parseFloat(opts.lat)) && !isNaN(parseFloat(opts.lng));
+        var sLat = hasSaved ? parseFloat(opts.lat) : 13.0827;
+        var sLng = hasSaved ? parseFloat(opts.lng) : 80.2707;
+        latInp.value = hasSaved ? Number(sLat).toFixed(8) : '';
+        lngInp.value = hasSaved ? Number(sLng).toFixed(8) : '';
+        hintEl.textContent = hasSaved ? ('Current: ' + Number(sLat).toFixed(6) + ', ' + Number(sLng).toFixed(6)) : 'Detecting your current GPS location…';
+
+        var bsModal = window.bootstrap && bootstrap.Modal.getOrCreateInstance(modalEl);
+        bsModal && bsModal.show();
+
+        modalEl.addEventListener('shown.bs.modal', function onShown() {
+            modalEl.removeEventListener('shown.bs.modal', onShown);
+            ensureLeafletAndCss(function () {
+                initPinMap(sLat, sLng, hasSaved);
+            });
+        });
+    };
+
+    document.addEventListener('click', function (e) {
+        var trigger = e.target.closest('[data-pin-customer]');
+        if (!trigger) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.openPinLocationModal({
+            id: trigger.dataset.custId,
+            name: trigger.dataset.custName,
+            lat: trigger.dataset.custLat,
+            lng: trigger.dataset.custLng,
+            landmark: trigger.dataset.custLandmark,
+        });
+    });
+
+    locateBtn && locateBtn.addEventListener('click', function () {
+        locateUserInPinModal(true);
+    });
+
+    function runPinSearch() {
+        var q = (searchInp.value || '').trim();
+        if (!q) return;
+        resultsEl.innerHTML = '<div class="list-group-item small text-muted">Searching…</div>';
+        resultsEl.classList.remove('d-none');
+        fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (items) {
+                resultsEl.innerHTML = '';
+                if (!items || !items.length) {
+                    resultsEl.innerHTML = '<div class="list-group-item small text-muted">No places found.</div>';
+                    return;
+                }
+                items.forEach(function (item) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'list-group-item list-group-item-action small text-start';
+                    b.textContent = item.display_name;
+                    b.addEventListener('click', function () {
+                        setPinCoords(parseFloat(item.lat), parseFloat(item.lon), 17);
+                        resultsEl.classList.add('d-none');
+                    });
+                    resultsEl.appendChild(b);
+                });
+            })
+            .catch(function () {
+                resultsEl.innerHTML = '<div class="list-group-item small text-danger">Search unavailable.</div>';
+            });
+    }
+
+    searchBtn && searchBtn.addEventListener('click', runPinSearch);
+    searchInp && searchInp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); runPinSearch(); }
+    });
+
+    formEl && formEl.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var cid = custIdInp.value;
+        if (!cid || !latInp.value || !lngInp.value) {
+            alert('Please drop a pin on the map first.');
+            return;
+        }
+        saveBtn.disabled = true;
+        fetch('/customers/' + cid + '/location', {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                _method: 'PATCH',
+                latitude: latInp.value,
+                longitude: lngInp.value,
+                landmark: landmarkInp.value
+            })
+        })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+        .then(function (data) {
+            var bsModal = window.bootstrap && bootstrap.Modal.getInstance(modalEl);
+            bsModal && bsModal.hide();
+            if (onSavedCallback) {
+                onSavedCallback(data);
+            } else if (window.App) {
+                window.App.navigate(window.location.href, { push: false });
+            } else {
+                window.location.reload();
+            }
+        })
+        .catch(function () {
+            alert('Failed to update customer location.');
+        })
+        .finally(function () {
+            saveBtn.disabled = false;
         });
     });
 })();

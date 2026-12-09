@@ -282,6 +282,110 @@
     /* ─── Alert ───────────────────────────────────────────────── */
     .alert { border-radius: .75rem; border: none; }
 
+    /* ─── Soft-tinted Pill Action Buttons (Lucide UI) ─────────── */
+    .btn-pill {
+        display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+        height: 34px; min-width: 34px; padding: 0 .65rem;
+        border-radius: 9999px; font-size: .76rem; font-weight: 600;
+        border: 1px solid transparent; cursor: pointer; text-decoration: none;
+        transition: transform .12s ease, background .15s ease, color .15s ease, box-shadow .15s ease;
+        line-height: 1;
+    }
+    .btn-pill--icon { padding: 0; width: 34px; height: 34px; }
+    .btn-pill:hover { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(15, 23, 42, .08); }
+    .btn-pill:active { transform: scale(.95); }
+    .btn-pill--blue  { background: #eff6ff; color: #2563eb; border-color: #dbeafe; }
+    .btn-pill--blue:hover  { background: #2563eb; color: #fff; }
+    .btn-pill--amber { background: #fffbeb; color: #d97706; border-color: #fde68a; }
+    .btn-pill--amber:hover { background: #d97706; color: #fff; }
+    .btn-pill--red   { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+    .btn-pill--red:hover   { background: #dc2626; color: #fff; }
+    .btn-pill--green { background: #f0fdf4; color: #16a34a; border-color: #bbf7d0; }
+    .btn-pill--green:hover { background: #16a34a; color: #fff; }
+    .btn-pill--slate { background: #f8fafc; color: #475569; border-color: #e2e8f0; }
+    .btn-pill--slate:hover { background: #475569; color: #fff; }
+    .btn-pill--brand { background: var(--tint-brand); color: var(--brand); border-color: var(--line-brand); }
+    .btn-pill--brand:hover { background: var(--brand); color: #fff; }
+
+    /* ─── Map Overlay Search, Floating Locate & Pulsing GPS Dot ─ */
+    .map-container-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .map-overlay-search {
+        position: absolute;
+        top: 10px;
+        left: 54px;
+        right: 54px;
+        z-index: 800;
+        max-width: 380px;
+        pointer-events: auto;
+    }
+    @media (max-width: 575.98px) {
+        .map-overlay-search {
+            left: 60px;
+            right: 54px;
+            max-width: none;
+        }
+    }
+    .map-overlay-search .input-group {
+        background: rgba(255, 255, 255, .96);
+        border-radius: 9999px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, .16);
+        overflow: hidden;
+        border: 1px solid rgba(15, 23, 42, .08);
+    }
+    .map-overlay-search .form-control {
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        min-height: 38px !important;
+        height: 38px;
+        font-size: .84rem !important;
+    }
+    .map-overlay-results {
+        margin-top: 4px;
+        border-radius: .75rem;
+        overflow: hidden;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+        max-height: 210px;
+        overflow-y: auto;
+    }
+    .map-floating-locate {
+        position: absolute;
+        right: 12px;
+        bottom: 24px;
+        z-index: 800;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: #fff;
+        color: #0f766e;
+        border: 1px solid rgba(15, 23, 42, .12);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, .2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform .12s, background .15s, color .15s;
+    }
+    .map-floating-locate:hover { background: var(--brand); color: #fff; }
+    .map-floating-locate:active { transform: scale(.93); }
+    .gps-live-dot {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #2563eb;
+        border: 3px solid #fff;
+        box-shadow: 0 0 0 0 rgba(37, 99, 235, .55);
+        animation: gpsPulse 1.8s infinite;
+    }
+    @keyframes gpsPulse {
+        0%   { box-shadow: 0 0 0 0 rgba(37, 99, 235, .55); }
+        70%  { box-shadow: 0 0 0 14px rgba(37, 99, 235, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+
     /* ─── Bottom nav & Dual-layout helpers ──────────────────── */
     .bottom-nav { display: none; }
     .only-mobile-block { display: none !important; }
@@ -365,7 +469,9 @@
         .sidebar { transform: translateX(-100%); width: min(272px, 82vw); }
         .sidebar.open { transform: translateX(0); }
         .main-area { margin-left: 0; width: 100%; max-width: 100%; overflow-x: clip; }
-        .content-area { padding-bottom: calc(5.8rem + env(safe-area-inset-bottom, 0px)) !important; }
+        .content-area { padding-bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px)) !important; }
+        .btn-pill--icon { width: 40px; height: 40px; }
+        .btn-pill { min-height: 40px; }
         .topbar { padding: max(.5rem, env(safe-area-inset-top, 0px)) .75rem .5rem; gap: .45rem; }
         .topbar .btn-tap { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 

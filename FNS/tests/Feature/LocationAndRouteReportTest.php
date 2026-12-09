@@ -412,4 +412,96 @@ class LocationAndRouteReportTest extends TestCase
             ->assertSee('compact-filter-panel', false)
             ->assertSee('d-none d-md-block card', false);
     }
+
+    public function test_quick_pin_location_update_and_nearest_gps_sorting(): void
+    {
+        $staff = $this->staff();
+
+        $nearCustomer = Customer::factory()->create([
+            'name' => 'Near Customer',
+            'latitude' => '13.04300000',
+            'longitude' => '80.23500000',
+        ]);
+
+        $farCustomer = Customer::factory()->create([
+            'name' => 'Far Customer',
+            'latitude' => '13.09000000',
+            'longitude' => '80.28000000',
+        ]);
+
+        $unmappedCustomer = Customer::factory()->create([
+            'name' => 'Unmapped Customer',
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+
+        // Quick pin-drop modal endpoint updates location & returns navigation URL
+        $this->actingAs($staff)
+            ->patchJson(route('customers.update-location', $unmappedCustomer), [
+                'latitude' => '13.06050000',
+                'longitude' => '80.24970000',
+                'landmark' => 'Near Corner Bakery',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'customer_id' => $unmappedCustomer->id,
+                'landmark' => 'Near Corner Bakery',
+            ]);
+
+        $unmappedCustomer->refresh();
+        $this->assertEquals('13.06050000', $unmappedCustomer->latitude);
+        $this->assertEquals('80.24970000', $unmappedCustomer->longitude);
+        $this->assertEquals('Near Corner Bakery', $unmappedCustomer->landmark);
+
+        // Nearest First sort puts Near Customer first, then unmapped (now 13.0605), then Far Customer
+        $res = $this->actingAs($staff)
+            ->get(route('customers.index', [
+                'sort_by' => 'nearest',
+                'user_lat' => '13.0418',
+                'user_lng' => '80.2341',
+            ]))
+            ->assertOk()
+            ->assertSee('km away', false);
+
+        $html = $res->getContent();
+        $nearPos = strpos($html, 'Near Customer');
+        $midPos = strpos($html, 'Unmapped Customer');
+        $farPos = strpos($html, 'Far Customer');
+
+        $this->assertNotFalse($nearPos);
+        $this->assertNotFalse($midPos);
+        $this->assertNotFalse($farPos);
+        $this->assertLessThan($midPos, $nearPos);
+        $this->assertLessThan($farPos, $midPos);
+    }
+
+    public function test_route_report_and_mobile_topbar_cleanups(): void
+    {
+        $staff = User::factory()->create(['role' => 'staff']);
+
+        // Today's Collection & Route Report has clean single-escaped ampersand, floating controls, stepper & modal
+        $reportHtml = $this->actingAs($staff)
+            ->get(route('reports.today-collections'))
+            ->assertOk()
+            ->assertSee('Chronological visit route, punctuality &amp; travel distance', false)
+            ->assertDontSee('&amp;amp;', false)
+            ->assertSee('pinLocationModal', false)
+            ->assertSee('routeMapLocateBtn', false)
+            ->assertSee('routeMapSearchInput', false)
+            ->assertSee('pendingNearestBtn', false)
+            ->getContent();
+
+        $this->assertStringContainsString('lucide-chevron-left', $reportHtml);
+        $this->assertStringContainsString('lucide-chevron-right', $reportHtml);
+
+        // Mobile header rule: Dashboard shows drawerToggle on mobile; inner pages show mobileBackBtn & hide drawerToggle on mobile
+        $dashHtml = $this->actingAs($staff)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('class="btn btn-light btn-sm btn-tap d-inline-flex"', $dashHtml);
+        $this->assertStringContainsString('class="btn btn-light btn-sm btn-tap only-mobile-flex d-none"', $dashHtml);
+
+        $txnHtml = $this->actingAs($staff)->get(route('transactions.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('class="btn btn-light btn-sm btn-tap d-none d-lg-inline-flex"', $txnHtml);
+        $this->assertStringContainsString('class="btn btn-light btn-sm btn-tap only-mobile-flex "', $txnHtml);
+    }
 }

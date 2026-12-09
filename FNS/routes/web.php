@@ -62,6 +62,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::patch('customers/bulk-hide', [CustomerController::class, 'bulkToggleHidden'])->name('customers.bulk-hide')->middleware('can:manage-customers');
     Route::patch('customers/{customer}/toggle-hidden', [CustomerController::class, 'toggleHidden'])->name('customers.toggle-hidden')->middleware('can:manage-customers');
     Route::patch('customers/{customer}/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggle-status')->middleware('can:manage-customers');
+    Route::patch('customers/{customer}/location', [CustomerController::class, 'updateLocation'])->name('customers.update-location')->middleware('can:manage-customers');
     Route::get('customers/{customer}/panel', [CustomerController::class, 'transactionsPanel'])->name('customers.panel')->middleware('can:manage-customers');
     Route::get('customers/{customer}/inactive-transactions', [CustomerController::class, 'inactiveTransactions'])->name('customers.inactive-transactions')->middleware('can:manage-customers');
     Route::resource('customers', CustomerController::class)->middleware('can:manage-customers');
