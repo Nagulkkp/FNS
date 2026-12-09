@@ -68,9 +68,11 @@ class DashboardService
     {
         $start = now()->copy()->subMonths(11)->startOfMonth();
         $driver = DB::connection()->getDriverName();
-        $ymExpr = $driver === 'sqlite'
-            ? "strftime('%Y-%m', transaction_date)"
-            : "DATE_FORMAT(transaction_date, '%Y-%m')";
+        $ymExpr = match ($driver) {
+            'sqlite' => "strftime('%Y-%m', transaction_date)",
+            'pgsql'  => "TO_CHAR(transaction_date, 'YYYY-MM')",
+            default  => "DATE_FORMAT(transaction_date, '%Y-%m')",
+        };
 
         $data = Transaction::query()
             ->excludeHidden()
