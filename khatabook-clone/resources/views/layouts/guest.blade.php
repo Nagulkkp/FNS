@@ -2,18 +2,23 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0f766e">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>@yield('title', 'Welcome') &middot; {{ config('app.name') }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <style>
         :root { --brand: #0f766e; }
-        * { box-sizing: border-box; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         body {
-            min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            min-height: 100dvh; display: flex; align-items: center; justify-content: center;
             background: linear-gradient(135deg, #0b4f49 0%, #0f766e 55%, #14b8a6 100%);
-            padding: 1rem; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            position: relative; overflow: hidden;
+            padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            position: relative; overflow-x: hidden;
         }
         /* soft decorative blobs */
         body::before, body::after {

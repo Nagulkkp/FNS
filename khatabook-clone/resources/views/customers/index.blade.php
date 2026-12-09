@@ -479,7 +479,11 @@
     }
     .khata-customer-list { overflow: visible; }
     .khata-filter-row { flex-wrap: wrap; }
-    .khata-filter-row .form-select { flex: 1 1 30%; }
+    .khata-filter-row .form-select { flex: 1 1 calc(50% - .25rem); min-width: 115px; min-height: 36px; font-size: .82rem; }
+}
+@media (max-width: 575.98px) {
+    .khata-report-btn { display: none; }
+    .khata-totals { justify-content: space-between; }
 }
 
 /* ── Detail panel content ───────────────────────────────── */

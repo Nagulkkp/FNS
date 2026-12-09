@@ -11,6 +11,22 @@
         </a>
     </x-page-header>
 
+    {{-- ── Sync banner if any imported non-loan credits haven't been converted ── --}}
+    @if(($pendingLoanMigrationCount ?? 0) > 0)
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="small">
+                <i class="bi bi-exclamation-circle-fill me-1"></i>
+                <strong>{{ $pendingLoanMigrationCount }} imported customer(s)</strong> need to be synced into loan ledgers for Daily Collection.
+            </div>
+            <form method="POST" action="{{ route('collections.sync-loans') }}" data-no-pjax>
+                @csrf
+                <button type="submit" class="btn btn-sm btn-warning fw-semibold">
+                    <i class="bi bi-arrow-repeat me-1"></i> Sync to Daily Collection
+                </button>
+            </form>
+        </div>
+    @endif
+
     {{-- ── Summary cards ─────────────────────────────────────────── --}}
     <div class="summary-grid mb-3">
         <x-summary-tile id="sumGiven"       :value="money($summary['total_given'])"       label="Total Loan Given"        tone="blue"    icon="bi-cash-stack" />
@@ -84,15 +100,15 @@
                 @endforeach
             </select>
 
-            <input type="date" name="from" value="{{ request('from') }}" class="form-control" style="max-width:140px">
-            <input type="date" name="to"   value="{{ request('to') }}"   class="form-control" style="max-width:140px">
+            <input type="date" name="from" value="{{ request('from') }}" class="form-control dc-filter-date">
+            <input type="date" name="to"   value="{{ request('to') }}"   class="form-control dc-filter-date">
 
             <button type="button" class="btn btn-soft btn-sm" data-bs-toggle="collapse" data-bs-target="#dcMoreFilters"
                     aria-expanded="{{ $dcHasAdvanced ? 'true' : 'false' }}" title="More filters">
                 <i class="bi bi-sliders me-1"></i>More
             </button>
 
-            <button class="btn btn-brand btn-sm ms-auto" style="border-radius:20px;padding:.2rem .75rem">
+            <button class="btn btn-brand btn-sm ms-auto dc-filter-submit">
                 <i class="bi bi-funnel me-1"></i>Filter
             </button>
         </div>
@@ -259,32 +275,215 @@
     .ms-toggle { font-size: .875rem; }
     .border-brand { border-color: var(--brand) !important; }
 
-    /* ── Mobile tweaks ───────────────────────────────────────────── */
-    @media (max-width: 575.98px) {
-        /* Collect column: shrink to give the input more breathing room */
-        .collect-th { min-width: 0; width: 54vw; }
-        .collect-input { min-width: 0; width: calc(54vw - 52px); max-width: 160px; }
+    .dc-filter-date   { max-width: 140px; }
+    .dc-filter-submit { border-radius: 20px; padding: .28rem .85rem; }
 
-        /* Customer column: hard cap at 44% of viewport, truncate long names */
-        .collection-table th.col-sticky,
-        .collection-table td.col-sticky {
-            min-width: 0 !important;
-            width: 44vw;
-            max-width: 44vw;
+    /* ── Mobile native-card collection layout ───────────────────── */
+    @media (max-width: 767.98px) {
+        .dc-filter-date { max-width: none; flex: 1 1 calc(50% - .3rem); min-width: 130px; }
+        .dc-filter-submit { flex: 1 1 100%; justify-content: center; padding: .42rem .9rem; }
+
+        .collection-scroll-wrap {
+            overflow: visible;
+            max-height: none;
+            min-height: 0;
+            background: #f1f5f9;
+            padding: .25rem 0 .4rem;
         }
-        .collection-table td.col-sticky a,
-        .collection-table td.col-sticky .text-muted {
+        .collection-table,
+        .collection-table thead,
+        .collection-table tbody { display: block; width: 100%; }
+
+        .collection-table thead tr:first-child { display: none; }
+
+        .collection-table thead tr.grand-total-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: .35rem .5rem;
+            padding: .65rem .75rem;
+            background: #f0f4f8;
+            border-bottom: 1px solid #e2e8f0;
+            position: static;
+        }
+        .collection-table thead tr.grand-total-row th,
+        .collection-table thead tr.grand-total-row td {
+            position: static !important;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            padding: .1rem 0 !important;
+            border: 0 !important;
+            background: transparent !important;
+            white-space: normal;
+            min-width: 0 !important;
+            width: auto !important;
+            max-width: none !important;
+        }
+        .collection-table thead tr.grand-total-row .col-sticky { grid-column: 1 / 3; }
+        .collection-table thead tr.grand-total-row .col-sticky::after { display: none; }
+        .collection-table thead tr.grand-total-row td:nth-child(2) { display: none; }
+        .collection-table thead tr.grand-total-row .grand-total-count {
+            grid-column: 3;
+            grid-row: 1;
+            align-items: flex-end;
+            text-align: right !important;
+            font-weight: 600;
+        }
+        .collection-table thead tr.grand-total-row .grand-total-paid::before { content: 'PAID'; font-size: .62rem; font-weight: 700; color: #64748b; }
+        .collection-table thead tr.grand-total-row .grand-total-loan::before { content: 'LOAN'; font-size: .62rem; font-weight: 700; color: #64748b; }
+        .collection-table thead tr.grand-total-row .grand-total-remaining::before { content: 'REMAINING'; font-size: .62rem; font-weight: 700; color: #64748b; }
+
+        .collection-table tbody tr.collection-area-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: .25rem .5rem;
+            margin: .65rem .55rem .3rem;
+            padding: .55rem .75rem;
+            background: var(--tint-slate);
+            border-radius: .7rem;
+            border: 1px solid #dbe4f0;
+        }
+        .collection-table tbody tr.collection-area-row > td {
+            display: block;
+            position: static !important;
+            padding: 0 !important;
+            border: 0 !important;
+            background: transparent !important;
+            white-space: normal;
+            min-width: 0 !important;
+            width: auto !important;
+            max-width: none !important;
+            text-align: left !important;
+        }
+        .collection-table tbody tr.collection-area-row > td.area-sticky {
+            grid-column: 1 / -1;
+            font-size: .84rem;
+            margin-bottom: .1rem;
+        }
+        .collection-table tbody tr.collection-area-row > td.area-sticky::after { display: none; }
+        .collection-table tbody tr.collection-area-row > td:nth-child(2),
+        .collection-table tbody tr.collection-area-row > td:last-child { display: none; }
+        .collection-table tbody tr.collection-area-row > td.area-paid::before { content: 'Paid: '; color: #64748b; font-weight: 500; font-size: .7rem; }
+        .collection-table tbody tr.collection-area-row > td.area-loan::before { content: 'Loan: '; color: #64748b; font-weight: 500; font-size: .7rem; }
+        .collection-table tbody tr.collection-area-row > td.area-remaining::before { content: 'Bal: '; color: #64748b; font-weight: 500; font-size: .7rem; }
+        .collection-table tbody tr.collection-area-row > td.area-paid,
+        .collection-table tbody tr.collection-area-row > td.area-loan,
+        .collection-table tbody tr.collection-area-row > td.area-remaining { font-size: .74rem; }
+
+        .collection-table tbody tr[data-loan] {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: .45rem .5rem;
+            margin: .45rem .55rem;
+            padding: .8rem;
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: .85rem;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+        }
+        .collection-table tbody tr[data-loan] > td {
+            display: block;
+            position: static !important;
+            padding: 0 !important;
+            border: 0 !important;
+            background: transparent !important;
+            white-space: normal;
+            min-width: 0 !important;
+            width: auto !important;
+            max-width: none !important;
+        }
+        .collection-table tbody tr[data-loan] > td.col-sticky::after { display: none; }
+        .collection-table tbody tr[data-loan] > td.coll-cell-cust {
+            grid-column: 1 / 3;
+            grid-row: 1;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-cust a {
+            font-size: .95rem;
+            line-height: 1.25;
+            display: block;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            max-width: calc(44vw - 1rem);
-            display: block;
         }
-
-        /* Today badge smaller on mobile */
-        .today-badge { font-size: .6rem; padding: .1rem .35rem; margin-top: .2rem; }
-
-        .collection-scroll-wrap { max-height: calc(100svh - 300px); }
+        .collection-table tbody tr[data-loan] > td.coll-cell-actions {
+            grid-column: 3;
+            grid-row: 1;
+            justify-self: end;
+            align-self: start;
+            text-align: right;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-status {
+            grid-column: 1 / 2;
+            grid-row: 2;
+            align-self: center;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-rating {
+            grid-column: 2 / 4;
+            grid-row: 2;
+            text-align: right;
+            align-self: center;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-stat {
+            text-align: left !important;
+            background: #f8fafc !important;
+            border-radius: .5rem;
+            padding: .35rem .5rem !important;
+            font-size: .8rem;
+            font-weight: 600;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-stat::before {
+            content: attr(data-label);
+            display: block;
+            font-size: .62rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: #64748b;
+            margin-bottom: .1rem;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-collect {
+            grid-column: 1 / -1;
+            padding-top: .45rem !important;
+            border-top: 1px dashed #e2e8f0 !important;
+        }
+        .collection-table tbody tr[data-loan] .collect-form { width: 100%; }
+        .collection-table tbody tr[data-loan] .collect-input {
+            flex: 1 1 auto;
+            width: auto !important;
+            max-width: none !important;
+            min-height: 38px;
+            font-size: .95rem;
+        }
+        .collection-table tbody tr[data-loan] .collect-form button[type="submit"] {
+            min-width: 44px;
+            min-height: 38px;
+        }
+        .collection-table tbody tr[data-loan] > td.coll-cell-collect .today-badge {
+            font-size: .68rem;
+            padding: .22rem .5rem;
+            margin-top: .4rem;
+        }
+        .collection-table tbody tr:not([data-loan]):not(.collection-area-row) { display: block; }
+        .collection-table tbody tr:not([data-loan]):not(.collection-area-row) > td {
+            display: block;
+            width: 100%;
+            white-space: normal;
+        }
+        .collection-table tbody tr.has-today-entry[data-loan] {
+            background: #f0fdf4 !important;
+            border-color: #bbf7d0 !important;
+            border-left: 4px solid #16a34a !important;
+        }
+        .collection-table tbody tr.has-multiple-entries[data-loan] {
+            background: #fffbeb !important;
+            border-color: #fde68a !important;
+            border-left: 4px solid #d97706 !important;
+        }
+        .collection-table tbody tr.has-new-loan[data-loan]:not(.has-today-entry):not(.has-multiple-entries) {
+            background: #eff6ff !important;
+            border-color: #bfdbfe !important;
+            border-left: 4px solid #2563eb !important;
+        }
     }
 
     /* ── Today entry row indicators ──────────────────────────────── */

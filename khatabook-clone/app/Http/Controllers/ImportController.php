@@ -11,6 +11,7 @@ use App\Models\Transaction;
 use App\Models\Area;
 use App\Services\KhatabookPdfImporter;
 use App\Services\LedgerService;
+use App\Services\LegacyLoanMigrationService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -32,7 +33,7 @@ class ImportController extends Controller
         return view('import.index', compact('recentImports'));
     }
 
-    public function store(Request $request, KhatabookPdfImporter $importer)
+    public function store(Request $request, KhatabookPdfImporter $importer, LegacyLoanMigrationService $loanMigrationService)
     {
         set_time_limit(300);
 
@@ -57,6 +58,21 @@ class ImportController extends Controller
 
         try {
             $results = $importer->import($fullPath, auth()->id(), $pdfImport->id);
+
+            // Auto-convert imported non-loan customer credits into daily loan
+            // ledgers so imported customers immediately show on Daily Collection.
+            $importedCustomerIds = Transaction::where('pdf_import_id', $pdfImport->id)
+                ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                ->whereNotNull('ledgers.customer_id')
+                ->distinct()
+                ->pluck('ledgers.customer_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            if (! empty($importedCustomerIds)) {
+                $loanStats = $loanMigrationService->migrate($importedCustomerIds);
+                $results['loans_created'] = $loanStats['loans'];
+            }
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);
             $pdfImport->delete();

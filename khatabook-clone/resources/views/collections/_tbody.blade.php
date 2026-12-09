@@ -33,11 +33,11 @@
             data-today-amount="{{ $todayAmt }}"
             data-today-given="{{ $todayGiven }}"
             class="{{ trim($rowClass) }}">
-            <td class="col-sticky">
-                <a href="{{ route('customers.show', $loan->customer_id) }}" class="fw-semibold text-decoration-none">{{ $loan->customer?->name ?? '—' }}</a>
+            <td class="col-sticky coll-cell-cust" data-label="Customer">
+                <a href="{{ route('customers.show', $loan->customer_id) }}" class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
                 <div class="small text-muted">{{ $loan->ledger_no }} · {{ ucfirst($loan->collection_type ?? 'daily') }}</div>
             </td>
-            <td data-collect-cell>
+            <td data-collect-cell class="coll-cell-collect" data-label="Collect Today">
                 @if($loan->status === 'active')
                     <form class="collect-form d-flex gap-1" data-action="{{ route('collections.collect', $loan) }}">
                         @csrf
@@ -69,20 +69,20 @@
                     </div>
                 @endif
             </td>
-            <td class="text-end text-credit" data-paid>{{ money($loan->collected) }}</td>
-            <td class="text-end">{{ money($loan->loan_amount) }}</td>
-            <td class="text-end loan-remaining {{ $loan->remaining <= 0.009 ? 'is-zero' : '' }}" data-remaining>{{ money($loan->remaining) }}</td>
-            <td data-rating>
+            <td class="text-end text-credit coll-cell-stat" data-paid data-label="Paid">{{ money($loan->collected) }}</td>
+            <td class="text-end coll-cell-stat" data-label="Loan Amt">{{ money($loan->loan_amount) }}</td>
+            <td class="text-end loan-remaining coll-cell-stat {{ $loan->remaining <= 0.009 ? 'is-zero' : '' }}" data-remaining data-label="Remaining">{{ money($loan->remaining) }}</td>
+            <td data-rating class="coll-cell-rating" data-label="Rating">
                 @if($rating && ($rating['rated'] ?? false))
                     <x-rating-stars :rating="$rating" :show-percent="true" :show-popover="false" />
                 @else
                     <span class="text-muted small">—</span>
                 @endif
             </td>
-            <td data-status><span class="badge-soft badge-soft--{{ $statusColor }}">{{ $loan->status_label }}</span></td>
-            <td class="text-end">
+            <td data-status class="coll-cell-status" data-label="Status"><span class="badge-soft badge-soft--{{ $statusColor }}">{{ $loan->status_label }}</span></td>
+            <td class="text-end coll-cell-actions" data-label="Actions">
                 <div class="dropdown">
-                    <button class="btn btn-soft btn-sm" data-bs-toggle="dropdown" aria-expanded="false">
+                    <button class="btn btn-soft btn-sm" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" aria-label="Loan actions">
                         <i class="bi bi-three-dots"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">

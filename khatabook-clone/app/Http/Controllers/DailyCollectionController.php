@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\Ledger;
 use App\Models\Transaction;
 use App\Services\CustomerRatingService;
+use App\Services\LegacyLoanMigrationService;
 use App\Services\LoanService;
 use App\Services\TransactionService;
 use Carbon\Carbon;
@@ -19,6 +20,7 @@ class DailyCollectionController extends Controller
         private LoanService $loanService,
         private CustomerRatingService $ratingService,
         private TransactionService $transactionService,
+        private LegacyLoanMigrationService $loanMigrationService,
     ) {}
 
     public function index(Request $request)
@@ -174,10 +176,13 @@ class DailyCollectionController extends Controller
             ]);
         }
 
+        $pendingLoanMigrationCount = $this->loanMigrationService->pendingCustomerCount();
+
         return view('collections.index', compact(
             'grouped', 'ratings', 'nextDue', 'summary', 'areas', 'grandTotals',
             'selectedAreaIds', 'selectedStatuses', 'selectedTypes', 'selectedRatings',
-            'hasNameSearch', 'todayCollections', 'todayDisbursals', 'missingFilter'
+            'hasNameSearch', 'todayCollections', 'todayDisbursals', 'missingFilter',
+            'pendingLoanMigrationCount'
         ));
     }
 
@@ -388,5 +393,24 @@ class DailyCollectionController extends Controller
             'active_loans'      => $active->count(),
             'completed_loans'   => Ledger::loans()->where('status', 'completed')->count(),
         ];
+    }
+
+    /**
+     * One-click backfill from Daily Collection: converts any remaining
+     * non-loan imported/legacy customer credits into daily loan ledgers.
+     */
+    public function syncLoans(): \Illuminate\Http\RedirectResponse
+    {
+        set_time_limit(300);
+
+        $stats = $this->loanMigrationService->migrate();
+
+        if ($stats['migrated'] === 0) {
+            return redirect()->route('collections.index')
+                ->with('info', 'All imported customer credits are already synced as loan ledgers.');
+        }
+
+        return redirect()->route('collections.index')
+            ->with('success', "Synced {$stats['migrated']} customer(s) into {$stats['loans']} daily loan(s).");
     }
 }
