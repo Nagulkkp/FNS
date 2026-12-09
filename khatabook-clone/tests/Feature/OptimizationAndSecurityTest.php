@@ -145,4 +145,60 @@ class OptimizationAndSecurityTest extends TestCase
         Area::create(['code' => 'B2', 'name' => 'South', 'sort_order' => 2]);
         $this->assertCount(2, Area::allOrdered());
     }
+
+    public function test_bulk_recalculate_many_matches_single_recalculate(): void
+    {
+        $customer = Customer::factory()->create(['opening_balance' => 100]);
+        $loan = Ledger::factory()->create([
+            'ledger_type' => 'customer',
+            'customer_id' => $customer->id,
+            'is_loan' => true,
+            'status' => 'active',
+        ]);
+        $other = Ledger::factory()->create([
+            'ledger_type' => 'customer',
+            'customer_id' => $customer->id,
+            'is_loan' => false,
+            'status' => 'active',
+        ]);
+
+        \App\Models\Transaction::create([
+            'transaction_no' => 'TXN-90000001',
+            'ledger_id' => $loan->id,
+            'transaction_type' => 'credit',
+            'amount' => 1000,
+            'payment_method' => 'cash',
+            'transaction_date' => now()->toDateString(),
+            'is_active' => true,
+        ]);
+        \App\Models\Transaction::create([
+            'transaction_no' => 'TXN-90000002',
+            'ledger_id' => $loan->id,
+            'transaction_type' => 'payment',
+            'amount' => 1000,
+            'payment_method' => 'cash',
+            'transaction_date' => now()->toDateString(),
+            'is_active' => true,
+        ]);
+        \App\Models\Transaction::create([
+            'transaction_no' => 'TXN-90000003',
+            'ledger_id' => $other->id,
+            'transaction_type' => 'credit',
+            'amount' => 450,
+            'payment_method' => 'cash',
+            'transaction_date' => now()->toDateString(),
+            'is_active' => true,
+        ]);
+
+        app(\App\Services\LedgerService::class)->recalculateMany([$loan->id, $other->id]);
+
+        $loan->refresh();
+        $other->refresh();
+        $customer->refresh();
+
+        $this->assertSame('completed', $loan->status);
+        $this->assertSame(0.0, (float) $loan->balance_amount);
+        $this->assertSame(450.0, (float) $other->balance_amount);
+        $this->assertSame(550.0, (float) $customer->current_balance);
+    }
 }

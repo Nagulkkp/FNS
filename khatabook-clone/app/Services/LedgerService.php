@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Supplier;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class LedgerService
@@ -117,5 +118,153 @@ class LedgerService
             ->sum('balance_amount');
         $party->current_balance = (float) $party->opening_balance + $ledgerBalance;
         $party->save();
+    }
+
+    /**
+     * Bulk-recalculate many ledgers and their owning parties in a handful of
+     * aggregated queries (avoids O(N) round-trips during large batch imports).
+     *
+     * @param  array<int>  $ledgerIds
+     */
+    public function recalculateMany(array $ledgerIds): void
+    {
+        $ledgerIds = array_values(array_unique(array_map('intval', $ledgerIds)));
+        if (empty($ledgerIds)) {
+            return;
+        }
+
+        $now = now()->toDateTimeString();
+
+        foreach (array_chunk($ledgerIds, 250) as $chunkIds) {
+            $ledgers = DB::table('ledgers')
+                ->whereIn('id', $chunkIds)
+                ->get(['id', 'is_loan', 'status'])
+                ->keyBy('id');
+
+            if ($ledgers->isEmpty()) {
+                continue;
+            }
+
+            $agg = DB::table('transactions')
+                ->whereIn('ledger_id', $chunkIds)
+                ->where('is_active', true)
+                ->groupBy('ledger_id')
+                ->selectRaw('ledger_id')
+                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as credits")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type IN ('debit', 'payment') THEN amount ELSE 0 END), 0) as paid")
+                ->get()
+                ->keyBy('ledger_id');
+
+            $totalCases   = [];
+            $paidCases    = [];
+            $balanceCases = [];
+            $statusCases  = [];
+
+            $totalParams   = [];
+            $paidParams    = [];
+            $balanceParams = [];
+            $statusParams  = [];
+            $idsInOrder    = [];
+
+            foreach ($ledgers as $id => $l) {
+                $row     = $agg->get($id);
+                $credits = round((float) ($row->credits ?? 0), 2);
+                $paid    = round((float) ($row->paid ?? 0), 2);
+                $balance = round($credits - $paid, 2);
+
+                $status = $l->status;
+                if ($l->is_loan && $l->status !== 'inactive') {
+                    $status = $balance <= 0.009 ? 'completed' : 'active';
+                }
+
+                $idsInOrder[]    = (int) $id;
+                $totalCases[]    = 'WHEN ? THEN CAST(? AS DECIMAL(15,2))';
+                $paidCases[]     = 'WHEN ? THEN CAST(? AS DECIMAL(15,2))';
+                $balanceCases[]  = 'WHEN ? THEN CAST(? AS DECIMAL(15,2))';
+                $statusCases[]   = 'WHEN ? THEN ?';
+
+                $totalParams[]   = (int) $id;
+                $totalParams[]   = number_format($credits, 2, '.', '');
+                $paidParams[]    = (int) $id;
+                $paidParams[]    = number_format($paid, 2, '.', '');
+                $balanceParams[] = (int) $id;
+                $balanceParams[] = number_format($balance, 2, '.', '');
+                $statusParams[]  = (int) $id;
+                $statusParams[]  = $status;
+            }
+
+            $placeholders = implode(',', array_fill(0, count($idsInOrder), '?'));
+            $sql = 'UPDATE ledgers SET '
+                . 'total_amount = CASE id ' . implode(' ', $totalCases) . ' END, '
+                . 'paid_amount = CASE id ' . implode(' ', $paidCases) . ' END, '
+                . 'balance_amount = CASE id ' . implode(' ', $balanceCases) . ' END, '
+                . 'status = CASE id ' . implode(' ', $statusCases) . ' END, '
+                . 'updated_at = ? '
+                . "WHERE id IN ({$placeholders})";
+
+            DB::update($sql, array_merge(
+                $totalParams,
+                $paidParams,
+                $balanceParams,
+                $statusParams,
+                [$now],
+                $idsInOrder
+            ));
+        }
+
+        // Recalculate owning customers & suppliers in bulk
+        $customerIds = DB::table('ledgers')
+            ->whereIn('id', $ledgerIds)
+            ->where('ledger_type', 'customer')
+            ->whereNotNull('customer_id')
+            ->distinct()
+            ->pluck('customer_id')
+            ->all();
+
+        $this->recalculatePartiesBulk('customers', 'customer_id', $customerIds, $now);
+
+        $supplierIds = DB::table('ledgers')
+            ->whereIn('id', $ledgerIds)
+            ->where('ledger_type', 'supplier')
+            ->whereNotNull('supplier_id')
+            ->distinct()
+            ->pluck('supplier_id')
+            ->all();
+
+        $this->recalculatePartiesBulk('suppliers', 'supplier_id', $supplierIds, $now);
+    }
+
+    private function recalculatePartiesBulk(string $table, string $fkColumn, array $partyIds, string $now): void
+    {
+        $partyIds = array_values(array_unique(array_map('intval', $partyIds)));
+        if (empty($partyIds)) {
+            return;
+        }
+
+        foreach (array_chunk($partyIds, 250) as $chunkIds) {
+            $sums = DB::table('ledgers')
+                ->whereIn($fkColumn, $chunkIds)
+                ->where('status', '!=', 'inactive')
+                ->groupBy($fkColumn)
+                ->selectRaw("{$fkColumn} as party_id, COALESCE(SUM(balance_amount), 0) as ledger_bal")
+                ->pluck('ledger_bal', 'party_id');
+
+            $cases  = [];
+            $params = [];
+            foreach ($chunkIds as $pid) {
+                $bal = round((float) ($sums[$pid] ?? 0), 2);
+                $cases[]  = 'WHEN ? THEN CAST(? AS DECIMAL(15,2))';
+                $params[] = (int) $pid;
+                $params[] = number_format($bal, 2, '.', '');
+            }
+
+            $placeholders = implode(',', array_fill(0, count($chunkIds), '?'));
+            $sql = "UPDATE {$table} SET "
+                . 'current_balance = opening_balance + (CASE id ' . implode(' ', $cases) . ' END), '
+                . 'updated_at = ? '
+                . "WHERE id IN ({$placeholders})";
+
+            DB::update($sql, array_merge($params, [$now], $chunkIds));
+        }
     }
 }

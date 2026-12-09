@@ -57,7 +57,7 @@ class ImportController extends Controller
 
         try {
             $results = $importer->import($fullPath, auth()->id(), $pdfImport->id);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);
             $pdfImport->delete();
             return back()->with('import_error', 'PDF parsing failed: ' . $e->getMessage());
@@ -102,8 +102,7 @@ class ImportController extends Controller
             Transaction::where('pdf_import_id', $pdfImport->id)->delete();
             Customer::where('pdf_import_id', $pdfImport->id)->delete();
 
-            Ledger::whereIn('id', $survivingLedgerIds)->get()
-                ->each(fn ($ledger) => $this->ledgerService->recalculate($ledger));
+            $this->ledgerService->recalculateMany($survivingLedgerIds->all());
 
             // Drop routes/areas this import created that no longer hold any customer.
             Area::where('pdf_import_id', $pdfImport->id)->doesntHave('customers')->delete();

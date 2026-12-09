@@ -5,7 +5,7 @@
 <div class="row justify-content-center">
     <div class="col-lg-8">
 
-        <x-page-header title="Import &amp; Data" subtitle="Import Khatabook PDFs, back up, or clear your data" icon="bi-database" />
+        <x-page-header title="Import & Data" subtitle="Import Khatabook PDFs, back up, or clear your data" icon="bi-database" />
 
         {{-- ── Flash messages ── --}}
         @if(session('import_results'))
@@ -75,7 +75,7 @@
                     <strong>Expected PDF columns:</strong> Date | Name | Details | Debit(-) | Credit(+)<br>
                     <strong>Type mapping:</strong> PDF Debit(-) → Credit entry &nbsp;·&nbsp; PDF Credit(+) → Payment entry
                 </div>
-                <form method="POST" action="{{ route('import.store') }}" enctype="multipart/form-data" id="importForm">
+                <form method="POST" action="{{ route('import.store') }}" enctype="multipart/form-data" id="importForm" data-no-pjax>
                     @csrf
                     @error('pdf_file')
                         <div class="alert alert-danger py-2 small mb-2">{{ $message }}</div>

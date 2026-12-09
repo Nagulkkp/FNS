@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\Ledger;
 use App\Models\Transaction;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -38,35 +39,28 @@ class KhatabookPdfImporter
         'extracted_rows'        => [],
     ];
 
-    private array $customerCache = [];
-    private array $ledgerCache   = [];
-    private array $touchedLedgers = [];
-    private ?int  $customerSeq   = null;
-    private ?int  $txnSeq        = null;
-
     /** Import this batch belongs to (used to tag created records for later cleanup) */
-    private ?int  $pdfImportId   = null;
+    private ?int  $pdfImportId = null;
 
     /** Area codes sorted longest-first for reliable matching */
     private array $areaCodes = [];
-    /** uppercase code → Area model */
-    private array $areaCache = [];
 
     public function __construct(
-        private TransactionService $transactionService,
-        private LedgerService      $ledgerService
+        private LedgerService $ledgerService
     ) {}
 
     // ─── Public entry point ──────────────────────────────────────────────────────
 
     public function import(string $pdfPath, int $userId, ?int $pdfImportId = null): array
     {
-        $this->pdfImportId   = $pdfImportId;
-        $this->customerCache = [];
-        $this->ledgerCache   = [];
-        $this->touchedLedgers = [];
-        $this->customerSeq   = null;
-        $this->txnSeq        = null;
+        $this->pdfImportId = $pdfImportId;
+        $this->results = [
+            'customers_created'     => 0,
+            'transactions_imported' => 0,
+            'parse_errors'          => 0,
+            'errors'                => [],
+            'extracted_rows'        => [],
+        ];
         $this->loadAreaCodes();
 
         $text = $this->extractText($pdfPath);
@@ -80,15 +74,287 @@ class KhatabookPdfImporter
         // Pass 1 — build a map of raw-compound-name → known canonical customer name
         $knownRawNames = $this->buildKnownRawNames($rows);
 
-        DB::transaction(function () use ($rows, $knownRawNames, $userId) {
-            foreach ($rows as $row) {
-                $this->importRow($row, $knownRawNames, $userId);
+        // Pass 2 — parse all rows in PHP memory first so DB writes can be bulked
+        $areaCodeSet = array_flip(array_map('strtoupper', $this->areaCodes));
+        $neededAreas = [];
+        $parsedItems = [];
+
+        foreach ($rows as $row) {
+            if ($row['debit'] == 0 && $row['credit'] == 0) {
+                $this->results['parse_errors']++;
+                $this->results['extracted_rows'][] = [
+                    'date'       => $row['date']->toDateString(),
+                    'raw_middle' => $row['middle'],
+                    'error'      => 'Zero debit and credit',
+                ];
+                continue;
             }
 
-            // Recalculate each touched ledger & owning party ONCE instead of per row.
-            foreach ($this->touchedLedgers as $ledger) {
-                $this->ledgerService->recalculate($ledger->fresh());
+            [$rawName, $note] = $this->splitMiddle($row['middle'], $knownRawNames);
+
+            if (!$rawName) {
+                $this->results['parse_errors']++;
+                $this->results['errors'][] = "Could not extract name from: {$row['middle']}";
+                $this->results['extracted_rows'][] = [
+                    'date'       => $row['date']->toDateString(),
+                    'raw_middle' => $row['middle'],
+                    'error'      => 'Could not extract name',
+                ];
+                continue;
             }
+
+            $parsed     = $this->parseCompoundName($rawName);
+            $hasMissing = $parsed['has_missing'] || stripos((string) $note, 'nill') !== false;
+            $areaCode   = strtoupper($parsed['area_code'] ?? 'OTHERS');
+
+            if (!isset($areaCodeSet[$areaCode])) {
+                $areaCodeSet[$areaCode] = true;
+                array_unshift($this->areaCodes, $areaCode);
+            }
+            $neededAreas[$areaCode] = true;
+
+            // PDF Debit(-)  = you gave → app 'credit'
+            // PDF Credit(+) = received → app 'payment'
+            $txnType  = $row['debit'] > 0 ? 'credit' : 'payment';
+            $amount   = $row['debit'] > 0 ? $row['debit'] : $row['credit'];
+            $dateStr  = $row['date']->toDateString();
+
+            $parsedItems[] = [
+                'raw_name'    => $rawName,
+                'name_key'    => strtolower($rawName),
+                'referred_by' => $parsed['referred_by'],
+                'area_code'   => $areaCode,
+                'has_missing' => $hasMissing,
+                'txn_type'    => $txnType,
+                'amount'      => round((float) $amount, 2),
+                'date'        => $dateStr,
+                'note'        => $note,
+            ];
+
+            $this->results['transactions_imported']++;
+            $this->results['extracted_rows'][] = [
+                'date'             => $dateStr,
+                'raw_middle'       => $row['middle'],
+                'stored_name'      => $rawName,
+                'note'             => $note,
+                'customer_name'    => $parsed['name'],
+                'referred_by'      => $parsed['referred_by'],
+                'area_code'        => $areaCode,
+                'has_missing'      => $hasMissing,
+                'debit'            => $row['debit'],
+                'credit'           => $row['credit'],
+                'transaction_type' => $txnType,
+                'amount'           => $amount,
+            ];
+        }
+
+        if (empty($parsedItems)) {
+            return $this->results;
+        }
+
+        DB::transaction(function () use ($neededAreas, $parsedItems, $userId) {
+            $now = now()->toDateTimeString();
+
+            // 1. Bulk-create missing Areas
+            $areaMap = DB::table('areas')->get(['id', 'code'])
+                ->mapWithKeys(fn ($a) => [strtoupper($a->code) => (int) $a->id])
+                ->all();
+
+            $missingAreaCodes = array_values(array_diff(array_keys($neededAreas), array_keys($areaMap)));
+            if (!empty($missingAreaCodes)) {
+                $sortOrder = (int) (DB::table('areas')->max('sort_order') ?? 0);
+                $areaRows  = [];
+                foreach ($missingAreaCodes as $code) {
+                    $sortOrder++;
+                    $areaRows[] = [
+                        'code'          => $code,
+                        'name'          => $code === 'OTHERS' ? 'Others Route' : '',
+                        'sort_order'    => $sortOrder,
+                        'pdf_import_id' => $this->pdfImportId,
+                        'created_at'    => $now,
+                        'updated_at'    => $now,
+                    ];
+                }
+                foreach (array_chunk($areaRows, 250) as $chunk) {
+                    DB::table('areas')->insert($chunk);
+                }
+                Area::clearCache();
+                $areaMap = DB::table('areas')->get(['id', 'code'])
+                    ->mapWithKeys(fn ($a) => [strtoupper($a->code) => (int) $a->id])
+                    ->all();
+            }
+
+            // 2. Load existing Customers & bulk-create missing ones
+            $existingCustomers = [];
+            foreach (DB::table('customers')->get(['id', 'name', 'area_id', 'referred_by', 'has_missing_amount']) as $c) {
+                $existingCustomers[strtolower($c->name)] = $c;
+            }
+
+            $newCustomerRows  = [];
+            $newCustomerCodes = [];
+            $newCustomerMeta  = []; // name_key => ['area_id', 'referred_by', 'has_missing', 'name']
+            $dirtyExisting    = []; // customer_id => fields to update
+            $customerSeq      = (int) (DB::table('customers')->max('id') ?? 0);
+
+            foreach ($parsedItems as $item) {
+                $key    = $item['name_key'];
+                $areaId = $areaMap[$item['area_code']] ?? null;
+
+                if (isset($existingCustomers[$key])) {
+                    $c = $existingCustomers[$key];
+                    if ($areaId && !$c->area_id) {
+                        $c->area_id = $areaId;
+                        $dirtyExisting[$c->id]['area_id'] = $areaId;
+                    }
+                    if ($item['referred_by'] && !$c->referred_by) {
+                        $c->referred_by = $item['referred_by'];
+                        $dirtyExisting[$c->id]['referred_by'] = $item['referred_by'];
+                    }
+                    if ($item['has_missing'] && !$c->has_missing_amount) {
+                        $c->has_missing_amount = true;
+                        $dirtyExisting[$c->id]['has_missing_amount'] = true;
+                    }
+                    continue;
+                }
+
+                if (!isset($newCustomerMeta[$key])) {
+                    $customerSeq++;
+                    $code = 'CUST-' . str_pad((string) $customerSeq, 5, '0', STR_PAD_LEFT);
+                    $newCustomerCodes[] = $code;
+                    $newCustomerMeta[$key] = [
+                        'customer_code'      => $code,
+                        'name'               => $item['raw_name'],
+                        'phone'              => '0000000000',
+                        'opening_balance'    => 0,
+                        'current_balance'    => 0,
+                        'status'             => 'active',
+                        'area_id'            => $areaId,
+                        'referred_by'        => $item['referred_by'],
+                        'has_missing_amount' => $item['has_missing'],
+                        'is_hidden'          => false,
+                        'created_by'         => $userId,
+                        'pdf_import_id'      => $this->pdfImportId,
+                        'created_at'         => $now,
+                        'updated_at'         => $now,
+                    ];
+                } else {
+                    if ($item['has_missing']) {
+                        $newCustomerMeta[$key]['has_missing_amount'] = true;
+                    }
+                    if ($areaId && !$newCustomerMeta[$key]['area_id']) {
+                        $newCustomerMeta[$key]['area_id'] = $areaId;
+                    }
+                    if ($item['referred_by'] && !$newCustomerMeta[$key]['referred_by']) {
+                        $newCustomerMeta[$key]['referred_by'] = $item['referred_by'];
+                    }
+                }
+            }
+
+            foreach ($dirtyExisting as $cid => $fields) {
+                $fields['updated_at'] = $now;
+                DB::table('customers')->where('id', $cid)->update($fields);
+            }
+
+            if (!empty($newCustomerMeta)) {
+                $newCustomerRows = array_values($newCustomerMeta);
+                foreach (array_chunk($newCustomerRows, 250) as $chunk) {
+                    DB::table('customers')->insert($chunk);
+                }
+                $this->results['customers_created'] = count($newCustomerRows);
+
+                foreach (array_chunk($newCustomerCodes, 500) as $codeChunk) {
+                    foreach (DB::table('customers')->whereIn('customer_code', $codeChunk)->get(['id', 'name']) as $c) {
+                        $existingCustomers[strtolower($c->name)] = $c;
+                    }
+                }
+            }
+
+            // 3. Load primary customer Ledgers & bulk-create missing ones
+            $touchedCustomerIds = [];
+            foreach ($parsedItems as $item) {
+                $touchedCustomerIds[$existingCustomers[$item['name_key']]->id] = $existingCustomers[$item['name_key']]->name;
+            }
+
+            $ledgerByCustomer = [];
+            foreach (array_chunk(array_keys($touchedCustomerIds), 500) as $cidChunk) {
+                $rowsL = DB::table('ledgers')
+                    ->where('ledger_type', 'customer')
+                    ->whereIn('customer_id', $cidChunk)
+                    ->orderBy('id')
+                    ->get(['id', 'customer_id']);
+                foreach ($rowsL as $l) {
+                    $ledgerByCustomer[$l->customer_id] ??= (int) $l->id;
+                }
+            }
+
+            $missingLedgerCustomerIds = array_values(array_diff(array_keys($touchedCustomerIds), array_keys($ledgerByCustomer)));
+            if (!empty($missingLedgerCustomerIds)) {
+                $ledgerSeq       = (int) (DB::table('ledgers')->max('id') ?? 0);
+                $newLedgerRows   = [];
+                $newLedgerNos    = [];
+                foreach ($missingLedgerCustomerIds as $cid) {
+                    $ledgerSeq++;
+                    $lno = 'LED-' . str_pad((string) $ledgerSeq, 6, '0', STR_PAD_LEFT);
+                    $newLedgerNos[] = $lno;
+                    $newLedgerRows[] = [
+                        'ledger_no'      => $lno,
+                        'customer_id'    => $cid,
+                        'supplier_id'    => null,
+                        'ledger_type'    => 'customer',
+                        'is_loan'        => false,
+                        'total_amount'   => 0,
+                        'paid_amount'    => 0,
+                        'balance_amount' => 0,
+                        'status'         => 'active',
+                        'remarks'        => 'Primary ledger for ' . $touchedCustomerIds[$cid],
+                        'created_by'     => $userId,
+                        'created_at'     => $now,
+                        'updated_at'     => $now,
+                    ];
+                }
+                foreach (array_chunk($newLedgerRows, 250) as $chunk) {
+                    DB::table('ledgers')->insert($chunk);
+                }
+                foreach (array_chunk($newLedgerNos, 500) as $noChunk) {
+                    foreach (DB::table('ledgers')->whereIn('ledger_no', $noChunk)->get(['id', 'customer_id']) as $l) {
+                        $ledgerByCustomer[$l->customer_id] = (int) $l->id;
+                    }
+                }
+            }
+
+            // 4. Bulk-insert Transactions in chunks of 500
+            $txnSeq           = (int) (DB::table('transactions')->max('id') ?? 0);
+            $txnRows          = [];
+            $touchedLedgerIds = [];
+
+            foreach ($parsedItems as $item) {
+                $cid      = $existingCustomers[$item['name_key']]->id;
+                $ledgerId = $ledgerByCustomer[$cid];
+                $touchedLedgerIds[$ledgerId] = true;
+                $txnSeq++;
+
+                $txnRows[] = [
+                    'transaction_no'   => 'TXN-' . str_pad((string) $txnSeq, 8, '0', STR_PAD_LEFT),
+                    'ledger_id'        => $ledgerId,
+                    'transaction_type' => $item['txn_type'],
+                    'amount'           => $item['amount'],
+                    'payment_method'   => 'cash',
+                    'transaction_date' => $item['date'],
+                    'note'             => $item['note'],
+                    'is_active'        => true,
+                    'created_by'       => $userId,
+                    'pdf_import_id'    => $this->pdfImportId,
+                    'created_at'       => $now,
+                    'updated_at'       => $now,
+                ];
+            }
+
+            foreach (array_chunk($txnRows, 500) as $chunk) {
+                DB::table('transactions')->insert($chunk);
+            }
+
+            // 5. Bulk-recalculate all touched ledgers & customers in a few SQL queries
+            $this->ledgerService->recalculateMany(array_keys($touchedLedgerIds));
         });
 
         return $this->results;
@@ -103,27 +369,6 @@ class KhatabookPdfImporter
             ->orderBy('sort_order')
             ->pluck('code')
             ->toArray();
-    }
-
-    private function findOrCreateArea(string $code): Area
-    {
-        $upper = strtoupper($code);
-        if (isset($this->areaCache[$upper])) {
-            return $this->areaCache[$upper];
-        }
-        $area = Area::firstOrCreate(
-            ['code' => $upper],
-            [
-                'name'          => $upper === 'OTHERS' ? 'Others Route' : '',
-                'sort_order'    => (Area::max('sort_order') ?? 0) + 1,
-                'pdf_import_id' => $this->pdfImportId,
-            ]
-        );
-        $this->areaCache[$upper] = $area;
-        if (!in_array($upper, $this->areaCodes)) {
-            array_unshift($this->areaCodes, $upper);
-        }
-        return $area;
     }
 
     // ─── PDF text extraction ─────────────────────────────────────────────────────
@@ -435,146 +680,5 @@ class KhatabookPdfImporter
             'area_code'   => null,
             'has_missing' => $missing,
         ];
-    }
-
-    // ─── Import ──────────────────────────────────────────────────────────────────
-
-    private function importRow(array $row, array $knownRawNames, int $userId): void
-    {
-        if ($row['debit'] == 0 && $row['credit'] == 0) {
-            $this->results['parse_errors']++;
-            $this->results['extracted_rows'][] = [
-                'date'       => $row['date']->toDateString(),
-                'raw_middle' => $row['middle'],
-                'error'      => 'Zero debit and credit',
-            ];
-            return;
-        }
-
-        [$rawName, $note] = $this->splitMiddle($row['middle'], $knownRawNames);
-
-        if (!$rawName) {
-            $this->results['parse_errors']++;
-            $this->results['errors'][] = "Could not extract name from: {$row['middle']}";
-            $this->results['extracted_rows'][] = [
-                'date'       => $row['date']->toDateString(),
-                'raw_middle' => $row['middle'],
-                'error'      => 'Could not extract name',
-            ];
-            return;
-        }
-
-        $parsed     = $this->parseCompoundName($rawName);
-        $hasMissing = $parsed['has_missing'] || stripos((string) $note, 'nill') !== false;
-
-        // Assign to detected area, or OTHERS if no proper route was found
-        $area = $parsed['area_code']
-            ? $this->findOrCreateArea($parsed['area_code'])
-            : $this->findOrCreateArea('OTHERS');
-
-        $customer = $this->findOrCreateCustomer(
-            $rawName,
-            $parsed['referred_by'],
-            $area,
-            $hasMissing,
-            $userId
-        );
-
-        if ($hasMissing && !$customer->has_missing_amount) {
-            $customer->has_missing_amount = true;
-            $customer->saveQuietly();
-        }
-
-        // PDF Debit(-)  = you gave → app 'credit'
-        // PDF Credit(+) = received → app 'payment'
-        $txnType = $row['debit'] > 0 ? 'credit' : 'payment';
-        $amount  = $row['debit'] > 0 ? $row['debit'] : $row['credit'];
-
-        $ledger = $this->ledgerCache[$customer->id]
-            ??= $this->ledgerService->primaryLedgerFor('customer', $customer->id);
-
-        if ($this->txnSeq === null) {
-            $this->txnSeq = (int) (Transaction::max('id') ?? 0);
-        }
-        $this->txnSeq++;
-
-        Transaction::create([
-            'transaction_no'   => 'TXN-' . str_pad((string) $this->txnSeq, 8, '0', STR_PAD_LEFT),
-            'ledger_id'        => $ledger->id,
-            'transaction_type' => $txnType,
-            'amount'           => $amount,
-            'payment_method'   => 'cash',
-            'transaction_date' => $row['date']->toDateString(),
-            'note'             => $note,
-            'is_active'        => true,
-            'created_by'       => $userId,
-            'pdf_import_id'    => $this->pdfImportId,
-        ]);
-
-        $this->touchedLedgers[$ledger->id] = $ledger;
-
-        $this->results['transactions_imported']++;
-
-        // Track extracted row for JSON storage and verification
-        $this->results['extracted_rows'][] = [
-            'date'             => $row['date']->toDateString(),
-            'raw_middle'       => $row['middle'],
-            'stored_name'      => $rawName,
-            'note'             => $note,
-            'customer_name'    => $parsed['name'],
-            'referred_by'      => $parsed['referred_by'],
-            'area_code'        => $parsed['area_code'] ?? 'OTHERS',
-            'has_missing'      => $hasMissing,
-            'debit'            => $row['debit'],
-            'credit'           => $row['credit'],
-            'transaction_type' => $txnType,
-            'amount'           => $amount,
-        ];
-    }
-
-    private function findOrCreateCustomer(
-        string  $name,
-        ?string $referredBy,
-        ?Area   $area,
-        bool    $hasMissing,
-        int     $userId
-    ): Customer {
-        $key = strtolower($name);
-
-        if (isset($this->customerCache[$key])) {
-            return $this->customerCache[$key];
-        }
-
-        $customer = Customer::whereRaw('LOWER(name) = ?', [$key])->first();
-
-        if (!$customer) {
-            if ($this->customerSeq === null) {
-                $this->customerSeq = (int) (Customer::max('id') ?? 0);
-            }
-            $this->customerSeq++;
-
-            $customer = Customer::create([
-                'customer_code'      => 'CUST-' . str_pad((string) $this->customerSeq, 5, '0', STR_PAD_LEFT),
-                'name'               => $name,
-                'phone'              => '0000000000',
-                'opening_balance'    => 0,
-                'current_balance'    => 0,
-                'status'             => 'active',
-                'area_id'            => $area?->id,
-                'referred_by'        => $referredBy,
-                'has_missing_amount' => $hasMissing,
-                'created_by'         => $userId,
-                'pdf_import_id'      => $this->pdfImportId,
-            ]);
-            $this->results['customers_created']++;
-        } else {
-            $dirty = false;
-            if ($area && !$customer->area_id)            { $customer->area_id = $area->id; $dirty = true; }
-            if ($referredBy && !$customer->referred_by)  { $customer->referred_by = $referredBy; $dirty = true; }
-            if ($dirty) $customer->saveQuietly();
-        }
-
-        $this->customerCache[$key] = $customer;
-        return $customer;
     }
 }
