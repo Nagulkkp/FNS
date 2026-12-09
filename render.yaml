@@ -3,6 +3,7 @@ services:
     name: khatabook-clone
     runtime: docker
     plan: free
+    region: singapore
     dockerfilePath: ./khatabook-clone/Dockerfile
     dockerContext: ./khatabook-clone
     healthCheckPath: /up
@@ -20,9 +21,9 @@ services:
       - key: LOG_CHANNEL
         value: stderr
       - key: SESSION_DRIVER
-        value: database
+        value: cookie
       - key: CACHE_STORE
-        value: database
+        value: file
       - key: QUEUE_CONNECTION
         value: database
       - key: DB_CONNECTION
@@ -31,3 +32,5 @@ services:
         sync: false
       - key: DB_SSLMODE
         value: require
+      - key: DB_PERSISTENT
+        value: "true"

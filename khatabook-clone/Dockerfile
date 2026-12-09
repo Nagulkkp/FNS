@@ -47,19 +47,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Enable Apache mod_rewrite and point DocumentRoot to /var/www/html/public
-RUN a2enmod rewrite headers \
+# Enable Apache mod_rewrite, headers, deflate (gzip), and tune prefork workers
+RUN a2enmod rewrite headers deflate \
     && sed -ri -e "s!/var/www/html!${APACHE_DOCUMENT_ROOT}!g" /etc/apache2/sites-available/*.conf \
     && sed -ri -e "s!/var/www/!${APACHE_DOCUMENT_ROOT}!g" /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
-    && printf 'ServerName localhost\n<Directory /var/www/html/public>\n\tOptions Indexes FollowSymLinks\n\tAllowOverride All\n\tRequire all granted\n</Directory>\n' \
+    && printf 'ServerName localhost\n<Directory /var/www/html/public>\n\tOptions Indexes FollowSymLinks\n\tAllowOverride All\n\tRequire all granted\n</Directory>\n<IfModule mod_deflate.c>\n\tAddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json image/svg+xml\n</IfModule>\n<IfModule mpm_prefork_module>\n\tStartServers 3\n\tMinSpareServers 2\n\tMaxSpareServers 5\n\tMaxRequestWorkers 15\n</IfModule>\n' \
         > /etc/apache2/conf-available/laravel-public.conf \
     && a2enconf laravel-public
 
-# Use production php.ini + OPcache tuning
+# Use production php.ini + OPcache + JIT tuning
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && printf 'memory_limit=256M\nupload_max_filesize=32M\npost_max_size=32M\nmax_execution_time=120\n' \
         > "$PHP_INI_DIR/conf.d/app-limits.ini" \
-    && printf 'opcache.enable=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=16000\nopcache.validate_timestamps=0\n' \
+    && printf 'opcache.enable=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=16000\nopcache.validate_timestamps=0\nopcache.jit=tracing\nopcache.jit_buffer_size=32M\n' \
         > "$PHP_INI_DIR/conf.d/opcache-prod.ini"
 
 # Install Composer from official image

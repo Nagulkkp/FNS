@@ -17,7 +17,7 @@ class TransactionController extends Controller
 
     public function index(Request $request)
     {
-        $transactions = Transaction::with('ledger.customer.area', 'ledger.supplier')
+        $transactions = Transaction::with('ledger.customer', 'ledger.supplier')
             ->excludeHidden()
             ->when(! $request->boolean('show_inactive'), fn ($q) => $q->where('transactions.is_active', true))
             ->when($request->boolean('show_inactive'), fn ($q) => $q->where('transactions.is_active', false))
@@ -32,7 +32,14 @@ class TransactionController extends Controller
             ->paginate(per_page())
             ->withQueryString();
 
-        $areas = Area::allOrdered();
+        $areas     = Area::allOrdered();
+        $areasById = $areas->keyBy('id');
+        foreach ($transactions as $txn) {
+            $cust = $txn->ledger?->customer;
+            if ($cust) {
+                $cust->setRelation('area', $cust->area_id ? $areasById->get($cust->area_id) : null);
+            }
+        }
 
         // Per-entry loan balance: the amount still owed on the loan *as of* each
         // transaction, so every row shows its historical balance rather than the

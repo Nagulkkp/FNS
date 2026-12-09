@@ -42,6 +42,17 @@ class CustomerRatingService
     }
 
     /**
+     * Compute rating from already-loaded loans and last-collection map (avoids extra queries).
+     *
+     * @param  Collection<int, Ledger>  $loans
+     * @param  Collection<int, string>  $lastCollection  ledger_id => last collection date
+     */
+    public function fromLoans(Collection $loans, Collection $lastCollection): array
+    {
+        return $this->compute($loans, $lastCollection);
+    }
+
+    /**
      * Batch ratings keyed by customer id (avoids N+1 across grids).
      *
      * @param  array<int>  $customerIds

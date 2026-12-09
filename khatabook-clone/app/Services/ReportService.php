@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Area;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 
@@ -31,13 +32,21 @@ class ReportService
     {
         [$start, $end] = $this->resolveRange($period, $from, $to);
 
-        $query = Transaction::with('ledger.customer.area', 'ledger.supplier')
+        $query = Transaction::with('ledger.customer', 'ledger.supplier')
             ->excludeHidden()
             ->active()
             ->whereBetween('transaction_date', [$start->toDateString(), $end->toDateString()])
             ->when($areaId, fn ($q) => $q->whereHas('ledger.customer', fn ($c) => $c->where('area_id', $areaId)));
 
         $transactions = (clone $query)->orderBy('transaction_date')->orderBy('id')->get();
+
+        $areasById = Area::allOrdered()->keyBy('id');
+        foreach ($transactions as $txn) {
+            $cust = $txn->ledger?->customer;
+            if ($cust) {
+                $cust->setRelation('area', $cust->area_id ? $areasById->get($cust->area_id) : null);
+            }
+        }
 
         $totals = (clone $query)
             ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as credit_total")

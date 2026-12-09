@@ -7,6 +7,7 @@
     }
     #pjax-progress.running { width: 85%; opacity: 1; transition: width 6s cubic-bezier(.1,.7,.3,1); }
     #pjax-progress.done    { width: 100%; opacity: 0; transition: width .2s ease, opacity .25s ease .1s; }
+    #app-content.pjax-loading { opacity: .55; pointer-events: none; transition: opacity .15s ease; }
 </style>
 <script>
 /**
@@ -42,8 +43,10 @@
         // eslint-disable-next-line no-unused-expressions
         bar.offsetWidth;
         bar.classList.add('running');
+        if (content) content.classList.add('pjax-loading');
     }
     function hideProgress() {
+        if (content) content.classList.remove('pjax-loading');
         if (!bar) return;
         bar.classList.add('done');
         var b = bar;
@@ -347,7 +350,7 @@
         });
     }
 
-    function hardNav(url) { window.location.assign(url); }
+    function hardNav(url) { hideProgress(); window.location.assign(url); }
 
     /* ── Boot ──────────────────────────────────────────────────── */
     function start() { bindOnce(); App.initPage(); }

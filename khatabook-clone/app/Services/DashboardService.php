@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Supplier;
@@ -108,11 +109,21 @@ class DashboardService
      */
     public function recentTransactions(int $limit = 8)
     {
-        return Transaction::with('ledger.customer.area', 'ledger.supplier')
+        $txns = Transaction::with('ledger.customer', 'ledger.supplier')
             ->excludeHidden()
             ->active()
             ->latest()
             ->limit($limit)
             ->get();
+
+        $areasById = Area::allOrdered()->keyBy('id');
+        foreach ($txns as $txn) {
+            $cust = $txn->ledger?->customer;
+            if ($cust) {
+                $cust->setRelation('area', $cust->area_id ? $areasById->get($cust->area_id) : null);
+            }
+        }
+
+        return $txns;
     }
 }

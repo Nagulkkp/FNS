@@ -31,7 +31,7 @@ class CustomerController extends Controller
         $showHidden = $request->boolean('show_hidden');
         $hiddenOnly = $request->boolean('hidden_only');
 
-        $query = Customer::with('area')
+        $query = Customer::query()
             ->select('customers.*')
             ->addSelect([
                 'last_txn_at' => Transaction::selectRaw('MAX(transactions.created_at)')
@@ -68,9 +68,14 @@ class CustomerController extends Controller
 
         $customers = $query->paginate(per_page())->withQueryString();
 
+        $areas     = Area::allOrdered();
+        $areasById = $areas->keyBy('id');
+        foreach ($customers as $c) {
+            $c->setRelation('area', $c->area_id ? $areasById->get($c->area_id) : null);
+        }
+
         $customerIds = $customers->pluck('id')->all();
-        $this->hydratePageStats($customers, $customerIds);
-        $returnPercentages = $this->computeReturnPercentages($customerIds);
+        $returnPercentages = $this->hydrateStatsAndReturnPercentages($customers, $customerIds);
         $ratings = $this->ratingService->byIds($customerIds);
 
         // Filter-aware totals: single aggregate query with same visibility/area/missing/search filters
@@ -104,32 +109,18 @@ class CustomerController extends Controller
             ]);
         }
 
-        $areas = Area::allOrdered();
-
         return view('customers.index', compact('customers', 'areas', 'youllGiveTotal', 'youllGetTotal', 'returnPercentages', 'ratings', 'showHidden', 'hiddenOnly'));
     }
 
     /**
-     * Batch-hydrate per-customer totals and latest transaction metadata for the
-     * paginated page only (avoids running 6 correlated subqueries across all rows).
+     * Batch-hydrate per-customer totals, return percentages, and latest
+     * transaction metadata for the current page in just 2 queries.
      */
-    private function hydratePageStats($customers, array $customerIds): void
+    private function hydrateStatsAndReturnPercentages($customers, array $customerIds): array
     {
         if (empty($customerIds)) {
-            return;
+            return [];
         }
-
-        $sums = DB::table('transactions')
-            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-            ->whereIn('ledgers.customer_id', $customerIds)
-            ->where('transactions.is_active', true)
-            ->whereIn('transactions.transaction_type', ['credit', 'payment'])
-            ->groupBy('ledgers.customer_id')
-            ->selectRaw('ledgers.customer_id')
-            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as total_given")
-            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'payment' THEN transactions.amount ELSE 0 END), 0) as total_collected")
-            ->get()
-            ->keyBy('customer_id');
 
         $ranked = DB::table('transactions')
             ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
@@ -150,30 +141,12 @@ class CustomerController extends Controller
             ->get()
             ->keyBy('customer_id');
 
-        foreach ($customers as $c) {
-            $s = $sums->get($c->id);
-            $l = $latest->get($c->id);
-            $c->total_given         = $s->total_given ?? 0;
-            $c->total_collected     = $s->total_collected ?? 0;
-            $c->last_txn_no         = $l->transaction_no ?? null;
-            $c->last_txn_type       = $l->transaction_type ?? null;
-            $c->last_payment_method = $l->payment_method ?? null;
-            $c->last_txn_amount     = $l->amount ?? null;
-        }
-    }
-
-    private function computeReturnPercentages(array $customerIds): array
-    {
-        if (empty($customerIds)) {
-            return [];
-        }
-
         $txns = DB::table('transactions')
             ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
             ->whereIn('ledgers.customer_id', $customerIds)
             ->where('transactions.is_active', true)
             ->whereIn('transactions.transaction_type', ['credit', 'payment'])
-            ->select('ledgers.customer_id', 'transactions.transaction_type', 'transactions.transaction_date')
+            ->select('ledgers.customer_id', 'transactions.transaction_type', 'transactions.transaction_date', 'transactions.amount')
             ->orderBy('transactions.transaction_date')
             ->orderBy('transactions.transaction_type') // 'credit' before 'payment' on same date
             ->get()
@@ -186,7 +159,10 @@ class CustomerController extends Controller
             return $dayTsCache[$key] ??= (int) (strtotime($key . ' UTC') / 86400);
         };
 
-        $result = [];
+        $givenMap     = [];
+        $collectedMap = [];
+        $result       = [];
+
         foreach ($customerIds as $cid) {
             $customerTxns = $txns->get($cid);
             if (! $customerTxns || $customerTxns->isEmpty()) {
@@ -199,20 +175,27 @@ class CustomerController extends Controller
             $lastCreditDay = null;
             $totalDays     = 0;
             $count         = 0;
+            $given         = 0.0;
+            $collected     = 0.0;
 
             foreach ($customerTxns as $txn) {
                 $day = $toDay($txn->transaction_date);
                 if ($txn->transaction_type === 'credit') {
                     $hasCredit     = true;
                     $lastCreditDay = $day;
+                    $given        += (float) $txn->amount;
                 } else {
                     $hasPayment = true;
+                    $collected += (float) $txn->amount;
                     if ($lastCreditDay !== null) {
                         $totalDays += $day - $lastCreditDay;
                         $count++;
                     }
                 }
             }
+
+            $givenMap[$cid]     = $given;
+            $collectedMap[$cid] = $collected;
 
             if (! $hasCredit) {
                 $result[$cid] = null;
@@ -223,6 +206,16 @@ class CustomerController extends Controller
                 $pct          = $avgDays <= 100 ? 100 : (int) round(10000 / $avgDays);
                 $result[$cid] = max(0, min(100, $pct));
             }
+        }
+
+        foreach ($customers as $c) {
+            $l = $latest->get($c->id);
+            $c->total_given         = $givenMap[$c->id] ?? 0;
+            $c->total_collected     = $collectedMap[$c->id] ?? 0;
+            $c->last_txn_no         = $l->transaction_no ?? null;
+            $c->last_txn_type       = $l->transaction_type ?? null;
+            $c->last_payment_method = $l->payment_method ?? null;
+            $c->last_txn_amount     = $l->amount ?? null;
         }
 
         return $result;
@@ -261,33 +254,61 @@ class CustomerController extends Controller
 
     public function show(Customer $customer)
     {
-        $customer->load(['ledgers.transactions' => fn ($q) => $q->where('is_active', true)->latest('transaction_date')->latest('id')]);
+        $customer->setRelation('area', $customer->area_id ? Area::allOrdered()->firstWhere('id', $customer->area_id) : null);
 
-        // All active transactions — filtered client-side by loan tab, no pagination
-        $transactions = $customer->transactions()
-            ->where('transactions.is_active', true)
-            ->with('ledger')
-            ->latest('transaction_date')
-            ->latest('id')
-            ->get();
-
-        $inactiveCount = $customer->transactions()->where('transactions.is_active', false)->count();
-
-        $rating = $this->ratingService->for($customer);
-
-        // Loan accounts (newest first) for the per-loan remaining-balance list.
-        $loans = $customer->ledgers()
-            ->loans()
+        $ledgers = $customer->ledgers()
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->get();
 
+        $ledgerIds = $ledgers->pluck('id')->all();
+        $ledgerMap = $ledgers->keyBy('id');
+
+        $allTxns = empty($ledgerIds)
+            ? collect()
+            : Transaction::whereIn('ledger_id', $ledgerIds)
+                ->latest('transaction_date')
+                ->latest('id')
+                ->get();
+
+        $inactiveCount = $allTxns->where('is_active', false)->count();
+        $transactions  = $allTxns->where('is_active', true)->values();
+
+        // Derive live balance & per-loan last collection in memory (avoids 5 duplicate queries)
+        $credits  = 0.0;
+        $debits   = 0.0;
+        $payments = 0.0;
+        $lastCollection = [];
+
+        foreach ($transactions as $txn) {
+            $txn->setRelation('ledger', $ledgerMap->get($txn->ledger_id));
+            $amt = (float) $txn->amount;
+            if ($txn->transaction_type === 'credit') {
+                $credits += $amt;
+            } elseif ($txn->transaction_type === 'debit') {
+                $debits += $amt;
+                $dateStr = $txn->transaction_date?->toDateString() ?? (string) $txn->transaction_date;
+                if (! isset($lastCollection[$txn->ledger_id]) || $dateStr > $lastCollection[$txn->ledger_id]) {
+                    $lastCollection[$txn->ledger_id] = $dateStr;
+                }
+            } else {
+                $payments += $amt;
+                $dateStr = $txn->transaction_date?->toDateString() ?? (string) $txn->transaction_date;
+                if (! isset($lastCollection[$txn->ledger_id]) || $dateStr > $lastCollection[$txn->ledger_id]) {
+                    $lastCollection[$txn->ledger_id] = $dateStr;
+                }
+            }
+        }
+
+        $loans = $ledgers->where('is_loan', true)->values();
+        $rating = $this->ratingService->fromLoans($loans, collect($lastCollection));
+
         $defaultLoanId  = $loans->first()?->id ?? 'all';
         $plMap          = collect($rating['per_loan'] ?? [])->keyBy('ledger_no');
-        $currentBalance = $customer->calculatedBalance();
+        $currentBalance = round((float) $customer->opening_balance + $credits - $debits - $payments, 2);
         $refDays        = !empty($rating['per_loan']) ? max(array_column($rating['per_loan'], 'period_days')) : 100;
 
-        $totalLent = $loans->sum(fn ($l) => (float) ($l->principal_amount > 0 ? $l->principal_amount : $l->total_amount * 0.8));
+        $totalLent        = $loans->sum(fn ($l) => (float) ($l->principal_amount > 0 ? $l->principal_amount : $l->total_amount * 0.8));
         $totalCollected   = (float) $loans->sum('paid_amount');
         $totalOutstanding = (float) $loans->sum('balance_amount');
 
@@ -369,11 +390,20 @@ class CustomerController extends Controller
 
     public function transactionsPanel(Customer $customer)
     {
-        $customer->load('area');
+        $customer->setRelation('area', $customer->area_id ? Area::allOrdered()->firstWhere('id', $customer->area_id) : null);
 
-        // Load all transactions in chronological order to compute running balance
+        // Load active transactions in chronological order to compute running balance
         $allTxns = $customer->transactions()
             ->where('transactions.is_active', true)
+            ->select([
+                'transactions.id',
+                'transactions.transaction_no',
+                'transactions.transaction_type',
+                'transactions.amount',
+                'transactions.transaction_date',
+                'transactions.note',
+                'transactions.created_at',
+            ])
             ->orderBy('transaction_date')
             ->orderBy('id')
             ->get();

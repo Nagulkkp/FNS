@@ -11,12 +11,28 @@ class DashboardController extends Controller
 
     public function index()
     {
+        $today = today()->toDateString();
+        $pendingReminders = Reminder::where('status', 'pending')
+            ->with('customer')
+            ->orderBy('reminder_date')
+            ->get();
+
+        $upcomingReminders = $pendingReminders
+            ->filter(fn ($r) => $r->reminder_date && $r->reminder_date->toDateString() >= $today)
+            ->take(5)
+            ->values();
+
+        $overdueReminders = $pendingReminders
+            ->filter(fn ($r) => $r->reminder_date && $r->reminder_date->toDateString() < $today)
+            ->take(5)
+            ->values();
+
         return view('dashboard', [
             'stats' => $this->dashboard->stats(),
             'chart' => $this->dashboard->monthlyChart(),
             'recent' => $this->dashboard->recentTransactions(),
-            'upcomingReminders' => Reminder::upcoming()->with('customer')->orderBy('reminder_date')->limit(5)->get(),
-            'overdueReminders' => Reminder::overdue()->with('customer')->orderBy('reminder_date')->limit(5)->get(),
+            'upcomingReminders' => $upcomingReminders,
+            'overdueReminders' => $overdueReminders,
         ]);
     }
 }
