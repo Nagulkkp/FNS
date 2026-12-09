@@ -1,5 +1,5 @@
 .claude/settings.local.json
-khatabook-clone/storage/*.sql
+FNS/storage/*.sql
 .DS_Store
 Thumbs.db
 *.log

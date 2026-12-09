@@ -1,4 +1,4 @@
-# Khatabook Clone
+# FNS
 
 A complete, production-ready **digital ledger (Khatabook) application** built with **Laravel**, **MySQL**, **Bootstrap 5** and **Blade**. Manage customers and suppliers, record credit/debit/payment entries, maintain running ledgers, generate reports, export to PDF/Excel, send payment reminders, and consume everything through a token-secured REST API.
 
@@ -68,8 +68,8 @@ Login · Register · Dashboard · Customers · Suppliers · Ledgers · Transacti
 
 ```bash
 # From the project root (e.g. c:\xampp\htdocs\MFNS)
-composer create-project laravel/laravel khatabook-clone   # (already done)
-cd khatabook-clone
+composer create-project laravel/laravel FNS   # (already done)
+cd FNS
 
 composer install
 ```
@@ -89,7 +89,7 @@ php artisan key:generate
 Edit `.env` and configure the database:
 
 ```dotenv
-APP_NAME="Khatabook Clone"
+APP_NAME="FNS"
 APP_URL=http://localhost:8000
 
 DB_CONNECTION=mysql
@@ -133,7 +133,7 @@ php artisan serve
 # Visit http://127.0.0.1:8000
 ```
 
-Using XAMPP/Apache directly? Point your browser to `http://localhost/MFNS/khatabook-clone/public`.
+Using XAMPP/Apache directly? Point your browser to `http://localhost/MFNS/FNS/public`.
 
 ## Login Credentials
 

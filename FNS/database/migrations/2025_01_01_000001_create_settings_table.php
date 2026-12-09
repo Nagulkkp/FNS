@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('settings', function (Blueprint $table) {
             $table->id();
-            $table->string('company_name')->default('Khatabook Clone');
+            $table->string('company_name')->default('FNS');
             $table->string('company_phone', 20)->nullable();
             $table->string('company_email')->nullable();
             $table->text('company_address')->nullable();

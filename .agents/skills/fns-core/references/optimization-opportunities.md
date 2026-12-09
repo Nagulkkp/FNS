@@ -1,6 +1,6 @@
 # Code Review Findings & Optimization Status
 
-Observed during full codebase review (`c:\xampp\htdocs\MFNS\khatabook-clone`). Items marked `[DONE]` have been implemented and verified; remaining items are future enhancement candidates.
+Observed during full codebase review (`c:\xampp\htdocs\MFNS\FNS`). Items marked `[DONE]` have been implemented and verified; remaining items are future enhancement candidates.
 
 ## 1. Accounting & Balance Consistency
 

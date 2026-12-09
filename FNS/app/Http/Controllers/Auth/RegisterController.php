@@ -32,6 +32,6 @@ class RegisterController extends Controller
         Auth::login($user);
 
         return redirect()->route('dashboard')
-            ->with('success', 'Welcome to Khatabook Clone, ' . $user->name . '!');
+            ->with('success', 'Welcome to FNS, ' . $user->name . '!');
     }
 }

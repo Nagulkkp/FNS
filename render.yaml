@@ -1,15 +1,15 @@
 services:
   - type: web
-    name: khatabook-clone
+    name: fns
     runtime: docker
     plan: free
     region: singapore
-    dockerfilePath: ./khatabook-clone/Dockerfile
-    dockerContext: ./khatabook-clone
+    dockerfilePath: ./FNS/Dockerfile
+    dockerContext: ./FNS
     healthCheckPath: /up
     envVars:
       - key: APP_NAME
-        value: Khatabook Clone
+        value: FNS
       - key: APP_ENV
         value: production
       - key: APP_DEBUG

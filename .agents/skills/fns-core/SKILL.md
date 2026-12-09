@@ -1,16 +1,16 @@
 ---
-name: khatabook-core
+name: fns-core
 description: >-
   Complete architectural, business-logic, and operational reference for the MFNS
-  khatabook-clone Laravel application. Use whenever reviewing, optimizing,
-  refactoring, debugging, testing, or adding features to khatabook-clone so no
+  FNS (formerly khatabook-clone) Laravel application. Use whenever reviewing,
+  optimizing, refactoring, debugging, testing, or adding features to FNS so no
   existing accounting invariants, loan workflows, ratings, imports, RBAC, or UI
   behaviors are broken.
 ---
 
-# Khatabook Clone (`khatabook-clone`) Core Logic & Architecture
+# FNS (`FNS`) Core Logic & Architecture
 
-This skill captures the full domain model, accounting invariants, service contracts, routes, UI mechanics, and known optimization hotspots of `c:\xampp\htdocs\MFNS\khatabook-clone` (Laravel 13, PHP 8.4+, MySQL `khatabook_clone`).
+This skill captures the full domain model, accounting invariants, service contracts, routes, UI mechanics, and known optimization hotspots of `c:\xampp\htdocs\MFNS\FNS` (Laravel 13, PHP 8.4+, MySQL `khatabook_clone`).
 
 ## Non-Negotiable Core Invariants
 
@@ -57,7 +57,7 @@ Load only the reference file(s) relevant to the task at hand:
 ## Runtime, Database & Test Environment Notes
 
 - **PHP Version Requirement:** `composer.json` / `vendor/composer/platform_check.php` requires **PHP `>= 8.4.1`**. XAMPP's `C:\xampp\php\php.exe` (8.2.12) will fail platform check.
-- **Available PHP 8.4 Binary:** `C:\Users\nagulprem\.config\herd\bin\php84\php.exe` (PHP 8.4.16). Note that its adjacent `php.ini` references uninstalled Herd paths (`C:\Program Files\Herd\...`); pass `-c <clean_php.ini>` when running CLI commands, PHPUnit (`vendor\phpunit\phpunit\phpunit`), or `php -S` from `khatabook-clone\public` using `..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php`.
+- **Available PHP 8.4 Binary:** `C:\Users\nagulprem\.config\herd\bin\php84\php.exe` (PHP 8.4.16). Note that its adjacent `php.ini` references uninstalled Herd paths (`C:\Program Files\Herd\...`); pass `-c <clean_php.ini>` when running CLI commands, PHPUnit (`vendor\phpunit\phpunit\phpunit`), or `php -S` from `FNS\public` using `..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php`.
 - **Database:** MySQL on `127.0.0.1:3306`, database `khatabook_clone`. PHPUnit uses in-memory SQLite configured in `phpunit.xml` so running tests does not touch MySQL data.
 - **Frontend Assets:** Uses CDN Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js + inline Blade styles/PJAX (`resources/views/layouts/partials/pjax.blade.php`). No Vite build step is required in the current setup.
 - **Validation Checklist After Changes:**

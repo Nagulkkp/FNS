@@ -2,7 +2,7 @@
 <aside class="sidebar" id="appSidebar">
     <div class="brand">
         <i class="bi bi-journal-bookmark-fill"></i>
-        <span>{{ app_setting('company_name', 'Khatabook') }}</span>
+        <span>{{ app_setting('company_name', 'FNS') }}</span>
     </div>
     <nav class="nav-scroll">
         <ul class="nav flex-column">
