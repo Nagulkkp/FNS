@@ -150,7 +150,11 @@ class Ledger extends Model
             return null;
         }
 
-        $step = $this->collection_type === 'weekly' ? 7 : 1;
+        $step = match ($this->collection_type) {
+            'weekly'  => 7,
+            'monthly' => 30,
+            default   => 1,
+        };
 
         $lastCollection = $this->transactions()
             ->where('is_active', true)
@@ -197,13 +201,56 @@ class Ledger extends Model
                 $out[$loan->id] = null;
                 continue;
             }
-            $step = $loan->collection_type === 'weekly' ? 7 : 1;
+            $step = match ($loan->collection_type) {
+                'weekly'  => 7,
+                'monthly' => 30,
+                default   => 1,
+            };
             $last = $lastByLoan->get($loan->id);
             $base = $last ? Carbon::parse($last) : ($loan->start_date ? $loan->start_date->copy() : null);
             $out[$loan->id] = $base?->copy()->addDays($step)->toDateString();
         }
 
         return $out;
+    }
+
+    /**
+     * Installment count for this loan:
+     * - weekly:  10 installments
+     * - daily:   100 installments (or customized period_days)
+     * - monthly: maximum 6 installments
+     */
+    public function installmentCount(): int
+    {
+        return match ($this->collection_type) {
+            'weekly'  => 10,
+            'monthly' => min(6, max(1, (int) ceil(($this->period_days ?: 180) / 30))),
+            default   => max(1, (int) ($this->period_days ?: 100)),
+        };
+    }
+
+    /**
+     * Standard single installment amount (total_amount / installmentCount).
+     */
+    public function installmentAmount(): float
+    {
+        if ((float) $this->total_amount <= 0) {
+            return 0.0;
+        }
+
+        return round((float) $this->total_amount / $this->installmentCount(), 2);
+    }
+
+    /**
+     * Suggested collection amount for today (capped at remaining balance).
+     */
+    public function suggestedCollectionAmount(): float
+    {
+        if ((float) $this->total_amount <= 0 || (float) $this->balance_amount <= 0) {
+            return 0.0;
+        }
+
+        return round(min((float) $this->balance_amount, (float) $this->total_amount / $this->installmentCount()), 2);
     }
 
     public function getStatusLabelAttribute(): string

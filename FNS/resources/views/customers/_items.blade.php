@@ -100,61 +100,54 @@
     </div>
 
     {{-- Mobile: navigates to full show page --}}
-    <div class="khata-customer-item d-flex d-lg-none" style="cursor:pointer"
+    <div class="khata-customer-item d-flex d-lg-none flex-column align-items-stretch gap-2" style="cursor:pointer"
          onclick="window.App ? App.navigate('{{ route('customers.show', $customer) }}') : (window.location.href='{{ route('customers.show', $customer) }}')">
-        <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280') }}">
-            {{ strtoupper(substr(party_name($customer), 0, 1)) }}
-        </span>
-        <div class="flex-grow-1 min-w-0 px-2">
-            <div class="d-flex align-items-center gap-1 flex-wrap">
-                @if($customer->area)
-                    <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $customer->area->code }}</span>
-                @endif
-                @if($customer->has_missing_amount)
-                    <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
-                @endif
-                @if($customer->is_hidden)
-                    <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
-                @endif
-                <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
-                @if($customer->latitude && $customer->longitude)
-                    <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
-                       target="_blank" rel="external noopener" data-no-pjax
-                       onclick="event.stopPropagation()"
-                       class="btn btn-outline-primary btn-sm py-0 px-1"
-                       style="font-size:.65rem;line-height:1.3"
-                       title="Navigate">
-                        <i class="bi bi-cursor-fill"></i> Navigate
-                    </a>
-                @endif
+        <div class="d-flex align-items-center w-100">
+            <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280') }}">
+                {{ strtoupper(substr(party_name($customer), 0, 1)) }}
+            </span>
+            <div class="flex-grow-1 min-w-0 px-2">
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                    @if($customer->area)
+                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $customer->area->code }}</span>
+                    @endif
+                    @if($customer->has_missing_amount)
+                        <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
+                    @endif
+                    @if($customer->is_hidden)
+                        <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
+                    @endif
+                    <span class="fw-semibold text-dark text-truncate" style="font-size:.9rem">{{ party_name($customer) }}</span>
+                </div>
+                <div class="small text-muted" style="font-size:.74rem">
+                    {{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}
+                </div>
+                {{-- Signal / Given / Collected stats strip --}}
+                <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
+                    @if(($ratings[$customer->id]['rated'] ?? false))
+                        <span class="cust-stat-chip"><x-rating-stars :rating="$ratings[$customer->id]" :show-popover="false" :show-percent="true" bare /></span>
+                    @endif
+                    @if($pct !== null)
+                        <span class="cust-stat-chip" style="color:{{ $pct>=70?'#16a34a':($pct>=40?'#d97706':'#dc2626') }}">{{ $pct }}% signal</span>
+                    @endif
+                    @if(($customer->total_given ?? 0) > 0)
+                        <span class="cust-stat-chip" style="color:#dc2626">↑ {{ money($customer->total_given) }}</span>
+                    @endif
+                    @if(($customer->total_collected ?? 0) > 0)
+                        <span class="cust-stat-chip" style="color:#16a34a">↓ {{ money($customer->total_collected) }}</span>
+                    @endif
+                </div>
             </div>
-            <div class="small text-muted" style="font-size:.72rem">
-                {{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}
-            </div>
-            {{-- Signal / Given / Collected stats strip --}}
-            <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
-                @if(($ratings[$customer->id]['rated'] ?? false))
-                    <span class="cust-stat-chip"><x-rating-stars :rating="$ratings[$customer->id]" :show-popover="false" :show-percent="true" bare /></span>
-                @endif
-                @if($pct !== null)
-                    <span class="cust-stat-chip" style="color:{{ $pct>=70?'#16a34a':($pct>=40?'#d97706':'#dc2626') }}">{{ $pct }}% signal</span>
-                @endif
-                @if(($customer->total_given ?? 0) > 0)
-                    <span class="cust-stat-chip" style="color:#dc2626">↑ {{ money($customer->total_given) }}</span>
-                @endif
-                @if(($customer->total_collected ?? 0) > 0)
-                    <span class="cust-stat-chip" style="color:#16a34a">↓ {{ money($customer->total_collected) }}</span>
-                @endif
-            </div>
-        </div>
-        <div class="text-end flex-shrink-0">
-            <div class="fw-semibold {{ $bal > 0 ? 'text-success' : ($bal < 0 ? 'text-danger' : 'text-muted') }}" style="font-size:.8rem">
-                {{ money(abs($bal)) }}
-            </div>
-            <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $bal>0?'#16a34a':($bal<0?'#dc2626':'#6b7280') }}">
-                {{ $bal > 0 ? "You'll Get" : ($bal < 0 ? "You'll Give" : 'Settled') }}
+            <div class="text-end flex-shrink-0">
+                <div class="fw-semibold {{ $bal > 0 ? 'text-success' : ($bal < 0 ? 'text-danger' : 'text-muted') }}" style="font-size:.85rem">
+                    {{ money(abs($bal)) }}
+                </div>
+                <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $bal>0?'#16a34a':($bal<0?'#dc2626':'#6b7280') }}">
+                    {{ $bal > 0 ? "You'll Get" : ($bal < 0 ? "You'll Give" : 'Settled') }}
+                </div>
             </div>
         </div>
+        <x-customer-actions-bar :customer="$customer" compact />
     </div>
 @empty
     <div class="text-center py-5">

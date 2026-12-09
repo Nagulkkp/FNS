@@ -30,8 +30,17 @@ class LoanService
                 ? Carbon::parse($data['start_date'])
                 : now();
 
-            $periodDays = (int) ($data['period_days'] ?? 100);
-            $collectionType = ($data['collection_type'] ?? 'daily') === 'weekly' ? 'weekly' : 'daily';
+            $requestedType = $data['collection_type'] ?? 'weekly';
+            $collectionType = in_array($requestedType, ['daily', 'weekly', 'monthly'], true)
+                ? $requestedType
+                : 'weekly';
+
+            $defaultDays = match ($collectionType) {
+                'weekly'  => 70,
+                'monthly' => 180,
+                default   => 100,
+            };
+            $periodDays = (int) ($data['period_days'] ?? $defaultDays);
 
             $loan = $this->ledgerService->create([
                 'ledger_type'      => 'customer',

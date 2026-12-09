@@ -71,6 +71,15 @@ class TodayCollectionReportService
                 $prevMappedLng = $lng;
             }
 
+            $rawPhone = preg_replace('/\D+/', '', (string) $customer->phone);
+            $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+            $waPhone = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
+            $collectedFormatted = $punctuality['current_time'] ?? $txn->effectiveCollectedAt()->format('h:i A');
+            $company = app_setting('company_name', 'FNS');
+            $waText = "Hello {$customer->name}, payment receipt: Paid " . money($txn->amount)
+                . " on " . Carbon::parse($selectedDate)->format('d M Y') . ", {$collectedFormatted}"
+                . ". Remaining balance: " . money($customer->current_balance) . ". Thank you — {$company}";
+
             $stop = [
                 'visit_order'           => count($timeline) + 1,
                 'transaction_id'        => $txn->id,
@@ -82,6 +91,8 @@ class TodayCollectionReportService
                 'customer_name'         => party_name($customer),
                 'customer_code'         => $customer->customer_code,
                 'phone'                 => $customer->phone,
+                'tel_url'               => $hasPhone ? ('tel:' . $rawPhone) : null,
+                'whatsapp_url'          => $hasPhone ? ('https://wa.me/' . $waPhone . '?text=' . rawurlencode($waText)) : null,
                 'area_code'             => $customer->area?->code,
                 'landmark'              => $customer->landmark,
                 'has_location'          => $hasLocation,
@@ -90,7 +101,7 @@ class TodayCollectionReportService
                 'navigation_url'        => $customer->navigation_url,
                 'profile_url'           => route('customers.show', $customer),
                 'edit_url'              => route('customers.edit', $customer),
-                'collected_time'        => $punctuality['current_time'] ?? $txn->effectiveCollectedAt()->format('h:i A'),
+                'collected_time'        => $collectedFormatted,
                 'previous_time'         => $punctuality['previous_time'] ?? null,
                 'previous_date'         => $punctuality['previous_date'] ?? null,
                 'punctuality'           => $punctuality,

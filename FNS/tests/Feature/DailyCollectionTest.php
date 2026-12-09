@@ -113,4 +113,43 @@ class DailyCollectionTest extends TestCase
         $this->assertSame(600.0, (float) $loan->balance_amount);
         $this->assertSame('active', $loan->status);
     }
+
+    public function test_installment_counts_follow_weekly_10_daily_100_and_monthly_max_6_rules(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $loanService = app(\App\Services\LoanService::class);
+
+        $c1 = Customer::factory()->create(['name' => 'Weekly 12500']);
+        $weekly1 = $loanService->create($c1, ['amount' => 12500, 'collection_type' => 'weekly', 'period_days' => 70]);
+        $this->assertSame(10, $weekly1->installmentCount());
+        $this->assertSame(1250.0, $weekly1->installmentAmount());
+        $this->assertSame(1250.0, $weekly1->suggestedCollectionAmount());
+
+        $c2 = Customer::factory()->create(['name' => 'Weekly 6250']);
+        $weekly2 = $loanService->create($c2, ['amount' => 6250, 'collection_type' => 'weekly', 'period_days' => 100]);
+        $this->assertSame(10, $weekly2->installmentCount());
+        $this->assertSame(625.0, $weekly2->suggestedCollectionAmount());
+
+        $c3 = Customer::factory()->create(['name' => 'Weekly 18750']);
+        $weekly3 = $loanService->create($c3, ['amount' => 18750, 'collection_type' => 'weekly']);
+        $this->assertSame(10, $weekly3->installmentCount());
+        $this->assertSame(1875.0, $weekly3->suggestedCollectionAmount());
+
+        $c4 = Customer::factory()->create(['name' => 'Daily 12500']);
+        $daily = $loanService->create($c4, ['amount' => 12500, 'collection_type' => 'daily', 'period_days' => 100]);
+        $this->assertSame(100, $daily->installmentCount());
+        $this->assertSame(125.0, $daily->suggestedCollectionAmount());
+
+        $c5 = Customer::factory()->create(['name' => 'Monthly 12000']);
+        $monthly = $loanService->create($c5, ['amount' => 12000, 'collection_type' => 'monthly', 'period_days' => 365]);
+        $this->assertSame(6, $monthly->installmentCount());
+        $this->assertSame(2000.0, $monthly->suggestedCollectionAmount());
+
+        $this->actingAs($admin)
+            ->get(route('collections.index'))
+            ->assertOk()
+            ->assertSee('placeholder="1250"', false)
+            ->assertSee('placeholder="625"', false)
+            ->assertSee('placeholder="1875"', false);
+    }
 }

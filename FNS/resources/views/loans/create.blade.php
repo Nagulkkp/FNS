@@ -61,13 +61,14 @@
                     <div class="col-md-3">
                         <label class="form-label">Collection Type <span class="text-danger">*</span></label>
                         <select name="collection_type" id="loanCollectionType" class="form-select" required>
-                            <option value="daily"  @selected(old('collection_type','daily')==='daily')>Daily</option>
-                            <option value="weekly" @selected(old('collection_type')==='weekly')>Weekly</option>
+                            <option value="weekly"  @selected(old('collection_type','weekly')==='weekly')>Weekly (10 installments)</option>
+                            <option value="daily"   @selected(old('collection_type')==='daily')>Daily (100 installments)</option>
+                            <option value="monthly" @selected(old('collection_type')==='monthly')>Monthly (max 6 installments)</option>
                         </select>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Period (days) <span class="text-danger">*</span></label>
-                        <input type="number" min="1" max="1000" name="period_days" id="loanPeriodDays" value="{{ old('period_days', 100) }}" class="form-control @error('period_days') is-invalid @enderror" required>
+                        <input type="number" min="1" max="1000" name="period_days" id="loanPeriodDays" value="{{ old('period_days', 70) }}" class="form-control @error('period_days') is-invalid @enderror" required>
                         @error('period_days') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-3">
@@ -112,8 +113,8 @@
         const cid = custSel ? custSel.value : '';
         const info = cid ? insights[cid] : null;
         const amt = parseFloat(amtInput ? amtInput.value : 0) || 0;
-        const days = Math.max(1, parseInt(daysInput ? daysInput.value : 100, 10) || 100);
-        const isWeekly = typeSel && typeSel.value === 'weekly';
+        const cType = typeSel ? typeSel.value : 'weekly';
+        const days = Math.max(1, parseInt(daysInput ? daysInput.value : 70, 10) || 70);
 
         if (!info && amt <= 0) {
             box && box.classList.add('d-none');
@@ -132,18 +133,35 @@
 
         const instWrap = document.getElementById('insInstallmentWrap');
         if (amt > 0) {
-            const divisor = isWeekly ? Math.max(1, Math.ceil(days / 7)) : days;
+            let divisor = days;
+            let unit = 'day';
+            if (cType === 'weekly') {
+                divisor = 10;
+                unit = 'week (10 inst.)';
+            } else if (cType === 'monthly') {
+                divisor = Math.min(6, Math.max(1, Math.ceil(days / 30)));
+                unit = 'month (max 6 inst.)';
+            }
             const inst = (amt / divisor).toFixed(2);
-            document.getElementById('insInstallment').textContent = currSym + inst + ' / ' + (isWeekly ? 'week' : 'day');
+            document.getElementById('insInstallment').textContent = currSym + inst + ' / ' + unit;
             instWrap && instWrap.classList.remove('d-none');
         } else {
             instWrap && instWrap.classList.add('d-none');
         }
     }
 
+    typeSel && typeSel.addEventListener('change', function () {
+        if (daysInput) {
+            const cur = parseInt(daysInput.value, 10);
+            if ([70, 100, 180].includes(cur) || !cur) {
+                daysInput.value = typeSel.value === 'weekly' ? 70 : (typeSel.value === 'monthly' ? 180 : 100);
+            }
+        }
+        updateInsight();
+    });
+
     custSel && custSel.addEventListener('change', updateInsight);
     amtInput && amtInput.addEventListener('input', updateInsight);
-    typeSel && typeSel.addEventListener('change', updateInsight);
     daysInput && daysInput.addEventListener('input', updateInsight);
     updateInsight();
 })();

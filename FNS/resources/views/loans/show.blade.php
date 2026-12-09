@@ -16,11 +16,8 @@
         $statusColor = $loan->status === 'completed' ? 'success'
             : ($loan->isOverdue() ? 'danger'
             : ($loan->status === 'inactive' ? 'muted' : 'blue'));
-        $divisor = $loan->collection_type === 'weekly'
-            ? max(1, (int) ceil(($loan->period_days ?: 100) / 7))
-            : max(1, (int) ($loan->period_days ?: 100));
-        $installment = round($loan->loan_amount / $divisor, 2);
-        $suggestedPay = $loan->remaining > 0 ? round(min($loan->remaining, $installment), 2) : 0;
+        $installment = $loan->installmentAmount();
+        $suggestedPay = $loan->suggestedCollectionAmount();
         $progressPct = $loan->loan_amount > 0 ? min(100, round(($loan->collected / $loan->loan_amount) * 100, 1)) : 0;
         $nextDue = $loan->nextDueDate();
 
@@ -77,11 +74,12 @@
             </div>
 
             <div class="row small">
-                <div class="col-md-3 mb-2"><span class="text-muted">Type:</span> <strong>{{ ucfirst($loan->collection_type ?? 'daily') }}</strong></div>
+                <div class="col-md-3 mb-2"><span class="text-muted">Type:</span> <strong>{{ ucfirst($loan->collection_type ?? 'weekly') }}</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Period:</span> <strong>{{ $loan->period_days }} days</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Start:</span> <strong>{{ optional($loan->start_date)->format('d M Y') ?? '—' }}</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Due:</span> <strong>{{ optional($loan->due_date)->format('d M Y') ?? '—' }}</strong></div>
-                <div class="col-md-3 mb-2"><span class="text-muted">Est. Installment:</span> <strong>{{ money($installment) }} / {{ $loan->collection_type === 'weekly' ? 'wk' : 'day' }}</strong></div>
+                @php $unitLabel = match($loan->collection_type) { 'weekly' => 'wk', 'monthly' => 'mo', default => 'day' }; @endphp
+                <div class="col-md-3 mb-2"><span class="text-muted">Est. Installment:</span> <strong>{{ money($installment) }} / {{ $unitLabel }}</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Next Due:</span> <strong>{{ $nextDue ? $nextDue->format('d M Y') : '—' }}</strong></div>
                 @if($loan->principal_amount)
                     <div class="col-md-3 mb-2"><span class="text-muted">Principal:</span> <strong>{{ money($loan->principal_amount) }}</strong></div>

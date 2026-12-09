@@ -95,6 +95,16 @@
 
                     <hr>
                     @php
+                        $latestPayment = $transactions->firstWhere('transaction_type', 'payment');
+                    @endphp
+                    <div class="mb-3 d-flex justify-content-center">
+                        <x-customer-actions-bar
+                            :customer="$customer"
+                            :paid-amount="$latestPayment ? (float) $latestPayment->amount : null"
+                            :paid-at="$latestPayment?->collected_at ?? $latestPayment?->created_at"
+                            :remaining-balance="$currentBalance" />
+                    </div>
+                    @php
                         $rawCustPhone = $customer->phone ? preg_replace('/\D+/', '', $customer->phone) : '';
                         $hasCustPhone = $rawCustPhone && $rawCustPhone !== '0000000000' && strlen($rawCustPhone) >= 7;
                         $waCustPhone  = strlen($rawCustPhone) === 10 ? '91' . $rawCustPhone : $rawCustPhone;

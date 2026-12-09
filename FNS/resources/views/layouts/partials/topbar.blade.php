@@ -1,12 +1,37 @@
 <header class="topbar">
-    <button class="btn btn-light btn-sm" id="drawerToggle"><i class="bi bi-list fs-5"></i></button>
+    <button class="btn btn-light btn-sm btn-tap" id="drawerToggle" aria-label="Toggle menu">
+        <i class="bi bi-list fs-5"></i>
+    </button>
+    <button type="button"
+            class="btn btn-light btn-sm btn-tap only-mobile-flex {{ request()->routeIs('dashboard') ? 'd-none' : '' }}"
+            id="mobileBackBtn"
+            aria-label="Go back"
+            onclick="if (window.history.length > 1) { window.history.back(); } else if (window.App) { App.navigate('{{ route('dashboard') }}'); } else { window.location.href = '{{ route('dashboard') }}'; }">
+        <i class="bi bi-arrow-left fs-5"></i>
+    </button>
     <h1 class="page-title">@yield('title', 'Dashboard')</h1>
     <div class="ms-auto d-flex align-items-center gap-2">
-        <a href="{{ route('transactions.create') }}" class="btn btn-brand btn-sm d-none d-sm-inline-flex">
-            <i class="bi bi-plus-lg"></i> New Entry
-        </a>
+        <button type="button"
+                class="btn btn-light btn-sm btn-tap only-mobile-flex"
+                id="mobileQuickSearchBtn"
+                data-bs-toggle="modal"
+                data-bs-target="#quickSearchModal"
+                aria-label="Quick search">
+            <i class="bi bi-search"></i>
+        </button>
+        @can('manage-transactions')
+            <button type="button"
+                    class="btn btn-brand btn-sm d-none d-lg-inline-flex align-items-center gap-1"
+                    data-bs-toggle="modal"
+                    data-bs-target="#quickCollectModal">
+                <i class="bi bi-lightning-charge-fill"></i> Quick Collect
+            </button>
+            <a href="{{ route('transactions.create') }}" class="btn btn-soft btn-sm d-none d-lg-inline-flex align-items-center gap-1">
+                <i class="bi bi-plus-lg"></i> New Entry
+            </a>
+        @endcan
         <div class="dropdown">
-            <button class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+            <button class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-2 btn-tap" data-bs-toggle="dropdown" aria-label="Account menu">
                 <span class="avatar" style="width:30px;height:30px;font-size:.8rem;">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</span>
                 <span class="d-none d-md-inline">{{ auth()->user()->name }}</span>
             </button>

@@ -126,13 +126,13 @@
         var shell    = document.querySelector('.app-shell');
 
         // Restore desktop collapse state
-        if (window.innerWidth >= 992 && localStorage.getItem('sidebarCollapsed') === '1') {
+        if (window.innerWidth >= 1024 && localStorage.getItem('sidebarCollapsed') === '1') {
             shell && shell.classList.add('sidebar-collapsed');
         }
 
         function closeDrawer() { sidebar && sidebar.classList.remove('open'); backdrop && backdrop.classList.remove('show'); }
         toggle && toggle.addEventListener('click', function () {
-            if (window.innerWidth < 992) {
+            if (window.innerWidth < 1024) {
                 sidebar && sidebar.classList.add('open');
                 backdrop && backdrop.classList.add('show');
             } else {
@@ -141,6 +141,9 @@
             }
         });
         backdrop && backdrop.addEventListener('click', closeDrawer);
+        sidebar && sidebar.addEventListener('click', function (e) {
+            if (window.innerWidth < 1024 && e.target.closest('a.nav-link')) closeDrawer();
+        });
 
         bindPartyHoverCard();
 
@@ -309,6 +312,11 @@
         if (opts.push !== false) history.pushState({ pjax: true }, '', finalUrl);
 
         updateActiveNav();
+        var backBtn = document.getElementById('mobileBackBtn');
+        if (backBtn) {
+            var isDash = location.pathname === '/dashboard' || location.pathname === '/';
+            backBtn.classList.toggle('d-none', isDash);
+        }
         App.initPage();
         window.scrollTo(0, 0);
         hideProgress();

@@ -70,6 +70,15 @@
         @if($customer->referred_by)
             <div class="small text-muted mt-1"><i class="bi bi-person-check text-success"></i> Referred by {{ $customer->referred_by }}</div>
         @endif
+        @php $latestPanelPayment = $transactions->firstWhere('transaction_type', 'payment'); @endphp
+        <div class="mt-2">
+            <x-customer-actions-bar
+                :customer="$customer"
+                :paid-amount="$latestPanelPayment ? (float) $latestPanelPayment->amount : null"
+                :paid-at="$latestPanelPayment?->collected_at ?? $latestPanelPayment?->created_at"
+                :remaining-balance="$bal"
+                compact />
+        </div>
         @if(($activeLoans ?? collect())->isNotEmpty())
             <div class="d-flex flex-wrap gap-1 mt-2">
                 @foreach($activeLoans as $al)

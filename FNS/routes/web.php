@@ -83,6 +83,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Daily Collection & Loans
     Route::middleware('can:manage-transactions')->group(function () {
         Route::get('collections', [DailyCollectionController::class, 'index'])->name('collections.index');
+        Route::get('collections/quick-customers', [DailyCollectionController::class, 'quickCustomers'])->name('collections.quick-customers');
+        Route::post('collections/quick-collect', [DailyCollectionController::class, 'quickCollect'])->name('collections.quick-collect');
         Route::post('collections/sync-loans', [DailyCollectionController::class, 'syncLoans'])->name('collections.sync-loans');
         Route::post('collections/{loan}/collect', [DailyCollectionController::class, 'collect'])->name('collections.collect');
         Route::get('collections/{loan}/today-entries', [DailyCollectionController::class, 'todayEntries'])->name('collections.today-entries');

@@ -42,8 +42,24 @@
     </div>
 </form>
 
-{{-- ── Summary Cards ─────────────────────────────────────────────────────── --}}
-<div class="summary-grid mb-3">
+{{-- ── Mobile Compact 3-Column KPI Pill Bar (< 1024px) ───────────────────── --}}
+<div class="mobile-kpi-pills only-mobile-grid">
+    <div class="mobile-kpi-pill">
+        <div class="mobile-kpi-pill__val text-success">{{ money($report['total_collected']) }}</div>
+        <div class="mobile-kpi-pill__lbl">Collected</div>
+    </div>
+    <div class="mobile-kpi-pill">
+        <div class="mobile-kpi-pill__val text-brand">{{ $report['customers_visited'] }}</div>
+        <div class="mobile-kpi-pill__lbl">Visited</div>
+    </div>
+    <div class="mobile-kpi-pill">
+        <div class="mobile-kpi-pill__val text-primary" id="mobileTotalKmValue">{{ number_format($report['total_distance_km'], 2) }} km</div>
+        <div class="mobile-kpi-pill__lbl">Total KM</div>
+    </div>
+</div>
+
+{{-- ── Desktop Summary Cards (>= 1024px) ─────────────────────────────────── --}}
+<div class="summary-grid only-desktop-grid mb-3">
     <x-summary-tile
         :value="money($report['total_collected'])"
         label="Total Collected Amount"
@@ -79,124 +95,202 @@
         hint="Saved GPS, not yet collected" />
 </div>
 
-{{-- ── Interactive Leaflet Map ───────────────────────────────────────────── --}}
-<div class="card mb-3">
-    <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-map-fill text-brand"></i>
-            <span class="fw-semibold">Collection Route Map</span>
-            <span class="text-muted small">({{ \Carbon\Carbon::parse($report['date'])->format('d M Y') }})</span>
-        </div>
-        <div class="d-flex align-items-center gap-3 small flex-wrap">
-            <span class="d-inline-flex align-items-center gap-1">
-                <span class="route-legend-dot" style="background:#16a34a"></span> Collected (Visit Order 1, 2, 3…)
-            </span>
-            <span class="d-inline-flex align-items-center gap-1">
-                <span class="route-legend-dot" style="background:#dc2626"></span> Pending Customer
-            </span>
-        </div>
-    </div>
-    <div class="card-body p-2">
-        <div id="todayCollectionMap" style="height:440px;border-radius:8px;z-index:1;"></div>
-    </div>
-</div>
+{{-- ── Dual-Layout Split View: Desktop 60% Map (left) / 40% Timeline (right); Mobile stacked ── --}}
+<div class="route-split-grid">
 
-{{-- ── Detailed Timeline Table ───────────────────────────────────────────── --}}
-<div class="card">
-    <div class="card-header d-flex align-items-center gap-2">
-        <i class="bi bi-list-ol text-brand"></i>
-        <span class="fw-semibold">Collection Timeline</span>
-        <span class="badge-soft badge-soft--brand ms-1">{{ count($report['timeline']) }}</span>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" data-sortable>
-                <thead class="table-light">
-                    <tr>
-                        <th data-col="0" class="text-center" style="width:90px">Visit Order <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="1">Customer Name <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="2">Previous Time <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="3">Today's Time <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="4">Early/Late Status <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="5" class="text-end">Distance from Previous Stop (km) <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6" class="text-end">Amount Collected <span class="sort-icon text-muted small"></span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($report['timeline'] as $stop)
-                        <tr>
-                            <td class="text-center fw-bold" data-sort-val="{{ $stop['visit_order'] }}">
-                                <span class="badge rounded-pill bg-success">{{ $stop['visit_order'] }}</span>
-                            </td>
-                            <td>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    @if($stop['area_code'])
-                                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $stop['area_code'] }}</span>
-                                    @endif
-                                    <a href="{{ $stop['profile_url'] }}" class="fw-semibold text-dark text-decoration-none">
-                                        {{ $stop['customer_name'] }}
-                                    </a>
-                                    @if($stop['navigation_url'])
-                                        <a href="{{ $stop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax
-                                           class="btn btn-outline-primary btn-sm py-0 px-1" style="font-size:.68rem"
-                                           title="Navigate via Google Maps">
-                                            <i class="bi bi-cursor-fill"></i> Navigate
-                                        </a>
-                                    @else
-                                        <a href="{{ $stop['edit_url'] }}" class="badge bg-light text-muted border text-decoration-none" style="font-size:.65rem"
-                                           title="Add GPS location for this customer">
-                                            <i class="bi bi-geo-alt"></i> Add GPS
-                                        </a>
-                                    @endif
-                                </div>
-                                <div class="small text-muted" style="font-size:.72rem">
-                                    {{ $stop['transaction_no'] }}
-                                    @if($stop['landmark'])
-                                        · <i class="bi bi-signpost-split"></i> {{ $stop['landmark'] }}
-                                    @endif
-                                </div>
-                            </td>
-                            <td class="small text-muted">
-                                @if($stop['previous_time'])
-                                    <span title="{{ $stop['previous_date'] }}">{{ $stop['previous_time'] }}</span>
-                                    @if($stop['previous_date'])
-                                        <div style="font-size:.68rem">{{ $stop['previous_date'] }}</div>
-                                    @endif
-                                @else
-                                    —
-                                @endif
-                            </td>
-                            <td class="small fw-semibold">{{ $stop['collected_time'] }}</td>
-                            <td>
-                                <x-punctuality-badge :punctuality="$stop['punctuality']" />
-                            </td>
-                            <td class="text-end small"
-                                @if($stop['mapped_leg_index'] !== null) data-leg-cell="{{ $stop['mapped_leg_index'] }}" @endif
-                                data-sort-val="{{ $stop['distance_from_prev_km'] ?? 0 }}">
-                                @if(!$stop['has_location'])
-                                    <span class="text-muted">No GPS</span>
-                                @elseif($stop['distance_from_prev_km'] === null)
-                                    <span class="text-muted">Start (0.00 km)</span>
-                                @else
-                                    <span class="fw-semibold">{{ number_format($stop['distance_from_prev_km'], 2) }} km</span>
-                                @endif
-                            </td>
-                            <td class="text-end fw-semibold text-success" data-sort-val="{{ $stop['amount'] }}">
-                                {{ $stop['amount_formatted'] }}
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="text-center text-muted py-5">
-                                <i class="bi bi-geo-alt d-block mb-2" style="font-size:2rem;opacity:.3"></i>
-                                No collections recorded on {{ \Carbon\Carbon::parse($report['date'])->format('d M Y') }}.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+    {{-- Left (60%): Interactive Leaflet Map --}}
+    <div class="card">
+        <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-map-fill text-brand"></i>
+                <span class="fw-semibold">Collection Route Map</span>
+                <span class="text-muted small">({{ \Carbon\Carbon::parse($report['date'])->format('d M Y') }})</span>
+            </div>
+            <div class="d-flex align-items-center gap-3 small flex-wrap">
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="route-legend-dot" style="background:#16a34a"></span> Collected (1, 2, 3…)
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="route-legend-dot" style="background:#dc2626"></span> Pending
+                </span>
+            </div>
+        </div>
+        <div class="card-body p-2">
+            <div id="todayCollectionMap" class="responsive-route-map"></div>
         </div>
     </div>
+
+    {{-- Right (40%): Visit Timeline (Mobile Card List + Desktop Table) --}}
+    <div class="card">
+        <div class="card-header d-flex align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-list-ol text-brand"></i>
+                <span class="fw-semibold">Visit Timeline</span>
+                <span class="badge-soft badge-soft--brand ms-1">{{ count($report['timeline']) }}</span>
+            </div>
+            <span class="small text-muted only-mobile-block">{{ count($report['pending_markers']) }} pending</span>
+        </div>
+
+        <div class="card-body p-0">
+            {{-- Mobile Card List (< 1024px, zero horizontal scroll) --}}
+            <div class="only-mobile-block khata-list-wrap border-0">
+                @forelse($report['timeline'] as $stop)
+                    <div class="p-3 border-bottom bg-white">
+                        <div class="d-flex align-items-start justify-content-between gap-2">
+                            <div class="d-flex align-items-start gap-2 min-w-0">
+                                <span class="badge rounded-pill bg-success mt-1 flex-shrink-0">#{{ $stop['visit_order'] }}</span>
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                        @if($stop['area_code'])
+                                            <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $stop['area_code'] }}</span>
+                                        @endif
+                                        <a href="{{ $stop['profile_url'] }}" class="fw-bold text-dark text-decoration-none">
+                                            {{ $stop['customer_name'] }}
+                                        </a>
+                                    </div>
+                                    @if($stop['landmark'])
+                                        <div class="small text-muted text-truncate"><i class="bi bi-signpost-split"></i> {{ $stop['landmark'] }}</div>
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="text-end flex-shrink-0">
+                                <div class="fw-bold text-success">{{ $stop['amount_formatted'] }}</div>
+                                <div class="small text-muted" style="font-size:.72rem">{{ $stop['collected_time'] }}</div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <x-punctuality-badge :punctuality="$stop['punctuality']" />
+                                @if($stop['previous_time'])
+                                    <span class="small text-muted" style="font-size:.74rem">Prev: {{ $stop['previous_time'] }}</span>
+                                @endif
+                            </div>
+                            <div class="small text-muted"
+                                 @if($stop['mapped_leg_index'] !== null) data-leg-mobile-cell="{{ $stop['mapped_leg_index'] }}" @endif>
+                                @if(!$stop['has_location'])
+                                    No GPS
+                                @elseif($stop['distance_from_prev_km'] === null)
+                                    Start (0.00 km)
+                                @else
+                                    <strong>{{ number_format($stop['distance_from_prev_km'], 2) }} km</strong> from prev
+                                @endif
+                            </div>
+                        </div>
+
+                        @if($stop['tel_url'] || $stop['navigation_url'] || $stop['whatsapp_url'])
+                            <div class="cust-action-bar mt-2">
+                                @if($stop['tel_url'])
+                                    <a href="{{ $stop['tel_url'] }}" rel="external" data-no-pjax class="btn btn-outline-secondary btn-sm cust-action-btn">
+                                        <i class="bi bi-telephone-fill"></i> Call
+                                    </a>
+                                @endif
+                                @if($stop['navigation_url'])
+                                    <a href="{{ $stop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax class="btn btn-outline-primary btn-sm cust-action-btn">
+                                        <i class="bi bi-cursor-fill"></i> Navigate
+                                    </a>
+                                @endif
+                                @if($stop['whatsapp_url'])
+                                    <a href="{{ $stop['whatsapp_url'] }}" target="_blank" rel="external noopener" data-no-pjax class="btn btn-outline-success btn-sm cust-action-btn">
+                                        <i class="bi bi-whatsapp"></i> WhatsApp
+                                    </a>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                @empty
+                    <div class="text-center text-muted py-5 px-3">
+                        <i class="bi bi-geo-alt d-block mb-2" style="font-size:2rem;opacity:.3"></i>
+                        No collections recorded on {{ \Carbon\Carbon::parse($report['date'])->format('d M Y') }}.
+                    </div>
+                @endforelse
+            </div>
+
+            {{-- Desktop Timeline Table (>= 1024px) --}}
+            <div class="only-desktop-block route-timeline-scroll">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" data-sortable>
+                        <thead class="table-light">
+                            <tr>
+                                <th data-col="0" class="text-center" style="width:54px"># <span class="sort-icon text-muted small"></span></th>
+                                <th data-col="1">Customer <span class="sort-icon text-muted small"></span></th>
+                                <th data-col="2">Time &amp; Status <span class="sort-icon text-muted small"></span></th>
+                                <th data-col="3" class="text-end">Dist <span class="sort-icon text-muted small"></span></th>
+                                <th data-col="4" class="text-end">Amount <span class="sort-icon text-muted small"></span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($report['timeline'] as $stop)
+                                <tr>
+                                    <td class="text-center fw-bold" data-sort-val="{{ $stop['visit_order'] }}">
+                                        <span class="badge rounded-pill bg-success">{{ $stop['visit_order'] }}</span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                                            @if($stop['area_code'])
+                                                <span class="area-badge" style="font-size:.58rem;padding:.08rem .3rem">{{ $stop['area_code'] }}</span>
+                                            @endif
+                                            <a href="{{ $stop['profile_url'] }}" class="fw-semibold text-dark text-decoration-none">
+                                                {{ $stop['customer_name'] }}
+                                            </a>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2 mt-1 flex-wrap" style="font-size:.7rem">
+                                            <span class="text-muted">{{ $stop['transaction_no'] }}</span>
+                                            @if($stop['navigation_url'])
+                                                <a href="{{ $stop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax
+                                                   class="text-primary text-decoration-none" title="Navigate via Google Maps">
+                                                    <i class="bi bi-cursor-fill"></i> Nav
+                                                </a>
+                                            @else
+                                                <a href="{{ $stop['edit_url'] }}" class="text-muted text-decoration-none" title="Add GPS location">
+                                                    <i class="bi bi-geo-alt"></i> +GPS
+                                                </a>
+                                            @endif
+                                            @if($stop['whatsapp_url'])
+                                                <a href="{{ $stop['whatsapp_url'] }}" target="_blank" rel="external noopener" data-no-pjax
+                                                   class="text-success text-decoration-none" title="Send WhatsApp Receipt">
+                                                    <i class="bi bi-whatsapp"></i>
+                                                </a>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td data-sort-val="{{ $stop['collected_time'] }}">
+                                        <div class="small fw-semibold">{{ $stop['collected_time'] }}</div>
+                                        @if($stop['previous_time'])
+                                            <div class="text-muted" style="font-size:.68rem">Prev: {{ $stop['previous_time'] }}</div>
+                                        @endif
+                                        <div class="mt-1"><x-punctuality-badge :punctuality="$stop['punctuality']" /></div>
+                                    </td>
+                                    <td class="text-end small"
+                                        @if($stop['mapped_leg_index'] !== null) data-leg-cell="{{ $stop['mapped_leg_index'] }}" @endif
+                                        data-sort-val="{{ $stop['distance_from_prev_km'] ?? 0 }}">
+                                        @if(!$stop['has_location'])
+                                            <span class="text-muted">—</span>
+                                        @elseif($stop['distance_from_prev_km'] === null)
+                                            <span class="text-muted">0.00 km</span>
+                                        @else
+                                            <span class="fw-semibold">{{ number_format($stop['distance_from_prev_km'], 2) }} km</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end fw-semibold text-success" data-sort-val="{{ $stop['amount'] }}">
+                                        {{ $stop['amount_formatted'] }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-5">
+                                        <i class="bi bi-geo-alt d-block mb-2" style="font-size:2rem;opacity:.3"></i>
+                                        No collections recorded on {{ \Carbon\Carbon::parse($report['date'])->format('d M Y') }}.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 @endsection
@@ -293,6 +387,8 @@
         var map = L.map(mapEl, {
             center: [13.0827, 80.2707],
             zoom: 12,
+            dragging: true,
+            tap: true,
             layers: [osmStreet]
         });
 
@@ -375,8 +471,14 @@
         }
 
         // 4. Calculate total driving distance via free OSRM public API (with Haversine fallback)
-        var kmEl    = document.getElementById('totalKmValue');
-        var badgeEl = document.getElementById('distanceSourceBadge');
+        var kmEl       = document.getElementById('totalKmValue');
+        var mobileKmEl = document.getElementById('mobileTotalKmValue');
+        var badgeEl    = document.getElementById('distanceSourceBadge');
+
+        function setKmDisplays(kmText) {
+            if (kmEl) kmEl.textContent = kmText;
+            if (mobileKmEl) mobileKmEl.textContent = kmText;
+        }
 
         if (collectedStops.length >= 2) {
             var waypoints = collectedStops.slice(0, 90);
@@ -394,7 +496,7 @@
                     }
                     var route = data.routes[0];
                     var totalKm = (route.distance / 1000).toFixed(2);
-                    if (kmEl) kmEl.textContent = totalKm + ' km';
+                    setKmDisplays(totalKm + ' km');
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-success-subtle text-success-emphasis border border-success-subtle';
                         badgeEl.textContent = 'OSRM Driving Distance';
@@ -402,17 +504,20 @@
 
                     if (Array.isArray(route.legs)) {
                         route.legs.forEach(function (leg, legIdx) {
+                            var legKm = (leg.distance / 1000).toFixed(2);
                             var cell = document.querySelector('[data-leg-cell="' + legIdx + '"]');
                             if (cell) {
-                                var legKm = (leg.distance / 1000).toFixed(2);
                                 cell.dataset.sortVal = legKm;
-                                cell.innerHTML = '<span class="fw-semibold">' + legKm + ' km</span> <span class="text-muted" style="font-size:.65rem">(OSRM)</span>';
+                                cell.innerHTML = '<span class="fw-semibold">' + legKm + ' km</span>';
+                            }
+                            var mCell = document.querySelector('[data-leg-mobile-cell="' + legIdx + '"]');
+                            if (mCell) {
+                                mCell.innerHTML = '<strong>' + legKm + ' km</strong> from prev';
                             }
                         });
                     }
                 })
                 .catch(function () {
-                    // JS Haversine fallback (matches PHP Haversine precalculation)
                     var fallback = 0;
                     for (var i = 1; i < collectedStops.length; i++) {
                         fallback += haversineKm(
@@ -423,7 +528,7 @@
                         );
                     }
                     var finalKm = (isNaN(fallback) ? phpFallbackKm : fallback).toFixed(2);
-                    if (kmEl) kmEl.textContent = finalKm + ' km';
+                    setKmDisplays(finalKm + ' km');
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
                         badgeEl.textContent = 'Haversine Fallback';
@@ -431,7 +536,8 @@
                 });
         }
 
-        setTimeout(function () { map.invalidateSize(); }, 150);
+        setTimeout(function () { map.invalidateSize(); }, 180);
+        window.addEventListener('resize', function () { map.invalidateSize(); });
     }
 
     loadLeaflet(initRouteMap);

@@ -23,10 +23,10 @@
             $todayCount = $todayCollections[$loan->id]['count']  ?? 0;
             $todayAmt   = $todayCollections[$loan->id]['amount'] ?? 0;
             $todayGiven = $todayDisbursals[$loan->id] ?? 0;
-            $divisor    = $loan->collection_type === 'weekly'
-                ? max(1, (int) ceil(($loan->period_days ?: 100) / 7))
-                : max(1, (int) ($loan->period_days ?: 100));
-            $installment = $loan->total_amount > 0 ? round(min($loan->remaining, $loan->total_amount / $divisor), 2) : 0;
+            $installment = $loan->suggestedCollectionAmount();
+            $placeholderInst = $installment > 0
+                ? (fmod($installment, 1.0) == 0.0 ? number_format($installment, 0, '.', '') : number_format($installment, 2, '.', ''))
+                : '0.00';
             $nextDueDate = $nextDue[$loan->id] ?? null;
             $isDueToday  = $loan->status === 'active' && $nextDueDate && $nextDueDate <= today()->toDateString();
             $rowClass   = $todayCount > 1 ? 'has-multiple-entries' : ($todayCount === 1 ? 'has-today-entry' : '');
@@ -52,7 +52,7 @@
                 </div>
                 <div class="small text-muted">
                     <a href="{{ route('loans.show', $loan) }}" class="text-muted text-decoration-none">{{ $loan->ledger_no }}</a>
-                    · {{ ucfirst($loan->collection_type ?? 'daily') }}
+                    · {{ ucfirst($loan->collection_type ?? 'weekly') }}
                     @if($isDueToday && $todayCount === 0)
                         <span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">Due</span>
                     @endif
@@ -62,7 +62,7 @@
                 @if($loan->status === 'active')
                     <form class="collect-form d-flex gap-1" data-action="{{ route('collections.collect', $loan) }}">
                         @csrf
-                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="{{ $installment > 0 ? number_format($installment, 0, '.', '') : '0.00' }}">
+                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="{{ $placeholderInst }}">
                         <button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>
                     </form>
                     @if($installment > 0)

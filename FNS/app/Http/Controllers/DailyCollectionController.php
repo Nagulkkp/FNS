@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Area;
+use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Transaction;
 use App\Services\CustomerRatingService;
+use App\Services\LedgerService;
 use App\Services\LegacyLoanMigrationService;
 use App\Services\LoanService;
 use App\Services\TransactionService;
@@ -21,6 +23,7 @@ class DailyCollectionController extends Controller
         private CustomerRatingService $ratingService,
         private TransactionService $transactionService,
         private LegacyLoanMigrationService $loanMigrationService,
+        private LedgerService $ledgerService,
     ) {}
 
     public function index(Request $request)
@@ -392,10 +395,7 @@ class DailyCollectionController extends Controller
         foreach ($active as $loan) {
             $due = $nextDue[$loan->id] ?? null;
             if ($due && Carbon::parse($due)->lte(today()) && $loan->balance_amount > 0.009) {
-                $divisor = $loan->collection_type === 'weekly'
-                    ? max(1, (int) ceil(($loan->period_days ?: 100) / 7))
-                    : max(1, (int) ($loan->period_days ?: 100));
-                $expectedToday += min((float) $loan->balance_amount, (float) $loan->total_amount / $divisor);
+                $expectedToday += $loan->suggestedCollectionAmount();
             }
         }
 
@@ -429,5 +429,116 @@ class DailyCollectionController extends Controller
 
         return redirect()->route('collections.index')
             ->with('success', "Synced {$stats['migrated']} customer(s) into {$stats['loans']} daily loan(s).");
+    }
+
+    /**
+     * Lightweight searchable customer list for the global Quick Collect modal / sheet.
+     */
+    public function quickCustomers(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->input('q', ''));
+
+        $customers = Customer::query()
+            ->with(['area:id,code', 'ledgers' => fn ($lq) => $lq->where('is_loan', true)->where('status', 'active')->orderBy('id')])
+            ->active()
+            ->visible()
+            ->when($q !== '', fn ($query) => $query->search($q))
+            ->orderByDesc('current_balance')
+            ->orderBy('name')
+            ->limit(60)
+            ->get(['id', 'customer_code', 'name', 'phone', 'area_id', 'current_balance', 'latitude', 'longitude']);
+
+        return response()->json([
+            'customers' => $customers->map(function (Customer $c) {
+                $activeLoan = $c->ledgers->first();
+                $suggested = null;
+                if ($activeLoan && $activeLoan->total_amount > 0) {
+                    $suggested = $activeLoan->suggestedCollectionAmount();
+                } elseif ((float) $c->current_balance > 0) {
+                    $suggested = round((float) $c->current_balance, 2);
+                }
+
+                return [
+                    'id'               => $c->id,
+                    'name'             => party_name($c),
+                    'code'             => $c->customer_code,
+                    'phone'            => $c->phone,
+                    'area_code'        => $c->area?->code,
+                    'balance'          => (float) $c->current_balance,
+                    'balance_formatted'=> money($c->current_balance),
+                    'suggested_amount' => $suggested,
+                    'active_loan_no'   => $activeLoan?->ledger_no,
+                    'has_location'     => $c->hasLocation(),
+                ];
+            })->values()->all(),
+        ]);
+    }
+
+    /**
+     * Record a collection from the global Quick Collect bottom sheet / modal.
+     */
+    public function quickCollect(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'customer_id'    => ['required', 'exists:customers,id'],
+            'amount'         => ['required', 'numeric', 'min:0.01', 'max:99999999'],
+            'payment_method' => ['nullable', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
+            'note'           => ['nullable', 'string', 'max:500'],
+            'collector_lat'  => ['nullable', 'numeric', 'min:-90', 'max:90'],
+            'collector_lng'  => ['nullable', 'numeric', 'min:-180', 'max:180'],
+        ]);
+
+        $customer = Customer::findOrFail($data['customer_id']);
+        $activeLoan = $customer->ledgers()
+            ->where('is_loan', true)
+            ->where('status', 'active')
+            ->orderBy('id')
+            ->first();
+
+        if ($activeLoan) {
+            $txn = $this->loanService->recordCollection($activeLoan, [
+                'amount'         => $data['amount'],
+                'payment_method' => $data['payment_method'] ?? 'cash',
+                'note'           => $data['note'] ?? null,
+                'collector_lat'  => $data['collector_lat'] ?? null,
+                'collector_lng'  => $data['collector_lng'] ?? null,
+            ]);
+        } else {
+            $ledger = $this->ledgerService->primaryLedgerFor('customer', $customer->id);
+            $txn = $this->transactionService->record([
+                'ledger_id'        => $ledger->id,
+                'transaction_type' => 'payment',
+                'amount'           => $data['amount'],
+                'payment_method'   => $data['payment_method'] ?? 'cash',
+                'transaction_date' => now()->toDateString(),
+                'collected_at'     => now(),
+                'collector_lat'    => $data['collector_lat'] ?? null,
+                'collector_lng'    => $data['collector_lng'] ?? null,
+                'note'             => $data['note'] ?? null,
+            ]);
+        }
+
+        $customer->refresh();
+        $collectedAt = $txn->effectiveCollectedAt()->format('d M Y, h:i A');
+        $rawPhone = preg_replace('/\D+/', '', (string) $customer->phone);
+        $whatsappUrl = null;
+        if ($rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7) {
+            $waPhone = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
+            $company = app_setting('company_name', 'FNS');
+            $msg = "Hello {$customer->name}, payment of " . money($txn->amount) . " received on {$collectedAt} (Ref: {$txn->transaction_no}). Remaining balance: " . money($customer->current_balance) . ". Thank you — {$company}";
+            $whatsappUrl = 'https://wa.me/' . $waPhone . '?text=' . rawurlencode($msg);
+        }
+
+        return response()->json([
+            'ok'                  => true,
+            'transaction_no'      => $txn->transaction_no,
+            'customer_name'       => party_name($customer),
+            'amount'              => (float) $txn->amount,
+            'amount_formatted'    => money($txn->amount),
+            'collected_at'        => $collectedAt,
+            'remaining_balance'   => (float) $customer->current_balance,
+            'remaining_formatted' => money($customer->current_balance),
+            'whatsapp_url'        => $whatsappUrl,
+        ]);
     }
 }

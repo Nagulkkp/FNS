@@ -342,4 +342,63 @@ class LocationAndRouteReportTest extends TestCase
         $this->assertEquals('13.09990000', $txn2->collector_lat);
         $this->assertEquals('80.29990000', $txn2->collector_lng);
     }
+
+    public function test_pwa_manifest_service_worker_and_offline_page_exist(): void
+    {
+        $this->assertFileExists(public_path('manifest.json'));
+        $this->assertFileExists(public_path('sw.js'));
+        $this->assertFileExists(public_path('offline.html'));
+        $this->assertFileExists(public_path('icons/icon-192.png'));
+        $this->assertFileExists(public_path('icons/icon-512.png'));
+
+        $manifest = json_decode(file_get_contents(public_path('manifest.json')), true);
+        $this->assertEquals('standalone', $manifest['display']);
+        $this->assertEquals('#0f766e', $manifest['theme_color']);
+    }
+
+    public function test_quick_collect_endpoints_and_one_tap_action_bar_work(): void
+    {
+        $staff = $this->staff();
+        $customer = Customer::factory()->create([
+            'name'            => 'Karthik',
+            'phone'           => '9840123456',
+            'opening_balance' => 1000,
+            'current_balance' => 1000,
+            'latitude'        => 13.06040000,
+            'longitude'       => 80.24960000,
+        ]);
+
+        // Quick customers endpoint returns searchable list
+        $this->actingAs($staff)
+            ->getJson(route('collections.quick-customers', ['q' => 'Karthik']))
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Karthik']);
+
+        // Quick collect logs payment, captures collector GPS, returns WhatsApp receipt URL
+        $res = $this->actingAs($staff)
+            ->postJson(route('collections.quick-collect'), [
+                'customer_id'    => $customer->id,
+                'amount'         => 250,
+                'payment_method' => 'upi',
+                'collector_lat'  => '13.06050000',
+                'collector_lng'  => '80.24970000',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'ok'                => true,
+                'amount'            => 250.0,
+                'remaining_balance' => 750.0,
+            ]);
+
+        $this->assertStringContainsString('https://wa.me/919840123456?text=', $res->json('whatsapp_url'));
+
+        // Customer profile renders Call, Navigate, WhatsApp action bar & PWA hooks
+        $this->actingAs($staff)
+            ->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('tel:9840123456', false)
+            ->assertSee('https://wa.me/919840123456?text=', false)
+            ->assertSee('manifest.json', false)
+            ->assertSee('quickCollectModal');
+    }
 }

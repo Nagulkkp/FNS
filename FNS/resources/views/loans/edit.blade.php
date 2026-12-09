@@ -53,8 +53,9 @@
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Collection Type <span class="text-danger">*</span></label>
                         <select name="collection_type" class="form-select">
-                            <option value="daily"  @selected(old('collection_type', $loan->collection_type) === 'daily')>Daily</option>
-                            <option value="weekly" @selected(old('collection_type', $loan->collection_type) === 'weekly')>Weekly</option>
+                            <option value="weekly"  @selected(old('collection_type', $loan->collection_type) === 'weekly')>Weekly (10 installments)</option>
+                            <option value="daily"   @selected(old('collection_type', $loan->collection_type) === 'daily')>Daily (100 installments)</option>
+                            <option value="monthly" @selected(old('collection_type', $loan->collection_type) === 'monthly')>Monthly (max 6 installments)</option>
                         </select>
                     </div>
 

@@ -4,6 +4,14 @@
         <i class="bi bi-journal-bookmark-fill"></i>
         <span>{{ app_setting('company_name', 'FNS') }}</span>
     </div>
+    <div class="sidebar-summary-pill">
+        <span><i class="bi bi-shield-check me-1"></i>{{ $isAdmin ? 'Admin' : 'Staff' }}</span>
+        <span class="badge bg-light text-dark" style="font-size:.65rem">{{ app_setting('currency', 'INR') }}</span>
+    </div>
+    <form action="{{ route('customers.index') }}" method="GET" class="sidebar-quick-search">
+        <input type="text" name="search" class="form-control form-control-sm"
+               placeholder="Quick search customer…" aria-label="Quick search customer">
+    </form>
     <nav class="nav-scroll">
         <ul class="nav flex-column">
             <li><a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><i class="bi bi-speedometer2"></i> Dashboard</a></li>

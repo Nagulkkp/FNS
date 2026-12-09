@@ -94,7 +94,7 @@
 
             <select name="collection_type[]" class="form-select">
                 <option value="">Any Type</option>
-                @foreach(['daily'=>'Daily','weekly'=>'Weekly'] as $val=>$lbl)
+                @foreach(['weekly'=>'Weekly','daily'=>'Daily','monthly'=>'Monthly'] as $val=>$lbl)
                     <option value="{{ $val }}" @selected(in_array($val, $selectedTypes))>{{ $lbl }}</option>
                 @endforeach
             </select>

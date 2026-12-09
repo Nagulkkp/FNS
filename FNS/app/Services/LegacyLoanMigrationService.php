@@ -186,7 +186,7 @@ class LegacyLoanMigrationService
                         'is_loan'          => true,
                         'total_amount'     => 0,
                         'principal_amount' => null,
-                        'collection_type'  => 'daily',
+                        'collection_type'  => 'weekly',
                         'period_days'      => 100,
                         'start_date'       => $start->toDateString(),
                         'due_date'         => $start->copy()->addDays(100)->toDateString(),

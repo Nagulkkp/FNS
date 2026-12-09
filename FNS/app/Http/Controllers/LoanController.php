@@ -50,7 +50,7 @@ class LoanController extends Controller
             'customer_id'     => ['required', 'exists:customers,id'],
             'amount'          => ['required', 'numeric', 'min:0.01', 'max:99999999'],
             'principal'       => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'collection_type' => ['required', Rule::in(['daily', 'weekly'])],
+            'collection_type' => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
             'period_days'     => ['required', 'integer', 'min:1', 'max:1000'],
             'start_date'      => ['required', 'date', 'before_or_equal:today'],
             'payment_method'  => ['required', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
@@ -94,7 +94,7 @@ class LoanController extends Controller
             'principal_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'start_date'       => ['required', 'date'],
             'period_days'      => ['required', 'integer', 'min:1', 'max:1000'],
-            'collection_type'  => ['required', Rule::in(['daily', 'weekly'])],
+            'collection_type'  => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
             'remarks'          => ['nullable', 'string', 'max:1000'],
         ]);
 

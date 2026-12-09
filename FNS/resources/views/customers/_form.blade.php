@@ -98,7 +98,7 @@
                  style="z-index:1050;max-height:220px;overflow-y:auto;"></div>
         </div>
 
-        <div id="customerMap" style="height:340px;border-radius:10px;border:1px solid #dee2e6;z-index:1;"></div>
+        <div id="customerMap" class="responsive-route-map" style="border:1px solid #dee2e6;"></div>
         <div id="mapStatusMsg" class="form-text text-muted mt-1">
             Tip: Switch between <strong>Street Map</strong> and <strong>Satellite</strong> (top-right map icon) to pinpoint the exact house.
         </div>
@@ -191,6 +191,8 @@
         var map = L.map(mapEl, {
             center: [startLat, startLng],
             zoom: startZoom,
+            dragging: true,
+            tap: true,
             layers: [osmStreet]
         });
 
