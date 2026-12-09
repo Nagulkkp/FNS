@@ -399,6 +399,17 @@ class LocationAndRouteReportTest extends TestCase
             ->assertSee('tel:9840123456', false)
             ->assertSee('https://wa.me/919840123456?text=', false)
             ->assertSee('manifest.json', false)
-            ->assertSee('quickCollectModal');
+            ->assertSee('quickCollectModal')
+            ->assertSee('cust-profile-sticky');
+
+        // Even when mobile_layout setting is 'web', mobile cards & compact filters still render
+        \App\Models\Setting::current()->update(['mobile_layout' => 'web']);
+
+        $this->actingAs($staff)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertSee('d-md-none khata-list-wrap', false)
+            ->assertSee('compact-filter-panel', false)
+            ->assertSee('d-none d-md-block card', false);
     }
 }

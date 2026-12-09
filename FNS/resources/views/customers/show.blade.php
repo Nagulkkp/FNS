@@ -19,7 +19,7 @@
     </x-page-header>
     <div class="row g-3">
         <div class="col-lg-4">
-            <div class="card">
+            <div class="card cust-profile-sticky">
                 <div class="card-body text-center">
                     <span class="avatar mx-auto mb-2" style="width:64px;height:64px;font-size:1.5rem;">{{ strtoupper(substr(party_name($customer),0,1)) }}</span>
                     <h5 class="fw-bold mb-0">{{ party_name($customer) }}</h5>
@@ -336,9 +336,8 @@
                         @endif
                     </div>
 
-                    @if(($appSetting->mobile_layout ?? 'app') === 'app')
-                        {{-- Mobile App Card Layout --}}
-                        <div class="d-lg-none">
+                        {{-- Mobile App Card Layout (< 768px, unconditional) --}}
+                        <div class="d-md-none">
                             <div class="customer-card-list rounded-2 overflow-hidden border" id="card-list-mobile">
                                 @forelse($transactions as $txn)
                                     <div class="d-flex align-items-start gap-3 px-3 py-3 border-bottom customer-card-item bg-white txn-row"
@@ -391,9 +390,9 @@
                             </div>
                         </div>
 
-                        {{-- Desktop Table --}}
-                        <div class="d-none d-lg-block">
-                            <div class="table-responsive table-sticky">
+                        {{-- Desktop Table (>= 768px) --}}
+                        <div class="d-none d-md-block">
+                            <div class="table-responsive table-sticky table-sticky-page">
                                 <table class="table table-hover align-middle mb-0" data-sortable>
                                     <thead class="table-light">
                                         <tr>
@@ -457,66 +456,6 @@
                                 </button>
                             </div>
                         </div>
-                    @else
-                        <div class="table-responsive table-sticky">
-                            <table class="table table-hover align-middle mb-0" data-sortable>
-                                <thead class="table-light">
-                                    <tr>
-                                        <th data-col="0">Date <span class="sort-icon text-muted small"></span></th>
-                                        <th data-col="1">Txn No <span class="sort-icon text-muted small"></span></th>
-                                        <th data-col="2">Type <span class="sort-icon text-muted small"></span></th>
-                                        <th data-col="3">Note <span class="sort-icon text-muted small"></span></th>
-                                        <th data-col="4" class="text-end">Amount <span class="sort-icon text-muted small"></span></th>
-                                        <th data-col="5">Entered <span class="sort-icon text-muted small"></span></th>
-                                        <th class="text-end">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="txn-table-body">
-                                    @forelse($transactions as $txn)
-                                        <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}">
-                                            <td class="small" data-sort-val="{{ $txn->transaction_date->format('Y-m-d') }}">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                            <td class="small text-muted">{{ $txn->transaction_no }}</td>
-                                            <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
-                                            <td class="small">{{ $txn->note ?? '—' }}</td>
-                                            <td class="text-end fw-semibold" data-sort-val="{{ $txn->amount }}">{{ money($txn->amount) }}</td>
-                                            <td class="small text-muted" data-sort-val="{{ $txn->created_at->timestamp }}">{{ $txn->created_at->diffForHumans() }}</td>
-                                            <td class="text-end">
-                                                <div class="d-flex gap-1 justify-content-end">
-                                                    <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
-                                                       class="btn btn-outline-secondary btn-sm" title="Edit">
-                                                        <i class="bi bi-pencil"></i>
-                                                    </a>
-                                                    <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
-                                                          onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
-                                                        @csrf @method('PATCH')
-                                                        <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                        <button class="btn btn-outline-warning btn-sm" title="Mark inactive">
-                                                            <i class="bi bi-pause-circle"></i>
-                                                        </button>
-                                                    </form>
-                                                    <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
-                                                          onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
-                                                        @csrf @method('DELETE')
-                                                        <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                        <button class="btn btn-outline-danger btn-sm" title="Delete">
-                                                            <i class="bi bi-trash3"></i>
-                                                        </button>
-                                                    </form>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr><td colspan="7" class="text-center text-muted py-4">No transactions yet.</td></tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="text-center mt-2" id="show-more-table-wrap" style="display:none">
-                            <button class="btn btn-sm btn-outline-secondary" id="show-more-table-btn">
-                                <i class="bi bi-chevron-down me-1" id="table-chevron"></i><span id="table-btn-label">Show More</span>&nbsp;<span id="table-hidden-count" class="text-muted fw-normal"></span>
-                            </button>
-                        </div>
-                    @endif
                 </div>
             </div>
 

@@ -61,6 +61,7 @@
 
     html { font-size: {{ $fontSize }}; -webkit-text-size-adjust: 100%; overflow-x: clip; }
     * { -webkit-tap-highlight-color: transparent; }
+    [x-cloak] { display: none !important; }
     body {
         background: var(--bg);
         color: var(--ink);
@@ -175,15 +176,15 @@
     .text-credit { color: #16a34a; font-weight: 600; }
     .text-debit  { color: #dc2626; font-weight: 600; }
 
-    /* ─── Tables ─────────────────────────────────────────────── */
-    .table > :not(caption) > * > * { padding: .72rem .9rem; vertical-align: middle; }
+    /* ─── Tables (Viewport-level sticky, zero nested scroll traps) ── */
+    .table > :not(caption) > * > * { padding: .55rem .8rem; vertical-align: middle; }
     .table thead th {
-        font-size: .7rem; font-weight: 700;
+        font-size: .68rem; font-weight: 700;
         text-transform: uppercase; letter-spacing: .07em;
         color: var(--muted); background: #f8f9fa;
         border-bottom: 2px solid rgba(0,0,0,.07);
         white-space: nowrap;
-        padding-top: .85rem; padding-bottom: .85rem;
+        padding-top: .65rem; padding-bottom: .65rem;
     }
     .table-hover > tbody > tr { transition: background .1s; }
     .table-hover > tbody > tr:hover > * { background-color: #f5f9ff; }
@@ -574,56 +575,82 @@
         .khata-perpage__total { width: 100%; text-align: center; margin-left: 0; }
     }
 
-    /* ─── Sticky data table (fixed header on vertical scroll, ────
-           fixed first/"name" column on horizontal scroll) ──────── */
+    /* ─── Sticky data table (no inner height trap; sticks cleanly under topbar) ── */
     .table-sticky {
-        overflow: auto;
-        max-height: calc(100dvh - 260px);
+        overflow-x: auto;
+        overflow-y: visible;
         -webkit-overflow-scrolling: touch;
     }
     .table-sticky > .table { margin-bottom: 0; }
-    /* Fixed header */
-    .table-sticky thead th,
-    .table-sticky thead td {
-        position: sticky; top: 0; z-index: 3;
-        background: #f8f9fa;
+    @media (min-width: 768px) {
+        .table-sticky-page {
+            overflow: visible !important;
+        }
+        .table-sticky-page thead th {
+            position: sticky;
+            top: 56px;
+            z-index: 10;
+            background: #f8fafc;
+            box-shadow: 0 1px 0 rgba(0,0,0,.08);
+        }
     }
-    /* Fixed first column (the name/party column) */
+    .cust-profile-sticky {
+        position: static;
+    }
+    @media (min-width: 992px) {
+        .cust-profile-sticky {
+            position: sticky;
+            top: 72px;
+            max-height: calc(100dvh - 88px);
+            overflow-y: auto;
+        }
+    }
+    .compact-filter-popover {
+        position: relative;
+    }
+    .compact-filter-panel {
+        background: #fff;
+        border: 1px solid rgba(0,0,0,.1);
+        border-radius: .85rem;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, .14);
+        padding: .9rem;
+        z-index: 1035;
+    }
+    @media (min-width: 768px) {
+        .compact-filter-panel {
+            position: absolute;
+            right: 0;
+            top: calc(100% + .4rem);
+            width: min(560px, 90vw);
+        }
+    }
+    @media (max-width: 767.98px) {
+        .compact-filter-panel {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border-radius: 1.25rem 1.25rem 0 0;
+            padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+            max-height: 82dvh;
+            overflow-y: auto;
+            z-index: 1065;
+        }
+        .compact-filter-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, .45);
+            z-index: 1060;
+        }
+    }
+    /* Fixed first column only inside horizontal-scroll tables */
     .table-sticky tbody > tr > td:first-child,
     .table-sticky tbody > tr > th:first-child {
-        position: sticky; left: 0; z-index: 2;
         background: #fff;
     }
-    /* Top-left corner cell: pinned both vertically AND horizontally */
-    .table-sticky thead th:first-child { left: 0; z-index: 4; }
-    /* Subtle shadow that hints the column is pinned while scrolling across */
-    .table-sticky tbody > tr > td:first-child::after,
-    .table-sticky tbody > tr > th:first-child::after,
-    .table-sticky thead th:first-child::after {
-        content: ''; position: absolute; top: 0; right: -8px; bottom: 0; width: 8px;
-        background: linear-gradient(to right, rgba(0,0,0,.06), transparent);
-        pointer-events: none;
-    }
-    /* Keep the pinned cell colour in sync with row hover */
     .table-sticky .table-hover > tbody > tr:hover > td:first-child,
     .table-sticky .table-hover > tbody > tr:hover > th:first-child {
         background: #f5f9ff;
-    }
-    /* Full-width rows (date separators, grand totals, empty states) must not
-       pin — let their own background show across the whole row */
-    .table-sticky tbody > tr > td[colspan]:first-child,
-    .table-sticky thead tr > td[colspan]:first-child {
-        position: static; background: transparent;
-    }
-    .table-sticky tbody > tr > td[colspan]:first-child::after,
-    .table-sticky thead tr > td[colspan]:first-child::after { display: none; }
-    @media (max-width: 575.98px) {
-        .table-sticky { max-height: calc(100dvh - 220px); }
-        /* Cap how much of the screen the pinned column may take so the rest of
-           the row stays reachable while scrolling across. Applied to the inner
-           truncation wrapper because max-width is ignored on table cells. */
-        .table-sticky tbody > tr > td:first-child .text-truncate,
-        .table-sticky tbody > tr > td:first-child .min-w-0 { max-width: 38vw; }
     }
 
     /* ─── Party avatar popover ────────────────────────────────── */

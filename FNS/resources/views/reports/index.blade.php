@@ -9,48 +9,84 @@
     </a>
 </x-page-header>
 
-{{-- ── Compact filter bar ─────────────────────────────────────────────────── --}}
-<form method="GET" id="reportFilterForm" class="khata-filter-area mb-3">
-    <div class="khata-filter-inline">
-        <select name="area_id" class="form-select" onchange="document.getElementById('reportFilterForm').requestSubmit()">
-            <option value="">All Areas</option>
-            @foreach($areas as $area)
-                <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
-                    {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
-                </option>
-            @endforeach
-        </select>
-
-        <select name="period" class="form-select"
-                onchange="document.getElementById('customRange').classList.toggle('d-none', this.value !== 'custom')">
+{{-- ── Single-Row Compact Filter Bar + Collapsible Alpine Popover/Sheet ──── --}}
+@php
+    $repFilterCount = collect([
+        request('area_id'),
+        $report['period'] === 'custom' ? 'custom' : null,
+    ])->filter()->count();
+@endphp
+<form method="GET" id="reportFilterForm"
+      x-data="{ open: false, period: @js($report['period']) }"
+      @keydown.escape.window="open = false"
+      class="khata-filter-area mb-3 compact-filter-popover">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <select name="period" x-model="period" class="form-select form-select-sm" style="width:140px;height:40px"
+                @change="if (period !== 'custom') $el.form.requestSubmit(); else open = true;">
             @foreach(['daily'=>'Daily','weekly'=>'Weekly','monthly'=>'Monthly','custom'=>'Custom Range'] as $val=>$label)
                 <option value="{{ $val }}" @selected($report['period']===$val)>{{ $label }}</option>
             @endforeach
         </select>
 
-        <div id="customRange" class="{{ $report['period']==='custom' ? '' : 'd-none' }} d-flex gap-2 align-items-center flex-wrap">
-            <input type="date" name="from" value="{{ request('from', $report['from']) }}"
-                   class="form-control" style="max-width:140px">
-            <span class="text-muted" style="font-size:.72rem">to</span>
-            <input type="date" name="to" value="{{ request('to', $report['to']) }}"
-                   class="form-control" style="max-width:140px">
-        </div>
+        <button type="button" @click="open = !open"
+                class="btn btn-soft btn-sm d-inline-flex align-items-center gap-1" style="height:40px">
+            <i class="bi bi-sliders"></i>
+            <span>Filters</span>
+            @if($repFilterCount > 0)
+                <span class="badge rounded-pill bg-success">{{ $repFilterCount }}</span>
+            @endif
+        </button>
 
-        <button class="btn btn-brand btn-sm" style="border-radius:20px;padding:.2rem .75rem">
+        <button class="btn btn-brand btn-sm" style="height:40px">
             <i class="bi bi-funnel me-1"></i>Generate
         </button>
-        <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm" title="Clear"
-           style="border-radius:20px;padding:.2rem .6rem"><i class="bi bi-x-lg"></i></a>
+        <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm" title="Clear" style="height:40px">
+            <i class="bi bi-x-lg"></i>
+        </a>
 
         <div class="ms-auto d-flex gap-2" data-no-pjax>
-            <a href="{{ route('reports.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm">
-                <i class="bi bi-file-pdf"></i> PDF
+            <a href="{{ route('reports.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1" style="height:40px">
+                <i class="bi bi-file-pdf"></i> <span class="d-none d-sm-inline">PDF</span>
             </a>
-            <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm">
-                <i class="bi bi-file-excel"></i> Excel
+            <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" style="height:40px">
+                <i class="bi bi-file-excel"></i> <span class="d-none d-sm-inline">Excel</span>
             </a>
         </div>
     </div>
+
+    <div class="compact-filter-backdrop d-md-none" x-show="open" x-cloak @click="open = false"></div>
+    <div class="compact-filter-panel" x-show="open" x-cloak @click.outside="open = false">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold small"><i class="bi bi-funnel text-brand me-1"></i> Report Filters</span>
+            <button type="button" class="btn-close btn-sm" @click="open = false" aria-label="Close"></button>
+        </div>
+        <div class="row g-2">
+            <div class="col-12">
+                <label class="form-label small text-muted mb-1">Area</label>
+                <select name="area_id" class="form-select form-select-sm">
+                    <option value="">All Areas</option>
+                    @foreach($areas as $area)
+                        <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
+                            {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-6" x-show="period === 'custom'">
+                <label class="form-label small text-muted mb-1">From</label>
+                <input type="date" name="from" value="{{ request('from', $report['from']) }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6" x-show="period === 'custom'">
+                <label class="form-label small text-muted mb-1">To</label>
+                <input type="date" name="to" value="{{ request('to', $report['to']) }}" class="form-control form-control-sm">
+            </div>
+        </div>
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-brand btn-sm flex-grow-1">Apply</button>
+            <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm">Reset</a>
+        </div>
+    </div>
+
     <div class="d-flex align-items-center mt-1" style="font-size:.7rem;color:#9ca3af">
         <i class="bi bi-calendar3 me-1"></i> {{ $report['from'] }} to {{ $report['to'] }}
     </div>
@@ -87,11 +123,10 @@
         <span>Transactions</span>
         <span class="badge-soft badge-soft--brand ms-1">{{ $report['transactions']->count() }}</span>
     </div>
-    <div class="card-body">
-        @if(($appSetting->mobile_layout ?? 'app') === 'app')
-            {{-- ── Mobile card layout ── --}}
-            <div class="d-lg-none">
-                <div class="khata-list-wrap border">
+    <div class="card-body p-0 p-md-2">
+        {{-- ── Mobile card layout (< 768px, unconditional) ── --}}
+        <div class="d-md-none">
+            <div class="khata-list-wrap border-0">
                     @if($report['transactions']->isEmpty())
                         <div class="text-center text-muted py-4 bg-white">No transactions in this period.</div>
                     @else
@@ -181,9 +216,9 @@
                 </div>
             </div>
 
-            {{-- ── Desktop Table ── --}}
-            <div class="d-none d-lg-block">
-                <div class="table-responsive table-sticky">
+            {{-- ── Desktop Table (>= 768px) ── --}}
+            <div class="d-none d-md-block">
+                <div class="table-responsive table-sticky table-sticky-page">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -209,35 +244,6 @@
                     </table>
                 </div>
             </div>
-
-        @else
-            {{-- ── Always-table layout ── --}}
-            <div class="table-responsive table-sticky">
-                <table class="table table-sm table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="min-width:200px">Party</th>
-                            <th class="text-center" style="width:100px">Signals</th>
-                            <th class="text-end text-danger" style="width:120px">Given</th>
-                            <th class="text-end text-success" style="width:120px">Collected</th>
-                            <th class="text-end" style="width:90px">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @if($report['transactions']->isEmpty())
-                            <tr><td colspan="5" class="text-center text-muted py-4">No transactions in this period.</td></tr>
-                        @else
-                            @foreach($dailyGroups as $date => $dayTxns)
-                                @include('reports._day-header', ['date' => $date, 'dayTxns' => $dayTxns])
-                                @foreach($dayTxns as $txn)
-                                    @include('reports._row', ['txn' => $txn, 'entryBalanceMap' => $entryBalanceMap])
-                                @endforeach
-                            @endforeach
-                        @endif
-                    </tbody>
-                </table>
-            </div>
-        @endif
     </div>
 </div>
 

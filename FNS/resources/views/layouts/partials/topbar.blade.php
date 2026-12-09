@@ -26,9 +26,6 @@
                     data-bs-target="#quickCollectModal">
                 <i class="bi bi-lightning-charge-fill"></i> Quick Collect
             </button>
-            <a href="{{ route('transactions.create') }}" class="btn btn-soft btn-sm d-none d-lg-inline-flex align-items-center gap-1">
-                <i class="bi bi-plus-lg"></i> New Entry
-            </a>
         @endcan
         <div class="dropdown">
             <button class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-2 btn-tap" data-bs-toggle="dropdown" aria-label="Account menu">

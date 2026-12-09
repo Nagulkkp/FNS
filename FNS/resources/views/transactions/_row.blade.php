@@ -30,18 +30,16 @@
                         <span class="badge-soft badge-soft--muted" style="font-size:.6rem">Inactive</span>
                     @endunless
                 </div>
-                <div style="font-size:.7rem;color:#9ca3af;line-height:1.4">
+                <div style="font-size:.7rem;color:#9ca3af;line-height:1.35">
                     {{ $txn->transaction_date->format('d M Y') }}
                     @if($txn->transaction_type === 'payment' && ($txn->collected_at || $txn->created_at))
                         · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}
                     @endif
                     · {{ $txn->transaction_no }}
+                    @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                        <x-punctuality-badge :punctuality="$txn->punctuality" class="ms-1" />
+                    @endif
                 </div>
-                @if($txn->transaction_type === 'payment' && $txn->punctuality)
-                    <div class="mt-1">
-                        <x-punctuality-badge :punctuality="$txn->punctuality" />
-                    </div>
-                @endif
                 @if($txn->ledger->is_loan)
                     @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                     <div style="font-size:.68rem;line-height:1.4">

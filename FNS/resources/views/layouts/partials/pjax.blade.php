@@ -303,6 +303,10 @@
     function swap(doc, finalUrl, opts) {
         content.innerHTML = doc.getElementById('app-content').innerHTML;
 
+        if (window.Alpine && typeof window.Alpine.initTree === 'function') {
+            window.Alpine.initTree(content);
+        }
+
         if (doc.title) document.title = doc.title;
         var nt = doc.querySelector('.page-title'), ct = document.querySelector('.page-title');
         if (nt && ct) ct.textContent = nt.textContent;

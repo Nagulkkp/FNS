@@ -3,240 +3,288 @@
 
 @section('content')
 
-<x-page-header title="Transactions" subtitle="All credit, debit and payment entries" icon="bi-receipt">
+<x-page-header title="Transactions" subtitle="All credit, debit and payment entries" icon="bi-receipt" class="mb-2">
     <a href="{{ route('transactions.create') }}" class="btn btn-brand btn-sm">
         <i class="bi bi-plus-lg me-1"></i> New Entry
     </a>
 </x-page-header>
 
-{{-- ── Compact filter bar ─────────────────────────────────────────────────── --}}
-<form method="GET" id="txnFilterForm" class="khata-filter-area mb-3">
+@php
+    $activeSecondaryCount = collect([
+        request('area_id'),
+        request('method'),
+        request('from'),
+        request('to'),
+        request()->boolean('show_inactive') ? '1' : null,
+    ])->filter(fn ($v) => $v !== null && $v !== '')->count();
+    $mobileFilterCount = $activeSecondaryCount + (request()->filled('type') ? 1 : 0);
+@endphp
 
-    {{-- Search row --}}
-    <div class="khata-search-row">
-        <div class="input-group input-group-sm flex-grow-1">
+{{-- ── Single-Row Compact Search & Collapsible Alpine Filter Bar ───────── --}}
+<form method="GET" id="txnFilterForm"
+      x-data="{ open: false, isMobile: window.innerWidth < 768 }"
+      @resize.window="isMobile = window.innerWidth < 768"
+      @keydown.escape.window="open = false"
+      class="khata-filter-area mb-3 compact-filter-popover">
+
+    <div class="d-flex align-items-center gap-2 flex-nowrap">
+        <div class="input-group input-group-sm flex-grow-1" style="min-width:0">
             <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
                 <i class="bi bi-search text-muted"></i>
             </span>
             <input type="text" name="search" value="{{ request('search') }}"
                    class="form-control border-start-0 ps-0"
-                   style="border-radius:0 .5rem .5rem 0"
+                   style="border-radius:0 .5rem .5rem 0;height:40px"
                    placeholder="Search party name…">
         </div>
-        <button class="btn btn-brand btn-sm" title="Search"><i class="bi bi-search"></i></button>
-        <a href="{{ route('transactions.index') }}" class="btn btn-soft btn-sm" title="Clear"><i class="bi bi-x-lg"></i></a>
+
+        {{-- Primary filter inline on desktop --}}
+        <select name="type" x-bind:disabled="isMobile" class="form-select form-select-sm d-none d-md-block" style="width:145px;height:40px" onchange="this.form.requestSubmit()">
+            <option value="">All Types</option>
+            <option value="credit"  @selected(request('type')==='credit')>Credit (Given)</option>
+            <option value="debit"   @selected(request('type')==='debit')>Debit (Adj.)</option>
+            <option value="payment" @selected(request('type')==='payment')>Payment (Got)</option>
+        </select>
+
+        <button type="submit" class="btn btn-brand btn-sm flex-shrink-0" style="height:40px" title="Search">
+            <i class="bi bi-search"></i>
+        </button>
+
+        <button type="button"
+                @click="open = !open"
+                class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                style="height:40px">
+            <i class="bi bi-sliders"></i>
+            <span class="d-none d-sm-inline">Filters</span>
+            @if($activeSecondaryCount > 0)
+                <span class="badge rounded-pill bg-success d-none d-md-inline-block">{{ $activeSecondaryCount }}</span>
+            @endif
+            @if($mobileFilterCount > 0)
+                <span class="badge rounded-pill bg-success d-md-none">{{ $mobileFilterCount }}</span>
+            @endif
+        </button>
+
+        @if(request()->hasAny(['search','area_id','type','method','from','to','show_inactive']))
+            <a href="{{ route('transactions.index') }}" class="btn btn-soft btn-sm flex-shrink-0" style="height:40px" title="Clear filters">
+                <i class="bi bi-x-lg"></i>
+            </a>
+        @endif
     </div>
 
-    {{-- All filters inline in one row --}}
-    <div class="khata-filter-inline mt-2">
-        <select name="area_id" class="form-select" onchange="this.form.requestSubmit()">
-            <option value="">All Areas</option>
-            @foreach($areas as $area)
-                <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
-                    {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
-                </option>
-            @endforeach
-        </select>
+    {{-- Mobile Backdrop for Filter Bottom Sheet --}}
+    <div class="compact-filter-backdrop d-md-none" x-show="open" x-cloak @click="open = false"></div>
 
-        <select name="type" class="form-select" onchange="this.form.requestSubmit()">
-            <option value="">All Types</option>
-            <option value="credit"  @selected(request('type')==='credit')>Credit</option>
-            <option value="debit"   @selected(request('type')==='debit')>Debit</option>
-            <option value="payment" @selected(request('type')==='payment')>Payment</option>
-        </select>
+    {{-- Collapsible Secondary Filters (Desktop Popover / Mobile Bottom Sheet) --}}
+    <div class="compact-filter-panel" x-show="open" x-cloak @click.outside="open = false">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-bold small"><i class="bi bi-funnel text-brand me-1"></i> Filter Transactions</span>
+            <button type="button" class="btn-close btn-sm" @click="open = false" aria-label="Close"></button>
+        </div>
 
-        <select name="method" class="form-select" onchange="this.form.requestSubmit()">
-            <option value="">All Methods</option>
-            <option value="cash"   @selected(request('method')==='cash')>Cash</option>
-            <option value="upi"    @selected(request('method')==='upi')>UPI</option>
-            <option value="bank"   @selected(request('method')==='bank')>Bank</option>
-            <option value="card"   @selected(request('method')==='card')>Card</option>
-            <option value="cheque" @selected(request('method')==='cheque')>Cheque</option>
-        </select>
+        <div class="row g-2">
+            <div class="col-12 d-md-none">
+                <label class="form-label small text-muted mb-1">Transaction Type</label>
+                <select name="type" class="form-select form-select-sm" x-bind:disabled="!isMobile">
+                    <option value="">All Types</option>
+                    <option value="credit"  @selected(request('type')==='credit')>Credit (Given)</option>
+                    <option value="debit"   @selected(request('type')==='debit')>Debit (Adjustment)</option>
+                    <option value="payment" @selected(request('type')==='payment')>Payment (Collected)</option>
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label small text-muted mb-1">Area</label>
+                <select name="area_id" class="form-select form-select-sm">
+                    <option value="">All Areas</option>
+                    @foreach($areas as $area)
+                        <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
+                            {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label small text-muted mb-1">Payment Method</label>
+                <select name="method" class="form-select form-select-sm">
+                    <option value="">All Methods</option>
+                    <option value="cash"   @selected(request('method')==='cash')>Cash</option>
+                    <option value="upi"    @selected(request('method')==='upi')>UPI</option>
+                    <option value="bank"   @selected(request('method')==='bank')>Bank</option>
+                    <option value="card"   @selected(request('method')==='card')>Card</option>
+                    <option value="cheque" @selected(request('method')==='cheque')>Cheque</option>
+                </select>
+            </div>
+            <div class="col-6">
+                <label class="form-label small text-muted mb-1">From Date</label>
+                <input type="date" name="from" value="{{ request('from') }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6">
+                <label class="form-label small text-muted mb-1">To Date</label>
+                <input type="date" name="to" value="{{ request('to') }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12">
+                <label class="form-check d-flex align-items-center gap-2 mt-1 mb-0">
+                    <input type="checkbox" class="form-check-input mt-0" name="show_inactive" value="1"
+                           @checked(request()->boolean('show_inactive'))>
+                    <span class="small text-muted">Show inactive entries only</span>
+                </label>
+            </div>
+        </div>
 
-        <input type="date" name="from" value="{{ request('from') }}"
-               class="form-control" style="max-width:140px">
-        <input type="date" name="to"   value="{{ request('to') }}"
-               class="form-control" style="max-width:140px">
-
-        <label class="form-check d-flex align-items-center gap-1 mb-0" style="white-space:nowrap">
-            <input type="checkbox" class="form-check-input mt-0" name="show_inactive" value="1"
-                   onchange="this.form.requestSubmit()" @checked(request()->boolean('show_inactive'))>
-            <span class="small text-muted">Inactive only</span>
-        </label>
-
-        <button class="btn btn-brand btn-sm ms-auto" style="border-radius:20px;padding:.2rem .75rem">
-            <i class="bi bi-funnel me-1"></i>Filter
-        </button>
+        <div class="d-flex gap-2 mt-3">
+            <button type="submit" class="btn btn-brand btn-sm flex-grow-1">Apply Filters</button>
+            <a href="{{ route('transactions.index') }}" class="btn btn-soft btn-sm">Reset</a>
+        </div>
     </div>
 </form>
 
 @php
-    // Group the current page of transactions by transaction date (rows are already
-    // ordered date-desc, id-desc — so each date forms a contiguous block).
     $dailyGroups = collect($transactions->items())
         ->groupBy(fn ($t) => $t->transaction_date->toDateString());
 @endphp
 
-@if(($appSetting->mobile_layout ?? 'app') === 'app')
-    {{-- ── Mobile card layout ──────────────────────────────────────────── --}}
-    <div class="d-lg-none khata-list-wrap">
-        @if($transactions->isEmpty())
-            <div class="text-center py-5">
-                <i class="bi bi-receipt text-muted" style="font-size:2.5rem;opacity:.3"></i>
-                <p class="text-muted mt-2 mb-0 small">No transactions found.</p>
-            </div>
-        @else
-            @foreach($dailyGroups as $date => $dayTxns)
-                @php
-                    $dayCredit  = (float)$dayTxns->where('transaction_type', 'credit')->sum('amount');
-                    $dayPayment = (float)$dayTxns->where('transaction_type', 'payment')->sum('amount');
-                    $dayDebit   = (float)$dayTxns->where('transaction_type', 'debit')->sum('amount');
-                    $dayNet     = $dayCredit - $dayPayment - $dayDebit;
-                @endphp
-                <div class="px-3 py-2 d-flex justify-content-between align-items-center border-bottom" style="background:#f8fafc">
-                    <span class="small fw-bold text-dark">
-                        {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
-                        <span class="ms-1 fw-semibold {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:0.85em">
-                            {{ $dayNet >= 0 ? '▲ '.money($dayNet).' pending' : '▼ '.money(abs($dayNet)).' surplus' }}
-                        </span>
+{{-- ── Mobile Native Card List (< 768px, unconditional — zero horizontal scroll) ── --}}
+<div class="d-md-none khata-list-wrap">
+    @if($transactions->isEmpty())
+        <div class="text-center py-5">
+            <i class="bi bi-receipt text-muted" style="font-size:2.5rem;opacity:.3"></i>
+            <p class="text-muted mt-2 mb-0 small">No transactions found.</p>
+        </div>
+    @else
+        @foreach($dailyGroups as $date => $dayTxns)
+            @php
+                $dayCredit  = (float)$dayTxns->where('transaction_type', 'credit')->sum('amount');
+                $dayPayment = (float)$dayTxns->where('transaction_type', 'payment')->sum('amount');
+                $dayDebit   = (float)$dayTxns->where('transaction_type', 'debit')->sum('amount');
+                $dayNet     = $dayCredit - $dayPayment - $dayDebit;
+            @endphp
+            <div class="px-3 py-2 d-flex justify-content-between align-items-center border-bottom" style="background:#f8fafc">
+                <span class="small fw-bold text-dark">
+                    {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
+                    <span class="ms-1 fw-semibold {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:.8em">
+                        {{ $dayNet >= 0 ? '▲ '.money($dayNet).' pending' : '▼ '.money(abs($dayNet)).' surplus' }}
                     </span>
-                    <div class="d-flex gap-3" style="font-size:0.75em">
-                        @if($dayCredit > 0)<span class="text-danger">↑ {{ money($dayCredit) }}</span>@endif
-                        @if(($dayPayment + $dayDebit) > 0)<span class="text-success">↓ {{ money($dayPayment + $dayDebit) }}</span>@endif
-                    </div>
+                </span>
+                <div class="d-flex gap-2" style="font-size:.75em">
+                    @if($dayCredit > 0)<span class="text-danger">↑ {{ money($dayCredit) }}</span>@endif
+                    @if(($dayPayment + $dayDebit) > 0)<span class="text-success">↓ {{ money($dayPayment + $dayDebit) }}</span>@endif
                 </div>
-                @foreach($dayTxns as $txn)
-                    @php
-                        $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
-                        $area       = $txn->ledger->customer?->area ?? null;
-                        $isGiven    = $txn->transaction_type === 'credit';
-                        $avatarBg   = $isGiven ? '#dc2626' : '#16a34a';
-                        $entryBal   = $loanBalanceMap[$txn->id] ?? null;
-                        $typeIcon   = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
-                        $typeColor  = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
-                        $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
-                    @endphp
-                    <div class="khata-item bg-white">
-                        @include('components.party-avatar', ['party' => $party, 'bg' => $avatarBg, 'size' => 'sm'])
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="d-flex align-items-center gap-1 flex-wrap">
-                                @if($area)
-                                    <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
-                                @endif
-                                @if($txn->ledger->customer_id)
-                                    <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                                @elseif($txn->ledger->supplier_id)
-                                    <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                                @else
-                                    <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
-                                @endif
-                            </div>
-                            <div class="mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem;color:#9ca3af">
-                                <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
-                                <i class="bi {{ $methodIcon }}"></i>
-                                <span>{{ $txn->transaction_no }} · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}</span>
-                                @if($txn->ledger->is_loan)
-                                    @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
-                                    <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
-                                @endif
-                            </div>
-                            @if($txn->transaction_type === 'payment' && $txn->punctuality)
-                                <div class="mt-1">
-                                    <x-punctuality-badge :punctuality="$txn->punctuality" />
+            </div>
+            @foreach($dayTxns as $txn)
+                @php
+                    $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
+                    $area       = $txn->ledger->customer?->area ?? null;
+                    $isGiven    = $txn->transaction_type === 'credit';
+                    $avatarBg   = $isGiven ? '#dc2626' : '#16a34a';
+                    $entryBal   = $loanBalanceMap[$txn->id] ?? null;
+                    $cust       = $txn->ledger->customer;
+                    $rawPhone   = $cust?->phone ? preg_replace('/\D+/', '', $cust->phone) : '';
+                    $hasPhone   = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+                    $waPhone    = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
+                    $timeStr    = ($txn->collected_at ?? $txn->created_at)->format('h:i A');
+                    $waText     = $hasPhone ? rawurlencode(
+                        "Hello {$cust->name}, " . ($isGiven ? "entry" : "payment receipt") . ": " . money($txn->amount)
+                        . " on " . $txn->transaction_date->format('d M Y') . ", {$timeStr} (Ref: {$txn->transaction_no})."
+                        . " Balance: " . money($cust->current_balance) . ". — " . app_setting('company_name', 'FNS')
+                    ) : null;
+                @endphp
+                <div class="px-3 py-2 border-bottom bg-white @unless($txn->is_active) bg-warning-subtle @endunless">
+                    {{-- Top Row: Avatar + Name + Area on left; Amount + Punctuality on right --}}
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            @include('components.party-avatar', ['party' => $party, 'bg' => $avatarBg, 'size' => 'sm'])
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    @if($area)
+                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $area->code }}</span>
+                                    @endif
+                                    @if($txn->ledger->customer_id)
+                                        <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.9rem">{{ party_name($party) }}</a>
+                                    @elseif($txn->ledger->supplier_id)
+                                        <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.9rem">{{ party_name($party) }}</a>
+                                    @else
+                                        <span class="fw-semibold text-dark text-truncate" style="font-size:.9rem">{{ party_name($party) }}</span>
+                                    @endif
                                 </div>
-                            @endif
+                            </div>
                         </div>
                         <div class="text-end flex-shrink-0">
-                            <div class="fw-semibold" style="font-size:.8rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
+                            <div class="fw-bold" style="font-size:.92rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
                                 {{ money($txn->amount) }}
                             </div>
-                            <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
-                                {{ $isGiven ? 'Given' : 'Collected' }}
-                            </div>
-                            <x-txn-signal :txn="$txn" :entry-balance="$entryBal" class="mt-1" />
-                            <div class="d-flex gap-1 mt-1 justify-content-end">
-                                <a href="{{ route('transactions.edit', $txn) }}" class="btn btn-sm btn-outline-primary py-0 px-1"><i class="bi bi-pencil"></i></a>
-                                <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
-                                      onsubmit="return confirm('{{ $txn->is_active ? 'Mark this transaction inactive? It will be excluded from balances.' : 'Reactivate this transaction? It will be included in balances again.' }}')">
-                                    @csrf @method('PATCH')
-                                    <button class="btn btn-sm py-0 px-1 {{ $txn->is_active ? 'btn-outline-warning' : 'btn-outline-success' }}"
-                                            title="{{ $txn->is_active ? 'Mark inactive' : 'Reactivate' }}">
-                                        <i class="bi {{ $txn->is_active ? 'bi-pause-circle' : 'bi-arrow-counterclockwise' }}"></i>
-                                    </button>
-                                </form>
-                                <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
-                                      onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
-                                    @csrf @method('DELETE')
-                                    <button class="btn btn-sm btn-outline-danger py-0 px-1"><i class="bi bi-trash"></i></button>
-                                </form>
-                            </div>
+                            @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                <x-punctuality-badge :punctuality="$txn->punctuality" />
+                            @else
+                                <span style="font-size:.65rem;text-transform:uppercase;color:{{ $isGiven ? '#dc2626' : '#d97706' }}">
+                                    {{ $isGiven ? 'Given' : ucfirst($txn->transaction_type) }}
+                                </span>
+                            @endif
                         </div>
                     </div>
-                @endforeach
+
+                    {{-- Bottom Row: Date/Time/Txn + Loan Bal on left; Compact 3-button group on right --}}
+                    <div class="d-flex align-items-center justify-content-between gap-2 mt-2">
+                        <div class="min-w-0" style="font-size:.73rem;color:#6b7280">
+                            <div class="text-truncate">{{ $txn->transaction_date->format('d M Y') }} &bull; {{ $timeStr }} &bull; {{ $txn->transaction_no }}</div>
+                            @if($txn->ledger->is_loan)
+                                @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
+                                <span class="badge rounded-pill mt-1 {{ $entryLoanBal <= 0.009 ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size:.66rem">
+                                    Loan bal: {{ money($entryLoanBal) }}
+                                </span>
+                            @endif
+                        </div>
+                        <div class="d-flex gap-1 flex-shrink-0">
+                            <a href="{{ route('transactions.edit', $txn) }}" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px" title="Edit">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            @if($waText)
+                                <a href="https://wa.me/{{ $waPhone }}?text={{ $waText }}" target="_blank" rel="external noopener" data-no-pjax
+                                   class="btn btn-sm btn-outline-success d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px" title="WhatsApp Receipt">
+                                    <i class="bi bi-whatsapp"></i>
+                                </a>
+                            @endif
+                            <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
+                                  onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
+                                @csrf @method('DELETE')
+                                <button class="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center" style="width:36px;height:36px" title="Delete">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
             @endforeach
-        @endif
-    </div>
+        @endforeach
+    @endif
+</div>
 
-    {{-- ── Desktop table ──────────────────────────────────────────────── --}}
-    <div class="d-none d-lg-block card">
-        <div class="table-responsive table-sticky">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th style="min-width:220px">Party</th>
-                        <th class="text-center" style="width:110px">Signals</th>
-                        <th class="text-end text-danger" style="width:130px">Given</th>
-                        <th class="text-end text-success" style="width:130px">Collected</th>
-                        <th class="text-end" style="width:90px">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if($transactions->isEmpty())
-                        <tr><td colspan="5" class="text-center text-muted py-4">No transactions found.</td></tr>
-                    @else
-                        @foreach($dailyGroups as $date => $dayTxns)
-                            @include('transactions._day-header', ['date' => $date, 'dayTxns' => $dayTxns])
-                            @foreach($dayTxns as $txn)
-                                @include('transactions._row', ['txn' => $txn])
-                            @endforeach
+{{-- ── Desktop Table (>= 768px — Viewport Scroll, Sticky Header, Zero Clipping) ── --}}
+<div class="d-none d-md-block card">
+    <div class="table-responsive table-sticky table-sticky-page">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th style="min-width:240px">Party</th>
+                    <th class="text-center" style="width:140px">Signals</th>
+                    <th class="text-end text-danger" style="width:125px">Given</th>
+                    <th class="text-end text-success" style="width:125px">Collected</th>
+                    <th class="text-end" style="width:110px">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if($transactions->isEmpty())
+                    <tr><td colspan="5" class="text-center text-muted py-4">No transactions found.</td></tr>
+                @else
+                    @foreach($dailyGroups as $date => $dayTxns)
+                        @include('transactions._day-header', ['date' => $date, 'dayTxns' => $dayTxns])
+                        @foreach($dayTxns as $txn)
+                            @include('transactions._row', ['txn' => $txn])
                         @endforeach
-                    @endif
-                </tbody>
-            </table>
-        </div>
+                    @endforeach
+                @endif
+            </tbody>
+        </table>
     </div>
-
-@else
-    {{-- ── Always-table layout ─────────────────────────────────────────── --}}
-    <div class="card">
-        <div class="table-responsive table-sticky">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th style="min-width:220px">Party</th>
-                        <th class="text-center" style="width:110px">Signals</th>
-                        <th class="text-end text-danger" style="width:130px">Given</th>
-                        <th class="text-end text-success" style="width:130px">Collected</th>
-                        <th class="text-end" style="width:90px">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if($transactions->isEmpty())
-                        <tr><td colspan="5" class="text-center text-muted py-4">No transactions found.</td></tr>
-                    @else
-                        @foreach($dailyGroups as $date => $dayTxns)
-                            @include('transactions._day-header', ['date' => $date, 'dayTxns' => $dayTxns])
-                            @foreach($dayTxns as $txn)
-                                @include('transactions._row', ['txn' => $txn])
-                            @endforeach
-                        @endforeach
-                    @endif
-                </tbody>
-            </table>
-        </div>
-    </div>
-@endif
+</div>
 
 <x-pagination :paginator="$transactions" label="transactions" />
 

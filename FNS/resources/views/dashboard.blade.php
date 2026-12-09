@@ -99,7 +99,36 @@
             <a href="{{ route('collections.index', ['due_today' => 1]) }}" class="small text-decoration-none">Collect All →</a>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
+            {{-- Mobile Card List (< 768px) --}}
+            <div class="d-md-none khata-list-wrap border-0">
+                @foreach($dueLoans as $dl)
+                    <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between gap-2 bg-white">
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                @if($dl->customer?->area)
+                                    <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $dl->customer->area->code }}</span>
+                                @endif
+                                <a href="{{ route('customers.show', $dl->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate">{{ party_name($dl->customer) }}</a>
+                            </div>
+                            <div class="small text-muted" style="font-size:.72rem">
+                                {{ $dl->ledger_no }} · {{ ucfirst($dl->collection_type ?? 'weekly') }} ·
+                                @if($dl->isOverdue())
+                                    <span class="text-danger fw-semibold">Overdue ({{ optional($dl->due_date)->format('d M') }})</span>
+                                @else
+                                    <span class="text-warning-emphasis fw-semibold">Due {{ $dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today' }}</span>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="text-end flex-shrink-0">
+                            <div class="fw-bold text-debit small">{{ money($dl->remaining) }}</div>
+                            <a href="{{ route('loans.show', $dl) }}" class="btn btn-soft btn-sm py-0 px-2 mt-1" style="font-size:.72rem;min-height:30px">Collect</a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            {{-- Desktop Table (>= 768px) --}}
+            <div class="d-none d-md-block table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
@@ -145,10 +174,9 @@
             <i class="bi bi-clock-history text-brand"></i>
             <span>Recent Transactions</span>
         </div>
-        <div class="card-body">
-            @if(($appSetting->mobile_layout ?? 'app') === 'app')
-                {{-- Mobile App Card Layout --}}
-                <div class="d-lg-none khata-list-wrap border">
+        <div class="card-body p-0 p-md-2">
+            {{-- Mobile App Card Layout (< 768px, unconditional) --}}
+            <div class="d-md-none khata-list-wrap border-0">
                     @forelse($recent as $txn)
                         @php
                             $party   = $txn->ledger->customer ?? $txn->ledger->supplier;
@@ -190,9 +218,9 @@
                     @endforelse
                 </div>
 
-                {{-- Desktop Table --}}
-                <div class="d-none d-lg-block">
-                    <div class="table-responsive table-sticky">
+                {{-- Desktop Table (>= 768px) --}}
+                <div class="d-none d-md-block">
+                    <div class="table-responsive table-sticky table-sticky-page">
                         <table class="table table-hover align-middle mb-0" data-sortable>
                             <thead class="table-light">
                                 <tr>
@@ -252,67 +280,6 @@
                         </table>
                     </div>
                 </div>
-            @else
-                <div class="table-responsive table-sticky">
-                    <table class="table table-hover align-middle mb-0" data-sortable>
-                        <thead class="table-light">
-                            <tr>
-                                <th data-col="0">Txn No <span class="sort-icon text-muted small"></span></th>
-                                <th data-col="1">Party <span class="sort-icon text-muted small"></span></th>
-                                <th data-col="2" class="text-center" style="width:72px">Type / Method</th>
-                                <th data-col="3">Date <span class="sort-icon text-muted small"></span></th>
-                                <th data-col="4" class="text-end text-danger">Given <span class="sort-icon text-muted small"></span></th>
-                                <th data-col="5" class="text-end text-success">Collected <span class="sort-icon text-muted small"></span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($recent as $txn)
-                                @php
-                                    $party   = $txn->ledger->customer ?? $txn->ledger->supplier;
-                                    $area    = $txn->ledger->customer?->area ?? null;
-                                    $isGiven = $txn->transaction_type === 'credit';
-                                    $avatarBg = $isGiven ? '#dc2626' : '#16a34a';
-                                    $typeIcon  = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
-                                    $typeColor = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
-                                    $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
-                                @endphp
-                                <tr>
-                                    <td class="small text-muted">{{ $txn->transaction_no }}</td>
-                                    <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span class="avatar avatar-sm" style="background:{{ $avatarBg }};flex-shrink:0">
-                                                {{ strtoupper(substr(party_name($party), 0, 1)) }}
-                                            </span>
-                                            <div class="min-w-0">
-                                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                                    @if($area)
-                                                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
-                                                    @endif
-                                                    <span class="fw-semibold text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
-                                                </div>
-                                                <div class="text-muted" style="font-size:.72em;line-height:1.4">{{ $txn->created_at->diffForHumans() }}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="text-center" style="white-space:nowrap">
-                                        <i class="bi {{ $typeIcon }} {{ $typeColor }}" style="font-size:1.1em" title="{{ ucfirst($txn->transaction_type) }}"></i>
-                                        <i class="bi {{ $methodIcon }} text-muted ms-1" style="font-size:.95em" title="{{ ucfirst($txn->payment_method) }}"></i>
-                                    </td>
-                                    <td class="small text-muted" data-sort-val="{{ $txn->transaction_date->format('Y-m-d') }}">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                    <td class="text-end fw-semibold text-danger" data-sort-val="{{ $isGiven ? $txn->amount : 0 }}">
-                                        {{ $isGiven ? money($txn->amount) : '—' }}
-                                    </td>
-                                    <td class="text-end fw-semibold text-success">
-                                        {{ !$isGiven ? money($txn->amount) : '—' }}
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="6" class="text-center text-muted py-4">No transactions yet.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            @endif
         </div>
     </div>
 @endsection

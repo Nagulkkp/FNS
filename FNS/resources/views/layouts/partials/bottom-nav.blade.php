@@ -22,8 +22,8 @@
         <i class="bi bi-geo-alt-fill"></i>
         <span>Route Map</span>
     </a>
-    <a href="{{ route('reports.index') }}" class="{{ request()->routeIs('reports.index') ? 'active' : '' }}">
-        <i class="bi bi-bar-chart-fill"></i>
-        <span>Reports</span>
-    </a>
+    <button type="button" onclick="document.getElementById('drawerToggle')?.click()" aria-label="More menu">
+        <i class="bi bi-grid-fill"></i>
+        <span>More</span>
+    </button>
 </nav>

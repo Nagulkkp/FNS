@@ -51,63 +51,100 @@
             </a>
         </div>
 
-        {{-- Search + filters --}}
-        <form method="GET" id="customerFilterForm" class="khata-filter-area">
-            <div class="khata-search-row">
-                <div class="input-group input-group-sm flex-grow-1">
+        {{-- Compact single-row search + collapsible Alpine filter popover/sheet --}}
+        @php
+            $custFilterCount = collect([
+                request('area_id'),
+                request('filter'),
+                $sortBy ?: null,
+                request()->boolean('missing') ? '1' : null,
+                $showHidden ? '1' : null,
+                $hiddenOnly ? '1' : null,
+            ])->filter(fn ($v) => $v !== null && $v !== '')->count();
+        @endphp
+        <form method="GET" id="customerFilterForm"
+              x-data="{ open: false }"
+              @keydown.escape.window="open = false"
+              class="khata-filter-area compact-filter-popover">
+            <div class="d-flex align-items-center gap-2 flex-nowrap">
+                <div class="input-group input-group-sm flex-grow-1" style="min-width:0">
                     <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
                         <i class="bi bi-search text-muted"></i>
                     </span>
                     <input type="text" name="search" value="{{ request('search') }}"
                            class="form-control border-start-0 ps-0"
-                           style="border-radius:0 .5rem .5rem 0"
+                           style="border-radius:0 .5rem .5rem 0;height:38px"
                            placeholder="Search name, phone, code…">
                 </div>
-                <button class="btn btn-brand btn-sm" title="Search"><i class="bi bi-search"></i></button>
-                <a href="{{ route('customers.index') }}" id="khataClearBtn" class="btn btn-soft btn-sm" title="Clear"><i class="bi bi-x-lg"></i></a>
-            </div>
-
-            <div class="khata-filter-row">
-                <select name="area_id" class="form-select form-select-sm">
-                    <option value="">All Areas</option>
-                    @foreach($areas as $area)
-                        <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
-                            {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
-                        </option>
-                    @endforeach
-                </select>
-
-                <select name="filter" class="form-select form-select-sm">
-                    <option value="">All</option>
-                    <option value="give"    @selected(request('filter')==='give')>You'll Give</option>
-                    <option value="get"     @selected(request('filter')==='get')>You'll Get</option>
-                    <option value="settled" @selected(request('filter')==='settled')>Settled</option>
-                </select>
-
-                <select name="sort_by" class="form-select form-select-sm">
-                    <option value=""             @selected($sortBy==='')>Most Recent</option>
-                    <option value="name"         @selected($sortBy==='name')>Name A–Z</option>
-                    <option value="balance_desc" @selected($sortBy==='balance_desc')>Amount ↓</option>
-                    <option value="balance_asc"  @selected($sortBy==='balance_asc')>Amount ↑</option>
-                </select>
-            </div>
-
-            <div class="khata-flag-row">
-                <label class="khata-flag-check">
-                    <input type="checkbox" name="missing" value="1" @checked(request()->boolean('missing'))>
-                    <i class="bi bi-exclamation-triangle-fill text-warning"></i> Missing
-                </label>
-                <label class="khata-flag-check">
-                    <input type="checkbox" name="show_hidden" value="1" @checked($showHidden)>
-                    <i class="bi bi-eye-slash text-secondary"></i> Hidden
-                </label>
-                <label class="khata-flag-check">
-                    <input type="checkbox" name="hidden_only" value="1" @checked($hiddenOnly)>
-                    <i class="bi bi-eye-slash-fill text-warning"></i> Hidden Only
-                </label>
-                <a href="{{ route('customers.create') }}" class="btn btn-brand btn-sm ms-auto">
-                    <i class="bi bi-plus-lg me-1"></i> Add Customer
+                <button type="submit" class="btn btn-brand btn-sm flex-shrink-0" style="height:38px" title="Search">
+                    <i class="bi bi-search"></i>
+                </button>
+                <button type="button" @click="open = !open"
+                        class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                        style="height:38px" title="Filters">
+                    <i class="bi bi-sliders"></i>
+                    <span class="d-none d-sm-inline">Filters</span>
+                    @if($custFilterCount > 0)
+                        <span class="badge rounded-pill bg-success">{{ $custFilterCount }}</span>
+                    @endif
+                </button>
+                <a href="{{ route('customers.index') }}" id="khataClearBtn" class="btn btn-soft btn-sm flex-shrink-0" style="height:38px" title="Clear">
+                    <i class="bi bi-x-lg"></i>
                 </a>
+            </div>
+
+            <div class="compact-filter-backdrop d-md-none" x-show="open" x-cloak @click="open = false"></div>
+
+            <div class="compact-filter-panel" style="left:0;right:auto;width:min(360px,95vw)" x-show="open" x-cloak @click.outside="open = false">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold small"><i class="bi bi-funnel text-brand me-1"></i> Filter Customers</span>
+                    <button type="button" class="btn-close btn-sm" @click="open = false" aria-label="Close"></button>
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small text-muted mb-1">Area</label>
+                        <select name="area_id" class="form-select form-select-sm">
+                            <option value="">All Areas</option>
+                            @foreach($areas as $area)
+                                <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
+                                    {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small text-muted mb-1">Balance</label>
+                        <select name="filter" class="form-select form-select-sm">
+                            <option value="">All</option>
+                            <option value="give"    @selected(request('filter')==='give')>You'll Give</option>
+                            <option value="get"     @selected(request('filter')==='get')>You'll Get</option>
+                            <option value="settled" @selected(request('filter')==='settled')>Settled</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-muted mb-1">Sort By</label>
+                        <select name="sort_by" class="form-select form-select-sm">
+                            <option value=""             @selected($sortBy==='')>Most Recent</option>
+                            <option value="name"         @selected($sortBy==='name')>Name A–Z</option>
+                            <option value="balance_desc" @selected($sortBy==='balance_desc')>Amount ↓</option>
+                            <option value="balance_asc"  @selected($sortBy==='balance_asc')>Amount ↑</option>
+                        </select>
+                    </div>
+                    <div class="col-12 d-flex gap-3 flex-wrap pt-1">
+                        <label class="khata-flag-check">
+                            <input type="checkbox" name="missing" value="1" @checked(request()->boolean('missing'))>
+                            <i class="bi bi-exclamation-triangle-fill text-warning"></i> Missing
+                        </label>
+                        <label class="khata-flag-check">
+                            <input type="checkbox" name="show_hidden" value="1" @checked($showHidden)>
+                            <i class="bi bi-eye-slash text-secondary"></i> Hidden
+                        </label>
+                        <label class="khata-flag-check">
+                            <input type="checkbox" name="hidden_only" value="1" @checked($hiddenOnly)>
+                            <i class="bi bi-eye-slash-fill text-warning"></i> Hidden Only
+                        </label>
+                    </div>
+                </div>
             </div>
         </form>
 

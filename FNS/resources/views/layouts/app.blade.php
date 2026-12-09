@@ -77,6 +77,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
 
 {{-- Page scripts — re-executed by the PJAX layer after each swap. --}}
 <div id="app-page-scripts">@stack('scripts')</div>

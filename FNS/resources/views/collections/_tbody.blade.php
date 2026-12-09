@@ -74,7 +74,10 @@
                         </button>
                     @endif
                 @else
-                    <span class="text-muted small">—</span>
+                    <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $loan->customer_id, 'ledger_id' => $loan->id, 'redirect_to' => route('collections.index')]) }}"
+                       class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:.7rem" title="Add extra entry on this loan">
+                        <i class="bi bi-plus-lg"></i> Extra
+                    </a>
                 @endif
                 @if($todayCount > 0)
                     <div class="today-badge {{ $todayCount > 1 ? 'today-badge--warn' : 'today-badge--ok' }}" data-today-badge>
@@ -105,7 +108,10 @@
                 @if($rating && ($rating['rated'] ?? false))
                     <x-rating-stars :rating="$rating" :show-percent="true" :show-popover="false" />
                 @else
-                    <span class="text-muted small">—</span>
+                    <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $loan->customer_id, 'ledger_id' => $loan->id, 'redirect_to' => route('collections.index')]) }}"
+                       class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:.7rem" title="Add extra entry on this loan">
+                        <i class="bi bi-plus-lg"></i> Extra
+                    </a>
                 @endif
             </td>
             <td data-status class="coll-cell-status" data-label="Status"><span class="badge-soft badge-soft--{{ $statusColor }}">{{ $loan->status_label }}</span></td>

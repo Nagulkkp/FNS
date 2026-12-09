@@ -37,122 +37,75 @@
         </div>
     </form>
 
-    @if(($appSetting->mobile_layout ?? 'app') === 'app')
-        {{-- Mobile App Card Layout --}}
-        <div class="d-lg-none">
-            <div class="customer-card-list bg-white rounded-3 overflow-hidden" style="box-shadow:0 1px 3px rgba(0,0,0,.06)">
-                @forelse($suppliers as $supplier)
-                    <a href="{{ route('suppliers.show', $supplier) }}"
-                       class="d-flex align-items-center gap-3 px-3 py-3 text-decoration-none border-bottom customer-card-item">
-                        <span class="avatar flex-shrink-0">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
-                        <div class="flex-grow-1 min-w-0">
-                            <div class="fw-semibold text-dark text-truncate">{{ party_name($supplier) }}</div>
-                            <div class="small text-muted text-truncate">{{ $supplier->email ?? '—' }}</div>
+    {{-- Mobile App Card Layout (< 768px, unconditional) --}}
+    <div class="d-md-none">
+        <div class="customer-card-list bg-white rounded-3 overflow-hidden" style="box-shadow:0 1px 3px rgba(0,0,0,.06)">
+            @forelse($suppliers as $supplier)
+                <a href="{{ route('suppliers.show', $supplier) }}"
+                   class="d-flex align-items-center gap-3 px-3 py-3 text-decoration-none border-bottom customer-card-item">
+                    <span class="avatar flex-shrink-0">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-semibold text-dark text-truncate">{{ party_name($supplier) }}</div>
+                        <div class="small text-muted text-truncate">{{ $supplier->email ?? '—' }}</div>
+                    </div>
+                    <div class="text-end flex-shrink-0">
+                        <div class="fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">
+                            {{ money($supplier->current_balance) }}
                         </div>
-                        <div class="text-end flex-shrink-0">
-                            <div class="fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">
-                                {{ money($supplier->current_balance) }}
-                            </div>
-                            <div class="small text-muted">{{ $supplier->phone }}</div>
-                        </div>
-                    </a>
-                @empty
-                    <div class="text-center text-muted py-4">No suppliers found.</div>
-                @endforelse
-            </div>
+                        <div class="small text-muted">{{ $supplier->phone }}</div>
+                    </div>
+                </a>
+            @empty
+                <div class="text-center text-muted py-4">No suppliers found.</div>
+            @endforelse
         </div>
+    </div>
 
-        {{-- Desktop Table --}}
-        <div class="d-none d-lg-block card">
-            <div class="table-responsive table-sticky">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr><th>Supplier</th><th>Phone</th><th>Code</th><th class="text-end">Balance</th><th>Status</th><th class="text-end">Actions</th></tr>
-                    </thead>
-                    <tbody>
-                        @forelse($suppliers as $supplier)
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="avatar">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
-                                        <div>
-                                            <a href="{{ route('suppliers.show', $supplier) }}" class="fw-semibold text-dark">{{ party_name($supplier) }}</a>
-                                            <div class="small text-muted">{{ $supplier->email ?? '—' }}</div>
-                                        </div>
+    {{-- Desktop Table (>= 768px) --}}
+    <div class="d-none d-md-block card">
+        <div class="table-responsive table-sticky table-sticky-page">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr><th>Supplier</th><th>Phone</th><th>Code</th><th class="text-end">Balance</th><th>Status</th><th class="text-end">Actions</th></tr>
+                </thead>
+                <tbody>
+                    @forelse($suppliers as $supplier)
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="avatar">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
+                                    <div>
+                                        <a href="{{ route('suppliers.show', $supplier) }}" class="fw-semibold text-dark">{{ party_name($supplier) }}</a>
+                                        <div class="small text-muted">{{ $supplier->email ?? '—' }}</div>
                                     </div>
-                                </td>
-                                <td>{{ $supplier->phone }}</td>
-                                <td class="small text-muted">{{ $supplier->supplier_code }}</td>
-                                <td class="text-end fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
-                                <td>
-                                    <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
-                                        <i class="bi bi-circle-fill" style="font-size:.45rem"></i>{{ ucfirst($supplier->status) }}
-                                    </span>
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex gap-1 align-items-center justify-content-end">
-                                        <a href="{{ route('suppliers.show', $supplier) }}" class="btn-icon btn-icon-view" data-bs-toggle="tooltip" title="View"><i class="bi bi-eye"></i></a>
-                                        <a href="{{ route('suppliers.edit', $supplier) }}" class="btn-icon btn-icon-edit" data-bs-toggle="tooltip" title="Edit"><i class="bi bi-pencil"></i></a>
-                                        <form action="{{ route('suppliers.destroy', $supplier) }}" method="POST" style="display:contents" onsubmit="return confirm('Delete this supplier and all their data?')">
-                                            @csrf @method('DELETE')
-                                            <button class="btn-icon btn-icon-delete" data-bs-toggle="tooltip" title="Delete"><i class="bi bi-trash"></i></button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="6" class="text-center text-muted py-4">No suppliers found.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+                                </div>
+                            </td>
+                            <td>{{ $supplier->phone }}</td>
+                            <td class="small text-muted">{{ $supplier->supplier_code }}</td>
+                            <td class="text-end fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
+                            <td>
+                                <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
+                                    <i class="bi bi-circle-fill" style="font-size:.45rem"></i>{{ ucfirst($supplier->status) }}
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-flex gap-1 align-items-center justify-content-end">
+                                    <a href="{{ route('suppliers.show', $supplier) }}" class="btn-icon btn-icon-view" data-bs-toggle="tooltip" title="View"><i class="bi bi-eye"></i></a>
+                                    <a href="{{ route('suppliers.edit', $supplier) }}" class="btn-icon btn-icon-edit" data-bs-toggle="tooltip" title="Edit"><i class="bi bi-pencil"></i></a>
+                                    <form action="{{ route('suppliers.destroy', $supplier) }}" method="POST" style="display:contents" onsubmit="return confirm('Delete this supplier and all their data?')">
+                                        @csrf @method('DELETE')
+                                        <button class="btn-icon btn-icon-delete" data-bs-toggle="tooltip" title="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="text-center text-muted py-4">No suppliers found.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
-    @else
-        <div class="card">
-            <div class="table-responsive table-sticky">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr><th>Supplier</th><th>Phone</th><th>Code</th><th class="text-end">Balance</th><th>Status</th><th class="text-end">Actions</th></tr>
-                    </thead>
-                    <tbody>
-                        @forelse($suppliers as $supplier)
-                            <tr>
-                                <td>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="avatar">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
-                                        <div>
-                                            <a href="{{ route('suppliers.show', $supplier) }}" class="fw-semibold text-dark">{{ party_name($supplier) }}</a>
-                                            <div class="small text-muted">{{ $supplier->email ?? '—' }}</div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>{{ $supplier->phone }}</td>
-                                <td class="small text-muted">{{ $supplier->supplier_code }}</td>
-                                <td class="text-end fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
-                                <td>
-                                    <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
-                                        <i class="bi bi-circle-fill" style="font-size:.45rem"></i>{{ ucfirst($supplier->status) }}
-                                    </span>
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex gap-1 align-items-center justify-content-end">
-                                        <a href="{{ route('suppliers.show', $supplier) }}" class="btn-icon btn-icon-view" data-bs-toggle="tooltip" title="View"><i class="bi bi-eye"></i></a>
-                                        <a href="{{ route('suppliers.edit', $supplier) }}" class="btn-icon btn-icon-edit" data-bs-toggle="tooltip" title="Edit"><i class="bi bi-pencil"></i></a>
-                                        <form action="{{ route('suppliers.destroy', $supplier) }}" method="POST" style="display:contents" onsubmit="return confirm('Delete this supplier and all their data?')">
-                                            @csrf @method('DELETE')
-                                            <button class="btn-icon btn-icon-delete" data-bs-toggle="tooltip" title="Delete"><i class="bi bi-trash"></i></button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="6" class="text-center text-muted py-4">No suppliers found.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    @endif
+    </div>
 
     <x-pagination :paginator="$suppliers" label="suppliers" />
 @endsection
