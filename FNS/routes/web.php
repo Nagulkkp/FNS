@@ -111,6 +111,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Reports
     Route::middleware('can:view-reports')->group(function () {
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/today-collections', [ReportController::class, 'todayCollections'])->name('reports.today-collections');
         Route::get('reports/export/pdf', [ReportController::class, 'exportPdf'])->name('reports.pdf');
         Route::get('reports/export/excel', [ReportController::class, 'exportExcel'])->name('reports.excel');
     });

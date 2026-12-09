@@ -26,6 +26,15 @@
             @endif
         </div>
         <div class="d-flex gap-1">
+            @if($customer->latitude && $customer->longitude)
+                <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
+                   target="_blank" rel="external noopener" data-no-pjax
+                   class="btn btn-outline-primary btn-sm py-0 px-2 d-flex align-items-center gap-1"
+                   style="font-size:.72rem"
+                   data-bs-toggle="tooltip" title="Navigate via Google Maps">
+                    <i class="bi bi-cursor-fill"></i> Navigate
+                </a>
+            @endif
             <button type="button" class="btn-icon btn-icon-view"
                     onclick="window.collapseToList && collapseToList()" title="Back to List">
                 <i class="bi bi-arrow-left"></i>
@@ -95,8 +104,11 @@
                             ? $txn->transaction_date->format('d M Y')
                             : \Carbon\Carbon::parse($txn->transaction_date)->format('d M Y') }}
                         <span class="text-muted fw-normal" style="font-size:.7rem">
-                            &bull; {{ $txn->created_at->format('h:i A') }}
+                            &bull; {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}
                         </span>
+                        @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                            <x-punctuality-badge :punctuality="$txn->punctuality" class="ms-1" />
+                        @endif
                     </div>
                     @if($entryBal !== null)
                         <div style="font-size:.7rem;color:#9ca3af;margin-top:.1rem">

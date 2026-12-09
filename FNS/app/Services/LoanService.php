@@ -72,6 +72,9 @@ class LoanService
             'amount'           => $data['amount'],
             'payment_method'   => $data['payment_method'] ?? 'cash',
             'transaction_date' => $data['transaction_date'] ?? now()->toDateString(),
+            'collected_at'     => $data['collected_at'] ?? now(),
+            'collector_lat'    => $data['collector_lat'] ?? null,
+            'collector_lng'    => $data['collector_lng'] ?? null,
             'note'             => $data['note'] ?? null,
         ]);
     }

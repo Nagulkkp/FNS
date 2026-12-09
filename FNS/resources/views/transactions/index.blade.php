@@ -135,12 +135,17 @@
                             <div class="mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem;color:#9ca3af">
                                 <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
                                 <i class="bi {{ $methodIcon }}"></i>
-                                <span>{{ $txn->transaction_no }} · {{ $txn->created_at->diffForHumans() }}</span>
+                                <span>{{ $txn->transaction_no }} · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}</span>
                                 @if($txn->ledger->is_loan)
                                     @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                                     <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
                                 @endif
                             </div>
+                            @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                <div class="mt-1">
+                                    <x-punctuality-badge :punctuality="$txn->punctuality" />
+                                </div>
+                            @endif
                         </div>
                         <div class="text-end flex-shrink-0">
                             <div class="fw-semibold" style="font-size:.8rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">

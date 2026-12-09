@@ -48,6 +48,16 @@
                     </form>
                 @endif
                 <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
+                @if($customer->latitude && $customer->longitude)
+                    <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
+                       target="_blank" rel="external noopener" data-no-pjax
+                       onclick="event.stopPropagation()"
+                       class="btn btn-outline-primary btn-sm py-0 px-1 ms-1"
+                       style="font-size:.65rem;line-height:1.3"
+                       title="Navigate to {{ party_name($customer) }}">
+                        <i class="bi bi-cursor-fill"></i> Navigate
+                    </a>
+                @endif
             </div>
             <div class="small text-muted mt-1 d-flex align-items-center gap-1" style="font-size:.72rem">
                 <span>{{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}</span>
@@ -90,8 +100,8 @@
     </div>
 
     {{-- Mobile: navigates to full show page --}}
-    <a href="{{ route('customers.show', $customer) }}"
-       class="khata-customer-item d-flex d-lg-none text-decoration-none">
+    <div class="khata-customer-item d-flex d-lg-none" style="cursor:pointer"
+         onclick="window.App ? App.navigate('{{ route('customers.show', $customer) }}') : (window.location.href='{{ route('customers.show', $customer) }}')">
         <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280') }}">
             {{ strtoupper(substr(party_name($customer), 0, 1)) }}
         </span>
@@ -107,6 +117,16 @@
                     <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
                 @endif
                 <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
+                @if($customer->latitude && $customer->longitude)
+                    <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
+                       target="_blank" rel="external noopener" data-no-pjax
+                       onclick="event.stopPropagation()"
+                       class="btn btn-outline-primary btn-sm py-0 px-1"
+                       style="font-size:.65rem;line-height:1.3"
+                       title="Navigate">
+                        <i class="bi bi-cursor-fill"></i> Navigate
+                    </a>
+                @endif
             </div>
             <div class="small text-muted" style="font-size:.72rem">
                 {{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}
@@ -135,7 +155,7 @@
                 {{ $bal > 0 ? "You'll Get" : ($bal < 0 ? "You'll Give" : 'Settled') }}
             </div>
         </div>
-    </a>
+    </div>
 @empty
     <div class="text-center py-5">
         <i class="bi bi-people text-muted" style="font-size:2.5rem;opacity:.3"></i>

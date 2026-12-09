@@ -26,6 +26,7 @@ class Customer extends Model
         'area_id',
         'latitude',
         'longitude',
+        'landmark',
         'has_missing_amount',
         'is_hidden',
         'referred_by',
@@ -38,8 +39,8 @@ class Customer extends Model
         return [
             'opening_balance'    => 'decimal:2',
             'current_balance'    => 'decimal:2',
-            'latitude'           => 'decimal:7',
-            'longitude'          => 'decimal:7',
+            'latitude'           => 'decimal:8',
+            'longitude'          => 'decimal:8',
             'has_missing_amount' => 'boolean',
             'is_hidden'          => 'boolean',
         ];
@@ -89,6 +90,20 @@ class Customer extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function hasLocation(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
+    }
+
+    public function getNavigationUrlAttribute(): ?string
+    {
+        if (! $this->hasLocation()) {
+            return null;
+        }
+
+        return 'https://www.google.com/maps/dir/?api=1&destination=' . $this->latitude . ',' . $this->longitude;
     }
 
     public function scopeActive($query)

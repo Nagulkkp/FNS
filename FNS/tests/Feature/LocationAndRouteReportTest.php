@@ -1,0 +1,345 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Area;
+use App\Models\Customer;
+use App\Models\Transaction;
+use App\Models\User;
+use App\Services\LoanService;
+use App\Services\TodayCollectionReportService;
+use App\Services\TransactionService;
+use Carbon\Carbon;
+use Database\Seeders\LocationReportDemoSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class LocationAndRouteReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::factory()->admin()->create();
+    }
+
+    private function staff(): User
+    {
+        return User::factory()->create(['role' => 'staff', 'status' => 'active']);
+    }
+
+    public function test_customer_create_and_edit_pages_include_leaflet_and_nominatim_picker(): void
+    {
+        $admin = $this->admin();
+        $customer = Customer::factory()->create([
+            'latitude'  => 13.04180000,
+            'longitude' => 80.23410000,
+            'landmark'  => 'Near Panagal Park',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('customers.create'))
+            ->assertOk()
+            ->assertSee('customerMap')
+            ->assertSee('nominatim.openstreetmap.org')
+            ->assertSee('Use My Current GPS Location')
+            ->assertSee('landmarkInput');
+
+        $this->actingAs($admin)
+            ->get(route('customers.edit', $customer))
+            ->assertOk()
+            ->assertSee('13.04180000')
+            ->assertSee('80.23410000')
+            ->assertSee('Near Panagal Park');
+    }
+
+    public function test_customer_location_fields_can_be_saved_and_updated(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('customers.store'), [
+            'name'      => 'Kumar',
+            'phone'     => '9876543210',
+            'status'    => 'active',
+            'latitude'  => '13.04181234',
+            'longitude' => '80.23415678',
+            'landmark'  => 'Opposite Bus Stop',
+        ])->assertRedirect();
+
+        $customer = Customer::where('name', 'Kumar')->firstOrFail();
+        $this->assertEquals('13.04181234', $customer->latitude);
+        $this->assertEquals('80.23415678', $customer->longitude);
+        $this->assertEquals('Opposite Bus Stop', $customer->landmark);
+        $this->assertEquals(
+            'https://www.google.com/maps/dir/?api=1&destination=13.04181234,80.23415678',
+            $customer->navigation_url
+        );
+    }
+
+    public function test_navigate_button_shown_only_when_coordinates_exist(): void
+    {
+        $staff = $this->staff();
+
+        $mapped = Customer::factory()->create([
+            'name'      => 'Mapped Customer',
+            'latitude'  => 13.04180000,
+            'longitude' => 80.23410000,
+            'landmark'  => 'Near Temple',
+        ]);
+
+        $unmapped = Customer::factory()->create([
+            'name'      => 'Unmapped Customer',
+            'latitude'  => null,
+            'longitude' => null,
+        ]);
+
+        $expectedNavUrl = 'https://www.google.com/maps/dir/?api=1&destination=13.04180000,80.23410000';
+
+        $this->actingAs($staff)
+            ->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee($expectedNavUrl, false);
+
+        $this->actingAs($staff)
+            ->get(route('customers.show', $mapped))
+            ->assertOk()
+            ->assertSee($expectedNavUrl, false)
+            ->assertSee('Near Temple');
+
+        $this->actingAs($staff)
+            ->get(route('customers.show', $unmapped))
+            ->assertOk()
+            ->assertDontSee('google.com/maps/dir');
+    }
+
+    public function test_transaction_logging_sets_collected_at_and_optional_collector_coordinates(): void
+    {
+        $staff = $this->staff();
+        $customer = Customer::factory()->create();
+
+        Carbon::setTestNow(Carbon::create(2026, 12, 9, 11, 15, 0));
+
+        $this->actingAs($staff)->post(route('transactions.store'), [
+            'ledger_type'      => 'customer',
+            'customer_id'      => $customer->id,
+            'transaction_type' => 'payment',
+            'amount'           => 500,
+            'payment_method'   => 'cash',
+            'transaction_date' => '2026-12-09',
+            'collector_lat'    => '13.05000000',
+            'collector_lng'    => '80.25000000',
+        ])->assertRedirect();
+
+        Carbon::setTestNow();
+
+        $txn = Transaction::latest('id')->firstOrFail();
+        $this->assertNotNull($txn->collected_at);
+        $this->assertEquals('2026-12-09 11:15:00', $txn->collected_at->format('Y-m-d H:i:s'));
+        $this->assertEquals('13.05000000', $txn->collector_lat);
+        $this->assertEquals('80.25000000', $txn->collector_lng);
+    }
+
+    public function test_punctuality_comparison_detects_first_visit_early_late_and_on_time(): void
+    {
+        $txnService = app(TransactionService::class);
+        $customer = Customer::factory()->create(['name' => 'Kumar']);
+
+        $first = $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $customer->id,
+            'transaction_type' => 'payment',
+            'amount'           => 200,
+            'transaction_date' => '2026-12-05',
+            'collected_at'     => Carbon::create(2026, 12, 5, 11, 30, 0),
+        ]);
+        $this->assertEquals('First visit', $first->punctuality['label']);
+        $this->assertEquals('first', $first->punctuality['status']);
+
+        $early = $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $customer->id,
+            'transaction_type' => 'payment',
+            'amount'           => 200,
+            'transaction_date' => '2026-12-06',
+            'collected_at'     => Carbon::create(2026, 12, 6, 11, 0, 0),
+        ]);
+        $this->assertEquals('30 mins early', $early->punctuality['label']);
+        $this->assertEquals('early', $early->punctuality['status']);
+        $this->assertEquals('success', $early->punctuality['badge_color']);
+
+        $late = $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $customer->id,
+            'transaction_type' => 'payment',
+            'amount'           => 200,
+            'transaction_date' => '2026-12-07',
+            'collected_at'     => Carbon::create(2026, 12, 7, 11, 20, 0), // 20 mins after 11:00
+        ]);
+        $this->assertEquals('20 mins late', $late->punctuality['label']);
+        $this->assertEquals('late', $late->punctuality['status']);
+        $this->assertEquals('danger', $late->punctuality['badge_color']);
+
+        $onTime = $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $customer->id,
+            'transaction_type' => 'payment',
+            'amount'           => 200,
+            'transaction_date' => '2026-12-08',
+            'collected_at'     => Carbon::create(2026, 12, 8, 11, 24, 0), // +4 mins from 11:20
+        ]);
+        $this->assertEquals('On time', $onTime->punctuality['label']);
+        $this->assertEquals('on_time', $onTime->punctuality['status']);
+        $this->assertEquals('primary', $onTime->punctuality['badge_color']);
+    }
+
+    public function test_today_collection_route_report_orders_stops_and_computes_haversine_distance(): void
+    {
+        $staff = $this->staff();
+        $area = Area::create(['code' => 'TNR', 'name' => 'T Nagar']);
+
+        $kumar = Customer::factory()->create([
+            'name'            => 'Kumar',
+            'area_id'         => $area->id,
+            'latitude'        => 13.04180000,
+            'longitude'       => 80.23410000,
+            'current_balance' => 1000,
+        ]);
+        $suresh = Customer::factory()->create([
+            'name'            => 'Suresh',
+            'area_id'         => $area->id,
+            'latitude'        => 13.03390000,
+            'longitude'       => 80.26760000,
+            'current_balance' => 1000,
+        ]);
+        $pending = Customer::factory()->create([
+            'name'            => 'Pending Gopal',
+            'area_id'         => $area->id,
+            'latitude'        => 13.08500000,
+            'longitude'       => 80.21010000,
+            'opening_balance' => 500,
+            'current_balance' => 500,
+        ]);
+
+        $txnService = app(TransactionService::class);
+        $today = today()->toDateString();
+        $yesterday = today()->subDay()->toDateString();
+
+        // Kumar previous at 11:30 AM, today at 11:00 AM (first visit today)
+        $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $kumar->id,
+            'transaction_type' => 'payment',
+            'amount'           => 250,
+            'transaction_date' => $yesterday,
+            'collected_at'     => today()->subDay()->setTime(11, 30),
+        ]);
+        // Insert Suresh first in DB, Kumar second, to ensure chronological collected_at sorting works!
+        $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $suresh->id,
+            'transaction_type' => 'payment',
+            'amount'           => 400,
+            'transaction_date' => $today,
+            'collected_at'     => today()->setTime(12, 15),
+        ]);
+        $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $kumar->id,
+            'transaction_type' => 'payment',
+            'amount'           => 300,
+            'transaction_date' => $today,
+            'collected_at'     => today()->setTime(11, 0),
+        ]);
+
+        $report = app(TodayCollectionReportService::class)->generate($today, $area->id);
+
+        $this->assertEquals(700.0, $report['total_collected']);
+        $this->assertEquals(2, $report['customers_visited']);
+        $this->assertCount(2, $report['timeline']);
+        $this->assertEquals('Kumar', $report['timeline'][0]['customer_name']);
+        $this->assertEquals('30 mins early', $report['timeline'][0]['punctuality']['label']);
+        $this->assertEquals('Suresh', $report['timeline'][1]['customer_name']);
+        $this->assertEquals('First visit', $report['timeline'][1]['punctuality']['label']);
+        $this->assertGreaterThan(3.0, $report['total_distance_km']);
+        $this->assertCount(1, $report['pending_markers']);
+        $this->assertEquals('Pending Gopal', $report['pending_markers'][0]['customer_name']);
+
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections', ['date' => $today]))
+            ->assertOk()
+            ->assertSee('Kumar')
+            ->assertSee('30 mins early')
+            ->assertSee('Suresh')
+            ->assertSee('Pending Gopal')
+            ->assertSee('router.project-osrm.org');
+    }
+
+    public function test_demo_seeder_is_idempotent_and_populates_kumar_early_case(): void
+    {
+        $this->admin();
+        $this->seed(LocationReportDemoSeeder::class);
+        $this->seed(LocationReportDemoSeeder::class);
+
+        $this->assertEquals(1, Customer::where('customer_code', 'DEMO-LOC-001')->count());
+
+        $report = app(TodayCollectionReportService::class)->generate(today()->toDateString());
+        $kumarStop = collect($report['timeline'])->firstWhere('customer_name', 'Kumar');
+
+        $this->assertNotNull($kumarStop);
+        $this->assertEquals('11:30 AM', $kumarStop['previous_time']);
+        $this->assertEquals('11:00 AM', $kumarStop['collected_time']);
+        $this->assertEquals('30 mins early', $kumarStop['punctuality']['label']);
+        $this->assertGreaterThanOrEqual(2, count($report['pending_markers']));
+    }
+
+    public function test_entry_location_auto_maps_unmapped_customer_but_never_overwrites_existing_permanent_location(): void
+    {
+        $txnService = app(TransactionService::class);
+
+        // Case 1: Customer has no permanent location yet -> auto-map from entry
+        $unmapped = Customer::factory()->create([
+            'name'      => 'Unmapped Party',
+            'latitude'  => null,
+            'longitude' => null,
+        ]);
+
+        $txn1 = $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $unmapped->id,
+            'transaction_type' => 'payment',
+            'amount'           => 250,
+            'transaction_date' => today()->toDateString(),
+            'collector_lat'    => '13.05550000',
+            'collector_lng'    => '80.24440000',
+        ]);
+
+        $unmapped->refresh();
+        $this->assertEquals('13.05550000', $unmapped->latitude);
+        $this->assertEquals('80.24440000', $unmapped->longitude);
+        $this->assertEquals('13.05550000', $txn1->collector_lat);
+        $this->assertEquals('80.24440000', $txn1->collector_lng);
+
+        // Case 2: Customer already has permanent location -> keep customer location, store new coords only on entry
+        $mapped = Customer::factory()->create([
+            'name'      => 'Mapped Party',
+            'latitude'  => 13.04180000,
+            'longitude' => 80.23410000,
+        ]);
+
+        $txn2 = $txnService->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $mapped->id,
+            'transaction_type' => 'payment',
+            'amount'           => 300,
+            'transaction_date' => today()->toDateString(),
+            'collector_lat'    => '13.09990000',
+            'collector_lng'    => '80.29990000',
+        ]);
+
+        $mapped->refresh();
+        $this->assertEquals('13.04180000', $mapped->latitude);
+        $this->assertEquals('80.23410000', $mapped->longitude);
+        $this->assertEquals('13.09990000', $txn2->collector_lat);
+        $this->assertEquals('80.29990000', $txn2->collector_lng);
+    }
+}

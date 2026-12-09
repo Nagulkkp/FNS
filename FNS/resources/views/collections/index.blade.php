@@ -3,6 +3,12 @@
 
 @section('content')
     <x-page-header title="Daily Collection" subtitle="Record collections grouped by area" icon="bi-cash-coin">
+        <button type="button" id="gpsTrackBtn" class="btn btn-outline-secondary btn-sm" title="Enable/refresh collector GPS tracking">
+            <i class="bi bi-geo-alt me-1"></i> <span id="gpsTrackLabel">GPS Off</span>
+        </button>
+        <a href="{{ route('reports.today-collections') }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-geo-alt me-1"></i> Today's Route &amp; Map
+        </a>
         <a href="{{ route('loans.create') }}" class="btn btn-brand btn-sm">
             <i class="bi bi-plus-lg me-1"></i> New Loan
         </a>
@@ -719,6 +725,59 @@
     var gtPaid      = document.querySelector('.grand-total-paid');
     var gtRemaining = document.querySelector('.grand-total-remaining');
 
+    // ── Non-blocking collector GPS cache (auto-attaches if permitted; button enables on-demand) ──
+    var collectorCoords = null;
+    var gpsBtn   = document.getElementById('gpsTrackBtn');
+    var gpsLabel = document.getElementById('gpsTrackLabel');
+
+    function setGpsUi(state) {
+        if (!gpsBtn || !gpsLabel) return;
+        gpsBtn.classList.remove('btn-outline-secondary', 'btn-outline-success', 'btn-outline-danger');
+        if (state === 'on') {
+            gpsBtn.classList.add('btn-outline-success');
+            gpsLabel.textContent = 'GPS Ready';
+        } else if (state === 'denied') {
+            gpsBtn.classList.add('btn-outline-danger');
+            gpsLabel.textContent = 'GPS Blocked';
+        } else {
+            gpsBtn.classList.add('btn-outline-secondary');
+            gpsLabel.textContent = 'Enable GPS';
+        }
+    }
+
+    function refreshCollectorGps(showAlert) {
+        if (!navigator.geolocation) {
+            if (showAlert) alert('Geolocation is not supported by this browser.');
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(function (pos) {
+            collectorCoords = {
+                lat: pos.coords.latitude.toFixed(8),
+                lng: pos.coords.longitude.toFixed(8)
+            };
+            setGpsUi('on');
+        }, function (err) {
+            setGpsUi(err && err.code === 1 ? 'denied' : 'off');
+            if (showAlert) alert('Could not get GPS location. Make sure site uses HTTPS and Location is allowed.');
+        }, { enableHighAccuracy: true, timeout: 6000, maximumAge: 120000 });
+    }
+
+    gpsBtn && gpsBtn.addEventListener('click', function () { refreshCollectorGps(true); });
+
+    if (navigator.geolocation && navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: 'geolocation' }).then(function (res) {
+            if (res.state === 'granted') {
+                refreshCollectorGps(false);
+            } else if (res.state === 'denied') {
+                setGpsUi('denied');
+            } else {
+                setGpsUi('off');
+            }
+        }).catch(function () { setGpsUi('off'); });
+    } else {
+        setGpsUi('off');
+    }
+
     // ── Inline collection forms ───────────────────────────────────
     function initCollectForms() {
         document.querySelectorAll('.collect-form:not([data-collect-bound])').forEach(function (form) {
@@ -733,6 +792,10 @@
                 var body = new FormData();
                 body.append('amount', amount);
                 body.append('payment_method', 'cash');
+                if (collectorCoords) {
+                    body.append('collector_lat', collectorCoords.lat);
+                    body.append('collector_lng', collectorCoords.lng);
+                }
 
                 fetch(form.dataset.action, {
                     method:  'POST',

@@ -40,7 +40,16 @@
             data-today-given="{{ $todayGiven }}"
             class="{{ trim($rowClass) }}">
             <td class="col-sticky coll-cell-cust" data-label="Customer">
-                <a href="{{ route('customers.show', $loan->customer_id) }}" class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
+                <div class="d-flex align-items-center gap-1">
+                    <a href="{{ route('customers.show', $loan->customer_id) }}" class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
+                    @if($loan->customer?->latitude && $loan->customer?->longitude)
+                        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $loan->customer->latitude }},{{ $loan->customer->longitude }}"
+                           target="_blank" rel="external noopener" data-no-pjax
+                           class="text-primary small ms-1" title="Navigate to {{ party_name($loan->customer) }}">
+                            <i class="bi bi-cursor-fill"></i>
+                        </a>
+                    @endif
+                </div>
                 <div class="small text-muted">
                     <a href="{{ route('loans.show', $loan) }}" class="text-muted text-decoration-none">{{ $loan->ledger_no }}</a>
                     · {{ ucfirst($loan->collection_type ?? 'daily') }}

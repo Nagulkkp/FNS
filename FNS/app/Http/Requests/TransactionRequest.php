@@ -24,6 +24,9 @@ class TransactionRequest extends FormRequest
             'payment_method' => ['required', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
             'transaction_date' => ['required', 'date', 'before_or_equal:today'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'collected_at' => ['nullable', 'date'],
+            'collector_lat' => ['nullable', 'numeric', 'min:-90', 'max:90'],
+            'collector_lng' => ['nullable', 'numeric', 'min:-180', 'max:180'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

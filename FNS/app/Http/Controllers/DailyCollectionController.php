@@ -212,6 +212,8 @@ class DailyCollectionController extends Controller
             'amount'           => ['required', 'numeric', 'min:0.01', 'max:99999999'],
             'payment_method'   => ['nullable', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
             'transaction_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'collector_lat'    => ['nullable', 'numeric', 'min:-90', 'max:90'],
+            'collector_lng'    => ['nullable', 'numeric', 'min:-180', 'max:180'],
         ]);
 
         $this->loanService->recordCollection($loan, $data);

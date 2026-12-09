@@ -49,6 +49,7 @@ class TransactionController extends Controller
         // Per-entry historical ledger balance as of each transaction, so closing
         // a loan shows ₹0.00 / Settled on that row even if a new loan follows.
         $loanBalanceMap = $this->ledgerService->entryBalanceMap($transactions->items());
+        Transaction::preloadPunctuality($transactions->items());
 
         return view('transactions.index', compact('transactions', 'areas', 'loanBalanceMap'));
     }

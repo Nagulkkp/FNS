@@ -38,11 +38,31 @@ class TransactionService
                 'amount' => $data['amount'],
                 'payment_method' => $data['payment_method'] ?? 'cash',
                 'transaction_date' => $data['transaction_date'] ?? now()->toDateString(),
+                'collected_at' => $data['collected_at'] ?? now(),
+                'collector_lat' => $data['collector_lat'] ?? null,
+                'collector_lng' => $data['collector_lng'] ?? null,
                 'note' => $data['note'] ?? null,
                 'is_active' => $data['is_active'] ?? true,
                 'created_by' => $data['created_by'] ?? auth()->id(),
                 'pdf_import_id' => $data['pdf_import_id'] ?? null,
             ]);
+
+            // If the customer has no permanent location mapped yet, auto-populate it
+            // from this entry's collector GPS. Once mapped, never overwrite it.
+            if (
+                $ledger->ledger_type === 'customer'
+                && $ledger->customer_id
+                && $transaction->collector_lat !== null
+                && $transaction->collector_lng !== null
+            ) {
+                $customer = $ledger->customer;
+                if ($customer && ($customer->latitude === null || $customer->longitude === null)) {
+                    $customer->update([
+                        'latitude'  => $transaction->collector_lat,
+                        'longitude' => $transaction->collector_lng,
+                    ]);
+                }
+            }
 
             $this->ledgerService->recalculate($ledger->fresh());
 
@@ -61,6 +81,9 @@ class TransactionService
                 'amount' => $data['amount'] ?? $transaction->amount,
                 'payment_method' => $data['payment_method'] ?? $transaction->payment_method,
                 'transaction_date' => $data['transaction_date'] ?? $transaction->transaction_date,
+                'collected_at' => $data['collected_at'] ?? $transaction->collected_at,
+                'collector_lat' => array_key_exists('collector_lat', $data) ? $data['collector_lat'] : $transaction->collector_lat,
+                'collector_lng' => array_key_exists('collector_lng', $data) ? $data['collector_lng'] : $transaction->collector_lng,
                 'note' => $data['note'] ?? $transaction->note,
                 'is_active' => array_key_exists('is_active', $data) ? $data['is_active'] : $transaction->is_active,
             ]);

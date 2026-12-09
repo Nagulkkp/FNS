@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Customer;
+use App\Models\Transaction;
+use Carbon\Carbon;
+
+class TodayCollectionReportService
+{
+    /**
+     * Build the chronological collection route, punctuality comparison,
+     * Haversine distance fallback, and pending mapped customer markers
+     * for the given date (defaults to today) and optional area filter.
+     */
+    public function generate(?string $date = null, ?int $areaId = null): array
+    {
+        $selectedDate = $date ? Carbon::parse($date)->toDateString() : today()->toDateString();
+
+        $collections = Transaction::query()
+            ->with(['ledger.customer.area'])
+            ->active()
+            ->ofType('payment')
+            ->excludeHidden()
+            ->whereHas('ledger', function ($q) use ($areaId) {
+                $q->where('ledger_type', 'customer')
+                    ->whereNotNull('customer_id')
+                    ->when($areaId, fn ($lq) => $lq->whereHas('customer', fn ($c) => $c->where('area_id', $areaId)));
+            })
+            ->whereDate('transaction_date', $selectedDate)
+            ->orderByRaw('COALESCE(collected_at, created_at) ASC')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        // Preload previous collection punctuality in a single query.
+        Transaction::preloadPunctuality($collections);
+
+        $timeline = [];
+        $mappedStops = [];
+        $collectedCustomerIds = [];
+        $prevMappedLat = null;
+        $prevMappedLng = null;
+        $totalHaversineKm = 0.0;
+        $mappedLegIdx = 0;
+
+        foreach ($collections as $index => $txn) {
+            $customer = $txn->ledger?->customer;
+            if (! $customer) {
+                continue;
+            }
+
+            $collectedCustomerIds[] = $customer->id;
+            $punctuality = $txn->punctuality;
+            $hasLocation = $customer->hasLocation();
+
+            $distanceFromPrev = null;
+            $currentLegIndex = null;
+
+            if ($hasLocation) {
+                $lat = (float) $customer->latitude;
+                $lng = (float) $customer->longitude;
+
+                if ($prevMappedLat !== null && $prevMappedLng !== null) {
+                    $distanceFromPrev = self::haversineKm($prevMappedLat, $prevMappedLng, $lat, $lng);
+                    $totalHaversineKm += $distanceFromPrev;
+                    $currentLegIndex = $mappedLegIdx;
+                    $mappedLegIdx++;
+                }
+
+                $prevMappedLat = $lat;
+                $prevMappedLng = $lng;
+            }
+
+            $stop = [
+                'visit_order'           => count($timeline) + 1,
+                'transaction_id'        => $txn->id,
+                'transaction_no'        => $txn->transaction_no,
+                'amount'                => (float) $txn->amount,
+                'amount_formatted'      => money($txn->amount),
+                'payment_method'        => $txn->payment_method,
+                'customer_id'           => $customer->id,
+                'customer_name'         => party_name($customer),
+                'customer_code'         => $customer->customer_code,
+                'phone'                 => $customer->phone,
+                'area_code'             => $customer->area?->code,
+                'landmark'              => $customer->landmark,
+                'has_location'          => $hasLocation,
+                'latitude'              => $hasLocation ? (float) $customer->latitude : null,
+                'longitude'             => $hasLocation ? (float) $customer->longitude : null,
+                'navigation_url'        => $customer->navigation_url,
+                'profile_url'           => route('customers.show', $customer),
+                'edit_url'              => route('customers.edit', $customer),
+                'collected_time'        => $punctuality['current_time'] ?? $txn->effectiveCollectedAt()->format('h:i A'),
+                'previous_time'         => $punctuality['previous_time'] ?? null,
+                'previous_date'         => $punctuality['previous_date'] ?? null,
+                'punctuality'           => $punctuality,
+                'distance_from_prev_km' => $distanceFromPrev,
+                'mapped_leg_index'      => $currentLegIndex,
+                'collector_lat'         => $txn->collector_lat !== null ? (float) $txn->collector_lat : null,
+                'collector_lng'         => $txn->collector_lng !== null ? (float) $txn->collector_lng : null,
+            ];
+
+            $timeline[] = $stop;
+
+            if ($hasLocation) {
+                $mappedStops[] = $stop;
+            }
+        }
+
+        $collectedCustomerIds = array_values(array_unique($collectedCustomerIds));
+
+        $pendingCustomers = Customer::query()
+            ->with('area')
+            ->active()
+            ->visible()
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->when(! empty($collectedCustomerIds), fn ($q) => $q->whereNotIn('id', $collectedCustomerIds))
+            ->when($areaId, fn ($q) => $q->where('area_id', $areaId))
+            ->where(function ($q) {
+                $q->where('current_balance', '>', 0.009)
+                    ->orWhereHas('ledgers', fn ($l) => $l->where('is_loan', true)
+                        ->where('status', 'active')
+                        ->where('balance_amount', '>', 0.009));
+            })
+            ->orderBy('name')
+            ->get();
+
+        $pendingMarkers = $pendingCustomers->map(fn (Customer $c) => [
+            'customer_id'       => $c->id,
+            'customer_name'     => party_name($c),
+            'customer_code'     => $c->customer_code,
+            'phone'             => $c->phone,
+            'area_code'         => $c->area?->code,
+            'landmark'          => $c->landmark,
+            'latitude'          => (float) $c->latitude,
+            'longitude'         => (float) $c->longitude,
+            'balance'           => (float) $c->current_balance,
+            'balance_formatted' => money($c->current_balance),
+            'navigation_url'    => $c->navigation_url,
+            'profile_url'       => route('customers.show', $c),
+        ])->values()->all();
+
+        return [
+            'date'              => $selectedDate,
+            'area_id'           => $areaId,
+            'total_collected'   => round((float) $collections->sum('amount'), 2),
+            'customers_visited' => count($collectedCustomerIds),
+            'entries_count'     => count($timeline),
+            'total_distance_km' => round($totalHaversineKm, 2),
+            'timeline'          => $timeline,
+            'mapped_stops'      => $mappedStops,
+            'pending_markers'   => $pendingMarkers,
+        ];
+    }
+
+    /**
+     * Calculate great-circle distance in kilometers between two coordinates.
+     */
+    public static function haversineKm(float $lat1, float $lng1, float $lat2, float $lng2): float
+    {
+        $earthRadiusKm = 6371.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+
+        $a = sin($dLat / 2) * sin($dLat / 2)
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+            * sin($dLng / 2) * sin($dLng / 2);
+
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
+        return round($earthRadiusKm * $c, 2);
+    }
+}

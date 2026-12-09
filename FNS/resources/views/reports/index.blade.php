@@ -3,7 +3,11 @@
 
 @section('content')
 
-<x-page-header title="Reports" subtitle="Period-wise transaction summary and exports" icon="bi-file-bar-graph" />
+<x-page-header title="Reports" subtitle="Period-wise transaction summary and exports" icon="bi-file-bar-graph">
+    <a href="{{ route('reports.today-collections') }}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-geo-alt me-1"></i> Today's Route &amp; Map
+    </a>
+</x-page-header>
 
 {{-- ── Compact filter bar ─────────────────────────────────────────────────── --}}
 <form method="GET" id="reportFilterForm" class="khata-filter-area mb-3">

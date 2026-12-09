@@ -3,6 +3,13 @@
 
 @section('content')
     <x-page-header title="Customer Profile" :subtitle="$customer->customer_code" icon="bi-person-circle">
+        @if($customer->latitude && $customer->longitude)
+            <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
+               target="_blank" rel="external noopener" data-no-pjax
+               class="btn btn-primary btn-sm">
+                <i class="bi bi-cursor-fill me-1"></i> Navigate
+            </a>
+        @endif
         <a href="{{ route('customers.edit', $customer) }}" class="btn btn-soft btn-sm">
             <i class="bi bi-pencil me-1"></i> Edit
         </a>
@@ -38,12 +45,27 @@
                             <p class="mb-1"><i class="bi bi-person-check text-success"></i> Ref: <strong>{{ $customer->referred_by }}</strong></p>
                         @endif
                         <p class="mb-1"><i class="bi bi-geo-alt"></i> {{ $customer->address ?? '—' }}</p>
+                        @if($customer->landmark)
+                            <p class="mb-1"><i class="bi bi-signpost-split text-primary"></i> Landmark: <strong>{{ $customer->landmark }}</strong></p>
+                        @endif
                         @if($customer->latitude && $customer->longitude)
-                            <p class="mb-0">
-                                <a href="https://www.google.com/maps?q={{ $customer->latitude }},{{ $customer->longitude }}"
-                                   target="_blank" class="text-decoration-none small">
-                                    <i class="bi bi-map-fill text-danger"></i>
-                                    View on Google Maps
+                            <p class="mb-0 mt-2 d-flex align-items-center gap-2 flex-wrap">
+                                <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
+                                   target="_blank" rel="external noopener" data-no-pjax
+                                   class="btn btn-primary btn-sm">
+                                    <i class="bi bi-cursor-fill me-1"></i> Navigate
+                                </a>
+                                <a href="{{ route('customers.edit', $customer) }}" class="btn btn-soft btn-sm" title="Change Permanent Location">
+                                    <i class="bi bi-geo-alt"></i> Edit Pin
+                                </a>
+                                <span class="text-muted" style="font-size:.72rem">
+                                    {{ number_format((float) $customer->latitude, 5) }}, {{ number_format((float) $customer->longitude, 5) }}
+                                </span>
+                            </p>
+                        @else
+                            <p class="mb-0 mt-2">
+                                <a href="{{ route('customers.edit', $customer) }}" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-geo-alt me-1"></i> Add Permanent Location
                                 </a>
                             </p>
                         @endif
@@ -338,7 +360,10 @@
                                                     </form>
                                                 </div>
                                             </div>
-                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span> · {{ $txn->created_at->diffForHumans() }}</div>
+                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span></div>
+                                            @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                                <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
+                                            @endif
                                             @if($txn->note)
                                                 <div class="small text-truncate mt-1">{{ $txn->note }}</div>
                                             @endif
@@ -376,10 +401,15 @@
                                             <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}">
                                                 <td class="small" data-sort-val="{{ $txn->transaction_date->format('Y-m-d') }}">{{ $txn->transaction_date->format('d M Y') }}</td>
                                                 <td class="small text-muted">{{ $txn->transaction_no }}</td>
-                                                <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
+                                                <td>
+                                                    <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span>
+                                                    @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                                        <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
+                                                    @endif
+                                                </td>
                                                 <td class="small">{{ $txn->note ?? '—' }}</td>
                                                 <td class="text-end fw-semibold" data-sort-val="{{ $txn->amount }}">{{ money($txn->amount) }}</td>
-                                                <td class="small text-muted" data-sort-val="{{ $txn->created_at->timestamp }}">{{ $txn->created_at->diffForHumans() }}</td>
+                                                <td class="small text-muted" data-sort-val="{{ ($txn->collected_at ?? $txn->created_at)->timestamp }}">{{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}</td>
                                                 <td class="text-end">
                                                     <div class="d-flex gap-1 justify-content-end">
                                                         <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"

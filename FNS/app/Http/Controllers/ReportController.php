@@ -6,13 +6,17 @@ use App\Exports\ReportExport;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Services\ReportService;
+use App\Services\TodayCollectionReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ReportController extends Controller
 {
-    public function __construct(private ReportService $service) {}
+    public function __construct(
+        private ReportService $service,
+        private TodayCollectionReportService $todayCollectionReportService,
+    ) {}
 
     public function index(Request $request)
     {
@@ -66,5 +70,17 @@ class ReportController extends Controller
             new ReportExport($report),
             'report-' . $report['from'] . '-to-' . $report['to'] . '.xlsx'
         );
+    }
+
+    public function todayCollections(Request $request)
+    {
+        $report = $this->todayCollectionReportService->generate(
+            $request->input('date'),
+            $request->filled('area_id') ? (int) $request->area_id : null,
+        );
+
+        $areas = Area::allOrdered();
+
+        return view('reports.today_collections', compact('report', 'areas'));
     }
 }

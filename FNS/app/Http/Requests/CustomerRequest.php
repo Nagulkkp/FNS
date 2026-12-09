@@ -27,6 +27,7 @@ class CustomerRequest extends FormRequest
             'referred_by'     => ['nullable', 'string', 'max:100'],
             'latitude'        => ['nullable', 'numeric', 'min:-90', 'max:90'],
             'longitude'       => ['nullable', 'numeric', 'min:-180', 'max:180'],
+            'landmark'        => ['nullable', 'string', 'max:255'],
         ];
     }
 

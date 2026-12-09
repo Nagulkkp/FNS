@@ -273,6 +273,7 @@ class CustomerController extends Controller
 
         $inactiveCount = $allTxns->where('is_active', false)->count();
         $transactions  = $allTxns->where('is_active', true)->values();
+        Transaction::preloadPunctuality($transactions);
 
         // Derive live balance & per-loan last collection in memory (avoids 5 duplicate queries)
         $credits  = 0.0;
@@ -411,12 +412,22 @@ class CustomerController extends Controller
                 'transactions.transaction_type',
                 'transactions.amount',
                 'transactions.transaction_date',
+                'transactions.collected_at',
                 'transactions.note',
                 'transactions.created_at',
             ])
             ->orderBy('transaction_date')
             ->orderBy('id')
             ->get();
+
+        $ledgerIds = $allTxns->pluck('ledger_id')->unique()->all();
+        $ledgerMap = empty($ledgerIds)
+            ? collect()
+            : $customer->ledgers()->whereIn('id', $ledgerIds)->get()->keyBy('id');
+        foreach ($allTxns as $t) {
+            $t->setRelation('ledger', $ledgerMap->get($t->ledger_id));
+        }
+        Transaction::preloadPunctuality($allTxns);
 
         $runningBalance = (float) $customer->opening_balance;
         $balanceMap     = [];

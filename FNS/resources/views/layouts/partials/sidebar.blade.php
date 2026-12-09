@@ -21,7 +21,8 @@
             <li><a class="nav-link {{ request()->routeIs('reminders.*') ? 'active' : '' }}" href="{{ route('reminders.index') }}"><i class="bi bi-bell"></i> Reminders</a></li>
 
             <li class="nav-section">Insights</li>
-            <li><a class="nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}" href="{{ route('reports.index') }}"><i class="bi bi-bar-chart"></i> Reports</a></li>
+            <li><a class="nav-link {{ request()->routeIs('reports.today-collections') ? 'active' : '' }}" href="{{ route('reports.today-collections') }}"><i class="bi bi-geo-alt"></i> Collection Route</a></li>
+            <li><a class="nav-link {{ request()->routeIs('reports.index') ? 'active' : '' }}" href="{{ route('reports.index') }}"><i class="bi bi-bar-chart"></i> Reports</a></li>
             <li><a class="nav-link {{ request()->routeIs('customers.report') ? 'active' : '' }}" href="{{ route('customers.report') }}"><i class="bi bi-people-fill"></i> Customer Report</a></li>
 
             @if($isAdmin)

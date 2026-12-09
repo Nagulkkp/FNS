@@ -82,6 +82,18 @@
                         <label class="form-label">Note</label>
                         <input type="text" name="note" value="{{ old('note') }}" class="form-control" placeholder="Optional note">
                     </div>
+                    <div class="col-12">
+                        <input type="hidden" name="collector_lat" id="collectorLatInput" value="{{ old('collector_lat') }}">
+                        <input type="hidden" name="collector_lng" id="collectorLngInput" value="{{ old('collector_lng') }}">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" id="captureCollectorGpsBtn" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-geo-alt me-1"></i> Capture My GPS Location
+                            </button>
+                            <span id="collectorGpsStatus" class="small text-muted">
+                                Optional: records collector coordinates when logging a payment.
+                            </span>
+                        </div>
+                    </div>
                 </div>
                 <div class="mt-4 d-flex gap-2">
                     <button class="btn btn-brand">Save Transaction</button>
@@ -146,6 +158,28 @@
     custSel && custSel.addEventListener('change', populateLedgers);
     txnTypeSel && txnTypeSel.addEventListener('change', populateLedgers);
     toggleParty();
+
+    // Optional collector GPS capture
+    const gpsBtn = document.getElementById('captureCollectorGpsBtn');
+    const gpsStatus = document.getElementById('collectorGpsStatus');
+    const cLat = document.getElementById('collectorLatInput');
+    const cLng = document.getElementById('collectorLngInput');
+    function fillGps(silent) {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(function (pos) {
+            if (cLat) cLat.value = pos.coords.latitude.toFixed(8);
+            if (cLng) cLng.value = pos.coords.longitude.toFixed(8);
+            if (gpsStatus) gpsStatus.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>GPS captured (' + cLat.value + ', ' + cLng.value + ')</span>';
+        }, function () {
+            if (!silent && gpsStatus) gpsStatus.innerHTML = '<span class="text-danger">Unable to retrieve GPS location.</span>';
+        }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+    }
+    gpsBtn && gpsBtn.addEventListener('click', function () { fillGps(false); });
+    if (navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: 'geolocation' }).then(function (res) {
+            if (res.state === 'granted') fillGps(true);
+        }).catch(function () {});
+    }
 })();
 </script>
 @endpush

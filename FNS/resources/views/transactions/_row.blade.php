@@ -31,8 +31,17 @@
                     @endunless
                 </div>
                 <div style="font-size:.7rem;color:#9ca3af;line-height:1.4">
-                    {{ $txn->transaction_date->format('d M Y') }} · {{ $txn->transaction_no }}
+                    {{ $txn->transaction_date->format('d M Y') }}
+                    @if($txn->transaction_type === 'payment' && ($txn->collected_at || $txn->created_at))
+                        · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}
+                    @endif
+                    · {{ $txn->transaction_no }}
                 </div>
+                @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                    <div class="mt-1">
+                        <x-punctuality-badge :punctuality="$txn->punctuality" />
+                    </div>
+                @endif
                 @if($txn->ledger->is_loan)
                     @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                     <div style="font-size:.68rem;line-height:1.4">
