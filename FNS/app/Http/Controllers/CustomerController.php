@@ -560,6 +560,7 @@ class CustomerController extends Controller
                 'transactions.ledger_id',
                 'transactions.transaction_no',
                 'transactions.transaction_type',
+                'transactions.payment_method',
                 'transactions.amount',
                 'transactions.transaction_date',
                 'transactions.collected_at',

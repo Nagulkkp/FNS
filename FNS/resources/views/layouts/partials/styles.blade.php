@@ -1409,8 +1409,9 @@
         display: none;
     }
     .btn-pill--compact-icon {
-        width: 30px;
-        height: 30px;
+        width: 28px;
+        min-width: 28px;
+        height: 28px;
         padding: 0;
         justify-content: center;
     }
@@ -1446,5 +1447,51 @@
             width: 36px;
             height: 36px;
         }
+    }
+
+    /* ─── Customer Split-Pane Detail Panel Alignment ─────────── */
+    .cust-panel-net-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .75rem 1.25rem;
+        padding: .85rem 1.25rem;
+        background: #fff;
+        border-bottom: 1px solid #e2e8f0;
+        flex-shrink: 0;
+    }
+    .cust-panel-net-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: .45rem;
+    }
+    .cust-panel-grid {
+        display: grid;
+        grid-template-columns: minmax(145px, 1.3fr) 82px 82px 96px;
+        gap: .65rem;
+        align-items: center;
+        padding: .7rem 1.25rem;
+        border-bottom: 1px solid #f1f5f9;
+        background: #fff;
+    }
+    .cust-panel-grid--head {
+        background: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        padding-top: .5rem;
+        padding-bottom: .5rem;
+        flex-shrink: 0;
+    }
+    .cust-panel-grid--row:hover { background: #f8fafc; }
+    .cust-panel-col-ref { display: none; min-width: 0; }
+    .cust-panel-inline-ref { display: flex; }
+
+    @media (min-width: 1200px) {
+        .cust-panel-grid {
+            grid-template-columns: minmax(160px, 1.25fr) minmax(130px, 1fr) minmax(78px, auto) minmax(84px, auto) 98px;
+        }
+        .cust-panel-col-ref { display: block; }
+        .cust-panel-inline-ref { display: none !important; }
     }
 </style>
