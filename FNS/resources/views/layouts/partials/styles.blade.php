@@ -738,8 +738,10 @@
     @media (max-width: 767.98px) {
         .compact-filter-panel {
             position: fixed;
-            left: 0;
-            right: 0;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
             bottom: 0;
             border-radius: 1.25rem 1.25rem 0 0;
             padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
@@ -1054,25 +1056,32 @@
         .table > :not(caption) > * > * { padding: .5rem .65rem; }
         .table thead th { font-size: .65rem; }
 
-        /* Touch-friendly controls */
+        /* Touch-friendly controls (>= 42-44px on mobile; keep compact popover/table icon pills clean) */
         .form-control-sm,
-        .form-select-sm { min-height: 34px; }
-        .btn-sm { min-height: 34px; padding: .3rem .65rem; }
-        .btn-icon { width: 34px; height: 34px; }
+        .form-select-sm { min-height: 44px; font-size: 16px; }
+        .btn-sm:not(.btn-icon):not(.coll-entry-edit):not(.coll-entry-del):not(.coll-entry-save):not(.coll-entry-cancel) {
+            min-height: 42px; padding: .4rem .75rem;
+            display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+        }
+        .khata-search-row .btn,
+        .compact-filter-popover > div .btn-sm { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+        .map-overlay-search .form-control,
+        .map-overlay-search .btn { min-height: 42px !important; height: 42px !important; }
+        .btn-icon { width: 38px; height: 38px; }
 
         .card { border-radius: .75rem; }
         .metric-grid { grid-template-columns: 1fr; }
 
         .khata-filter-area { padding: .65rem .75rem; }
-        .khata-filter-inline { gap: .4rem; }
+        .khata-filter-inline { gap: .45rem; }
         .khata-filter-inline .form-select,
         .khata-filter-inline .form-control {
             max-width: none !important;
             flex: 1 1 calc(50% - .25rem);
             min-width: 120px;
-            min-height: 36px;
-            font-size: .82rem;
-            padding: .3rem .65rem;
+            min-height: 44px;
+            font-size: 16px;
+            padding: .35rem .7rem;
         }
     }
 

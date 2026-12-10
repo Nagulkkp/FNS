@@ -140,7 +140,7 @@
                 <div class="map-overlay-search">
                     <div class="input-group input-group-sm">
                         <input type="text" id="routeMapSearchInput" class="form-control ps-3"
-                               placeholder="Search street, area, landmark…">
+                               placeholder="Search place or area…">
                         <button type="button" id="routeMapSearchBtn" class="btn btn-brand btn-sm px-3" style="border-radius:0 9999px 9999px 0">
                             <x-lucide name="search" size="16" />
                         </button>
