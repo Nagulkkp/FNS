@@ -38,13 +38,20 @@
         <div class="khata-totals">
             <div class="khata-total-item">
                 <span class="khata-total-label">You'll Give</span>
-                <span class="khata-total-val text-danger" id="khataYoullGive">{{ money($youllGiveTotal) }}</span>
+                <span class="khata-total-val text-danger tabular-nums" id="khataYoullGive">{{ money($youllGiveTotal) }}</span>
                 <i class="bi bi-arrow-down-left text-danger" style="font-size:.8rem"></i>
             </div>
             <div class="khata-total-item">
                 <span class="khata-total-label">You'll Get</span>
-                <span class="khata-total-val text-success" id="khataYoullGet">{{ money($youllGetTotal) }}</span>
+                <span class="khata-total-val text-success tabular-nums" id="khataYoullGet">{{ money($youllGetTotal) }}</span>
                 <i class="bi bi-arrow-up-right text-success" style="font-size:.8rem"></i>
+            </div>
+            <div class="d-none d-xl-flex align-items-center gap-1 ms-2 preset-pills">
+                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request()->boolean('missing') ? 'is-active' : '' }}">All</a>
+                <a href="{{ route('customers.index', ['filter' => 'get']) }}" class="preset-pill {{ request('filter') === 'get' ? 'is-active' : '' }}">You'll Get</a>
+                <a href="{{ route('customers.index', ['filter' => 'give']) }}" class="preset-pill {{ request('filter') === 'give' ? 'is-active' : '' }}">You'll Give</a>
+                <a href="{{ route('customers.index', ['filter' => 'settled']) }}" class="preset-pill {{ request('filter') === 'settled' ? 'is-active' : '' }}">Settled</a>
+                <a href="{{ route('customers.index', ['missing' => 1]) }}" class="preset-pill {{ request()->boolean('missing') ? 'is-active' : '' }}">Missing</a>
             </div>
             <a href="{{ route('reports.index') }}" class="btn btn-outline-secondary btn-sm ms-auto khata-report-btn">
                 <i class="bi bi-file-bar-graph me-1"></i> View Report
@@ -169,6 +176,8 @@
         <div class="khata-col-header" id="khataColHeader">
             <span style="width:40px;flex-shrink:0"></span>
             <span class="px-2">Customer</span>
+            <span>Area / Route</span>
+            <span>Contact &amp; Mode</span>
             <span class="text-center">Signal</span>
             <span class="text-end">Given</span>
             <span class="text-end">Collected</span>
@@ -234,8 +243,8 @@
 
 /* ── Left panel ─────────────────────────────────────────── */
 .khata-list-col {
-    width: 380px;
-    min-width: 280px;
+    width: 410px;
+    min-width: 300px;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -409,11 +418,13 @@
         display: grid !important;
         grid-template-columns:
             40px
-            minmax(120px, 2fr)
-            minmax(56px,  1fr)
-            minmax(72px, 1.5fr)
-            minmax(72px, 1.5fr)
-            minmax(90px, 1.3fr);
+            minmax(160px, 2fr)
+            minmax(100px, 1fr)
+            minmax(105px, 1.05fr)
+            minmax(60px,  .7fr)
+            minmax(88px,  1.05fr)
+            minmax(88px,  1.05fr)
+            minmax(95px,  1.15fr);
         column-gap: .75rem;
         align-items: center;
     }
@@ -442,12 +453,14 @@
     .list-expanded .khata-customer-item.d-lg-flex {
         display: grid !important;
         grid-template-columns:
-            40px                  /* avatar        */
-            minmax(120px, 2fr)    /* name + date   */
-            minmax(56px,  1fr)    /* signal        */
-            minmax(72px, 1.5fr)   /* given         */
-            minmax(72px, 1.5fr)   /* collected     */
-            minmax(90px, 1.3fr);  /* balance       */
+            40px                    /* avatar         */
+            minmax(160px, 2fr)      /* name + date    */
+            minmax(100px, 1fr)      /* area / route   */
+            minmax(105px, 1.05fr)   /* phone & mode   */
+            minmax(60px,  .7fr)     /* signal         */
+            minmax(88px,  1.05fr)   /* given          */
+            minmax(88px,  1.05fr)   /* collected      */
+            minmax(95px,  1.15fr);  /* balance        */
         align-items: center;
         column-gap: .75rem;
     }

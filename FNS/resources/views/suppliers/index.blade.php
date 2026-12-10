@@ -16,6 +16,9 @@
         debitLabel="You'll Give"
         creditLabel="You'll Get"
         netLabel="Net Position"
+        debitHint="Payable to suppliers"
+        creditHint="Receivable from suppliers"
+        :netHint="$suppliers->total() . ' supplier record(s)'"
         class="mb-3" />
 
     <form method="GET" class="toolbar">
@@ -34,6 +37,14 @@
             </select>
             <button class="btn btn-brand btn-sm"><i class="bi bi-search me-1"></i>Search</button>
             <a href="{{ route('suppliers.index') }}" class="btn btn-soft btn-sm" title="Clear"><i class="bi bi-x-lg"></i></a>
+            <div class="d-none d-lg-flex align-items-center gap-2 ms-auto">
+                <div class="preset-pills">
+                    <a href="{{ route('suppliers.index') }}" class="preset-pill {{ !request('status') ? 'is-active' : '' }}">All</a>
+                    <a href="{{ route('suppliers.index', ['status' => 'active']) }}" class="preset-pill {{ request('status') === 'active' ? 'is-active' : '' }}">Active</a>
+                    <a href="{{ route('suppliers.index', ['status' => 'inactive']) }}" class="preset-pill {{ request('status') === 'inactive' ? 'is-active' : '' }}">Inactive</a>
+                </div>
+                <span class="period-summary-pill tabular-nums">{{ $suppliers->total() }} suppliers</span>
+            </div>
         </div>
     </form>
 
@@ -64,24 +75,36 @@
     {{-- Desktop Table (>= 768px) --}}
     <div class="d-none d-md-block card">
         <div class="table-responsive table-sticky table-sticky-page">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0 desktop-fixed-table">
+                <colgroup>
+                    <col style="width:24%">
+                    <col style="width:14%">
+                    <col style="width:12%">
+                    <col style="width:18%">
+                    <col style="width:12%">
+                    <col style="width:10%">
+                    <col style="width:10%">
+                </colgroup>
                 <thead class="table-light">
-                    <tr><th>Supplier</th><th>Phone</th><th>Code</th><th class="text-end">Balance</th><th>Status</th><th class="text-end">Actions</th></tr>
+                    <tr><th>Supplier</th><th>Phone</th><th>Code</th><th>Address / Notes</th><th class="text-end">Balance</th><th>Status</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody>
                     @forelse($suppliers as $supplier)
                         <tr>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
-                                    <span class="avatar">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
-                                    <div>
-                                        <a href="{{ route('suppliers.show', $supplier) }}" class="fw-semibold text-dark">{{ party_name($supplier) }}</a>
-                                        <div class="small text-muted">{{ $supplier->email ?? '—' }}</div>
+                                    <span class="avatar flex-shrink-0">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
+                                    <div class="min-w-0">
+                                        <a href="{{ route('suppliers.show', $supplier) }}" class="fw-semibold text-dark d-block text-truncate">{{ party_name($supplier) }}</a>
+                                        <div class="small text-muted text-truncate">{{ $supplier->email ?? '—' }}</div>
                                     </div>
                                 </div>
                             </td>
                             <td class="tabular-nums">{{ $supplier->phone }}</td>
                             <td class="small text-muted tabular-nums">{{ $supplier->supplier_code }}</td>
+                            <td>
+                                <div class="small text-muted text-truncate" title="{{ $supplier->address ?? '' }}">{{ $supplier->address ?: '—' }}</div>
+                            </td>
                             <td class="text-end fw-semibold tabular-nums {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
                             <td>
                                 <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
@@ -100,7 +123,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="p-0"><x-empty-state icon="truck" title="No suppliers found" subtitle="Add a supplier to track purchases and payouts." :actionUrl="route('suppliers.create')" actionLabel="Add Supplier" /></td></tr>
+                        <tr><td colspan="7" class="p-0"><x-empty-state icon="truck" title="No suppliers found" subtitle="Add a supplier to track purchases and payouts." :actionUrl="route('suppliers.create')" actionLabel="Add Supplier" /></td></tr>
                     @endforelse
                 </tbody>
             </table>

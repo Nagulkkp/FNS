@@ -11,6 +11,13 @@ class SettingRequest extends FormRequest
         return $this->user()?->can('manage-settings') ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('privacy_mode')) {
+            $this->merge(['privacy_mode' => $this->boolean('privacy_mode')]);
+        }
+    }
+
     public function rules(): array
     {
         return [

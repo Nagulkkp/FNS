@@ -15,13 +15,64 @@
         request('area_id'),
         $report['period'] === 'custom' ? 'custom' : null,
     ])->filter()->count();
+
+    $repTxns          = $report['transactions'] ?? collect();
+    $repTotalCount    = $repTxns->count();
+    $repCredits       = $repTxns->where('transaction_type', 'credit');
+    $repDebits        = $repTxns->where('transaction_type', 'debit');
+    $repPayments      = $repTxns->where('transaction_type', 'payment');
+    $repPayAndDebits  = $repTxns->whereIn('transaction_type', ['payment', 'debit']);
+
+    $repCashTotal     = (float) $repPayAndDebits->where('payment_method', 'cash')->sum('amount');
+    $repUpiTotal      = (float) $repPayAndDebits->where('payment_method', 'upi')->sum('amount');
+    $repOtherPayTotal = (float) $repPayAndDebits->whereNotIn('payment_method', ['cash', 'upi'])->sum('amount');
+
+    $repCashCount     = $repPayAndDebits->where('payment_method', 'cash')->count();
+    $repUpiCount      = $repPayAndDebits->where('payment_method', 'upi')->count();
+    $repCreditCount   = $repCredits->count();
+    $repDebitCount    = $repDebits->count();
+    $repCollectCount  = $repPayments->count();
+
+    $repAvgCredit     = $repCreditCount > 0 ? ((float) $report['credit_total'] / $repCreditCount) : 0;
+    $repCollectRatio  = (float) $report['credit_total'] > 0
+        ? min(100, round(((float) $report['collection_total'] / (float) $report['credit_total']) * 100))
+        : ((float) $report['collection_total'] > 0 ? 100 : 0);
+
+    $repFlowDenom     = max(0.01, $repCashTotal + $repUpiTotal + $repOtherPayTotal + (float) $report['credit_total']);
+    $repCashPct       = round(($repCashTotal / $repFlowDenom) * 100, 1);
+    $repUpiPct        = round(($repUpiTotal / $repFlowDenom) * 100, 1);
+    $repOtherPct      = round(($repOtherPayTotal / $repFlowDenom) * 100, 1);
+    $repCreditPct     = max(0, round(100 - $repCashPct - $repUpiPct - $repOtherPct, 1));
+
+    $repTopAreas = $repPayments
+        ->groupBy(fn ($t) => $t->ledger?->customer?->area?->code ?? 'Unassigned')
+        ->map(fn ($grp, $code) => ['label' => $code, 'amount' => (float) $grp->sum('amount'), 'count' => $grp->count()])
+        ->sortByDesc('amount')
+        ->take(3)
+        ->values();
+
+    $repTopParties = $repPayments
+        ->groupBy(fn ($t) => $t->ledger?->customer_id ?? ('s_' . ($t->ledger?->supplier_id ?? '0')))
+        ->map(function ($grp) {
+            $first = $grp->first();
+            $p = $first?->ledger?->customer ?? $first?->ledger?->supplier;
+            return ['name' => party_name($p), 'amount' => (float) $grp->sum('amount'), 'count' => $grp->count()];
+        })
+        ->sortByDesc('amount')
+        ->take(3)
+        ->values();
+
+    $lastMoStart = now()->subMonthNoOverflow()->startOfMonth()->toDateString();
+    $lastMoEnd   = now()->subMonthNoOverflow()->endOfMonth()->toDateString();
+    $isLastMonth = $report['period'] === 'custom' && ($report['from'] ?? '') === $lastMoStart && ($report['to'] ?? '') === $lastMoEnd;
+    $repAreaQ    = request('area_id') ? ['area_id' => request('area_id')] : [];
 @endphp
 <form method="GET" id="reportFilterForm"
       x-data="{ open: false, period: @js($report['period']) }"
       @keydown.escape.window="open = false"
       class="khata-filter-area mb-3 compact-filter-popover">
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <select name="period" x-model="period" class="form-select form-select-sm" style="width:140px;height:40px"
+    <div class="d-flex align-items-center gap-1 gap-md-2 flex-nowrap flex-md-wrap">
+        <select name="period" x-model="period" class="form-select form-select-sm flex-grow-1 flex-md-grow-0" style="min-width:96px;max-width:132px;height:40px"
                 @change="if (period !== 'custom') $el.form.requestSubmit(); else open = true;">
             @foreach(['daily'=>'Daily','weekly'=>'Weekly','monthly'=>'Monthly','custom'=>'Custom Range'] as $val=>$label)
                 <option value="{{ $val }}" @selected($report['period']===$val)>{{ $label }}</option>
@@ -29,26 +80,44 @@
         </select>
 
         <button type="button" @click="open = !open"
-                class="btn btn-soft btn-sm d-inline-flex align-items-center gap-1" style="height:40px">
+                class="btn btn-soft btn-sm d-inline-flex align-items-center justify-content-center gap-1 flex-shrink-0 px-2 px-md-3" style="height:40px">
             <i class="bi bi-sliders"></i>
-            <span>Filters</span>
+            <span class="d-none d-sm-inline">Filters</span>
             @if($repFilterCount > 0)
                 <span class="badge rounded-pill bg-success">{{ $repFilterCount }}</span>
             @endif
         </button>
 
-        <button class="btn btn-brand btn-sm" style="height:40px">
-            <i class="bi bi-funnel me-1"></i>Generate
+        <button class="btn btn-brand btn-sm flex-shrink-0 px-2 px-md-3" style="height:40px" title="Generate">
+            <i class="bi bi-funnel me-md-1"></i><span class="d-none d-sm-inline">Generate</span>
         </button>
-        <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm" title="Clear" style="height:40px">
+        <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm flex-shrink-0 px-2 px-md-3 d-inline-flex align-items-center" title="Clear" style="height:40px">
             <i class="bi bi-x-lg"></i>
         </a>
 
-        <div class="ms-auto d-flex gap-2" data-no-pjax>
-            <a href="{{ route('reports.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1" style="height:40px">
+        {{-- Desktop Quick Period Presets + Live Period Summary Pill --}}
+        <div class="d-none d-lg-flex align-items-center gap-2 ms-2 me-auto flex-wrap">
+            <div class="preset-pills">
+                <a href="{{ route('reports.index', array_merge($repAreaQ, ['period' => 'daily'])) }}"
+                   class="preset-pill {{ $report['period'] === 'daily' ? 'is-active' : '' }}">Today</a>
+                <a href="{{ route('reports.index', array_merge($repAreaQ, ['period' => 'weekly'])) }}"
+                   class="preset-pill {{ $report['period'] === 'weekly' ? 'is-active' : '' }}">This Week</a>
+                <a href="{{ route('reports.index', array_merge($repAreaQ, ['period' => 'monthly'])) }}"
+                   class="preset-pill {{ $report['period'] === 'monthly' ? 'is-active' : '' }}">This Month</a>
+                <a href="{{ route('reports.index', array_merge($repAreaQ, ['period' => 'custom', 'from' => $lastMoStart, 'to' => $lastMoEnd])) }}"
+                   class="preset-pill {{ $isLastMonth ? 'is-active' : '' }}">Last Month</a>
+            </div>
+            <span class="period-summary-pill tabular-nums">
+                <i class="bi bi-activity text-brand"></i>
+                {{ $repTotalCount }} entries &middot; Cash {{ $repCashCount }} · UPI {{ $repUpiCount }}
+            </span>
+        </div>
+
+        <div class="ms-auto d-flex gap-1 gap-md-2 flex-shrink-0" data-no-pjax>
+            <a href="{{ route('reports.pdf', request()->query()) }}" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1 px-2 px-md-3" style="height:40px" title="Export PDF">
                 <i class="bi bi-file-pdf"></i> <span class="d-none d-sm-inline">PDF</span>
             </a>
-            <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1" style="height:40px">
+            <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1 px-2 px-md-3" style="height:40px" title="Export Excel">
                 <i class="bi bi-file-excel"></i> <span class="d-none d-sm-inline">Excel</span>
             </a>
         </div>
@@ -94,13 +163,39 @@
 
 {{-- Period stats --}}
 <div class="summary-grid mb-3">
-    <x-summary-tile :value="money($report['credit_total'])"     label="Credit Total"     tone="danger"  icon="bi-arrow-up-circle" />
-    <x-summary-tile :value="money($report['debit_total'])"      label="Debit Total"      tone="warning" icon="bi-arrow-down-circle" />
-    <x-summary-tile :value="money($report['collection_total'])" label="Collection Total" tone="success" icon="bi-cash-coin" />
-    <x-summary-tile :value="money($report['balance_total'])"    label="Balance Total"    tone="brand"   icon="bi-wallet2" />
+    <x-summary-tile
+        :value="money($report['credit_total'])"
+        label="Credit Total"
+        tone="danger"
+        icon="bi-arrow-up-circle"
+        :hint="$repCreditCount . ' entries' . ($repCreditCount > 0 ? ' · Avg ' . money($repAvgCredit) : '')" />
+    <x-summary-tile
+        :value="money($report['debit_total'])"
+        label="Debit Total"
+        tone="warning"
+        icon="bi-arrow-down-circle"
+        :hint="$repDebitCount . ' adjustment(s)'" />
+    <x-summary-tile
+        :value="money($report['collection_total'])"
+        label="Collection Total"
+        tone="success"
+        icon="bi-cash-coin"
+        :hint="$repCollectCount . ' entries · Cash ' . money($repCashTotal) . ' · UPI ' . money($repUpiTotal)" />
+    <x-summary-tile
+        :value="money($report['balance_total'])"
+        label="Balance Total"
+        tone="brand"
+        icon="bi-wallet2"
+        :hint="'Collected ' . $repCollectRatio . '% vs Credit'"
+        :progress="$repCollectRatio" />
 </div>
 
 {{-- You'll Give / You'll Get / Net --}}
+@php
+    $balCollectRatio = ($youllGive + $youllGet) > 0
+        ? min(100, round(($youllGet / ($youllGive + $youllGet)) * 100))
+        : 100;
+@endphp
 <x-money-summary
     :debit="$youllGive"
     :credit="$youllGet"
@@ -110,7 +205,63 @@
     debitLabel="You'll Give"
     creditLabel="You'll Get"
     netLabel="Net Position"
+    debitHint="Advance / credit payable"
+    creditHint="Receivable from customers"
+    :netHint="'Receivable share: ' . $balCollectRatio . '%'"
+    :progressPct="$balCollectRatio"
     class="mb-3" />
+
+{{-- Period Insights Strip: Cash/UPI/Credit Split + Top Collectors --}}
+<div class="row g-3 mb-3">
+    <div class="col-12 col-lg-6">
+        <div class="insights-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold small"><i class="bi bi-pie-chart-fill text-brand me-1"></i> Cash vs UPI vs Given Breakdown</span>
+                <span class="small text-muted tabular-nums">{{ $repTotalCount }} total entries</span>
+            </div>
+            <div class="stacked-bar mb-2">
+                @if($repCashPct > 0)<div class="stacked-seg--cash" style="width:{{ $repCashPct }}%" title="Cash: {{ money($repCashTotal) }}"></div>@endif
+                @if($repUpiPct > 0)<div class="stacked-seg--upi" style="width:{{ $repUpiPct }}%" title="UPI: {{ money($repUpiTotal) }}"></div>@endif
+                @if($repOtherPct > 0)<div class="stacked-seg--other" style="width:{{ $repOtherPct }}%" title="Bank/Other: {{ money($repOtherPayTotal) }}"></div>@endif
+                @if($repCreditPct > 0)<div class="stacked-seg--credit" style="width:{{ $repCreditPct }}%" title="Given: {{ money($report['credit_total']) }}"></div>@endif
+            </div>
+            <div class="d-flex flex-wrap gap-3 small tabular-nums">
+                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#059669"></span> Cash <strong>{{ money($repCashTotal) }}</strong></span>
+                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#4f46e5"></span> UPI <strong>{{ money($repUpiTotal) }}</strong></span>
+                @if($repOtherPayTotal > 0)
+                    <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#0ea5e9"></span> Bank/Other <strong>{{ money($repOtherPayTotal) }}</strong></span>
+                @endif
+                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#e11d48"></span> Given <strong>{{ money($report['credit_total']) }}</strong></span>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="insights-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold small"><i class="bi bi-trophy-fill text-warning me-1"></i> Top Collectors (Areas &amp; Parties)</span>
+                <span class="small text-muted">Selected period</span>
+            </div>
+            @if($repTopAreas->isEmpty() && $repTopParties->isEmpty())
+                <div class="small text-muted">No collections recorded in this period yet.</div>
+            @else
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    @foreach($repTopAreas as $ta)
+                        <span class="badge-soft badge-soft--blue tabular-nums">
+                            <i class="bi bi-map"></i> {{ $ta['label'] }}: <strong>{{ money($ta['amount']) }}</strong> ({{ $ta['count'] }})
+                        </span>
+                    @endforeach
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach($repTopParties as $tp)
+                        <span class="badge-soft badge-soft--success tabular-nums">
+                            <i class="bi bi-person-check"></i> {{ \Illuminate\Support\Str::limit($tp['name'], 18) }}: <strong>{{ money($tp['amount']) }}</strong>
+                        </span>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+</div>
 
 @php
     $dailyGroups     = $report['transactions']->groupBy(fn($t) => $t->transaction_date->toDateString());
@@ -175,16 +326,19 @@
                                                 <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
                                             @endif
                                         </div>
-                                        <div class="mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem;color:#9ca3af">
+                                        <div class="mt-1 d-flex align-items-center gap-2 flex-wrap tabular-nums" style="font-size:.72rem;color:#64748b">
                                             <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
-                                            <i class="bi {{ $methodIcon }}"></i>
-                                            <span>{{ $txn->created_at->diffForHumans() }}</span>
+                                            <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.58rem;padding:.1rem .35rem"><i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}</span>
+                                            <span>{{ ($txn->collected_at ?? $txn->created_at)?->format('h:i A') }}</span>
                                             @if($txn->ledger->is_loan)
                                                 @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                                                 <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
                                             @endif
                                         </div>
-                                        <div style="font-size:.7rem;color:#9ca3af">{{ $txn->transaction_no }}</div>
+                                        @if($txn->note)
+                                            <div class="small text-muted text-truncate mt-1" style="font-size:.7rem">{{ $txn->note }}</div>
+                                        @endif
+                                        <div class="tabular-nums" style="font-size:.7rem;color:#9ca3af">{{ $txn->transaction_no }}</div>
                                     </div>
                                     <div class="text-end flex-shrink-0">
                                         <div class="fw-semibold" style="font-size:.8rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
@@ -225,19 +379,32 @@
             {{-- ── Desktop Table (>= 768px) ── --}}
             <div class="d-none d-md-block">
                 <div class="table-responsive table-sticky table-sticky-page">
-                    <table class="table table-sm table-hover align-middle mb-0">
+                    <table class="table table-sm table-hover align-middle mb-0 desktop-fixed-table">
+                        <colgroup>
+                            <col style="width:21%">
+                            <col style="width:11%">
+                            <col style="width:13%">
+                            <col style="width:11%">
+                            <col style="width:10%">
+                            <col style="width:10%">
+                            <col style="width:11%">
+                            <col style="width:13%">
+                        </colgroup>
                         <thead class="table-light">
                             <tr>
-                                <th style="min-width:200px">Party</th>
-                                <th class="text-center" style="width:100px">Signals</th>
-                                <th class="text-end text-danger" style="width:120px">Given</th>
-                                <th class="text-end text-success" style="width:120px">Collected</th>
-                                <th class="text-end" style="width:90px">Actions</th>
+                                <th>Party</th>
+                                <th>Area / Route</th>
+                                <th>Mode &amp; Time</th>
+                                <th>Notes</th>
+                                <th class="text-center">Signals</th>
+                                <th class="text-end text-danger">Given</th>
+                                <th class="text-end text-success pe-3">Collected</th>
+                                <th class="text-end">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             @if($report['transactions']->isEmpty())
-                                <tr><td colspan="5" class="text-center text-muted py-4">No transactions in this period.</td></tr>
+                                <tr><td colspan="8" class="p-0 border-0"><x-empty-state icon="receipt" title="No transactions in this period" subtitle="Try selecting another date range or area filter." /></td></tr>
                             @else
                                 @foreach($dailyGroups as $date => $dayTxns)
                                     @include('reports._day-header', ['date' => $date, 'dayTxns' => $dayTxns])

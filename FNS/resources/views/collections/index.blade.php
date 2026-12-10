@@ -158,10 +158,18 @@
     </form>
 
     {{-- ── Table controls ───────────────────────────────────────── --}}
+    @php
+        $dcTodayTarget = max(0.01, (float) $summary['todays_collection'] + (float) $summary['todays_remaining']);
+        $dcTodayPct    = min(100, (int) round(((float) $summary['todays_collection'] / $dcTodayTarget) * 100));
+    @endphp
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 px-1">
-        <span class="small text-muted">
+        <span class="small text-muted tabular-nums">
             Showing <strong id="visibleRowCount">0</strong> of <strong id="totalRowCount">0</strong> loans
         </span>
+        <div class="d-none d-lg-flex align-items-center gap-2 period-summary-pill tabular-nums">
+            <span>Today Progress: <strong>{{ $dcTodayPct }}%</strong> ({{ money($summary['todays_collection']) }} collected · {{ money($summary['todays_remaining']) }} left)</span>
+            <div class="mini-progress" style="width:90px;margin:0"><div class="mini-progress__fill" style="width:{{ $dcTodayPct }}%"></div></div>
+        </div>
         <div class="d-flex gap-2 flex-wrap">
             <button type="button" class="btn btn-soft btn-sm" id="collapseAllBtn" title="Collapse all areas">
                 <i class="bi bi-arrows-collapse me-1"></i><span class="d-none d-sm-inline">Collapse All</span>

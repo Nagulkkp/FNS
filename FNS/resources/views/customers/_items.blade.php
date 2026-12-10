@@ -84,10 +84,32 @@
                 @endif
             </div>
         </div>
+        {{-- Area / Route column (list-expanded only) --}}
+        <div class="cust-col-extra min-w-0">
+            @if($customer->area)
+                <span class="area-badge" style="font-size:.62rem;padding:.1rem .38rem;align-self:flex-start">{{ $customer->area->code }}</span>
+            @else
+                <span class="small text-muted">—</span>
+            @endif
+            @if($customer->landmark)
+                <div class="small text-muted text-truncate mt-1" style="font-size:.68rem" title="{{ $customer->landmark }}">{{ $customer->landmark }}</div>
+            @endif
+        </div>
+        {{-- Contact & Last Mode column (list-expanded only) --}}
+        <div class="cust-col-extra min-w-0">
+            <div class="small text-dark tabular-nums text-truncate" style="font-size:.74rem">
+                {{ ($customer->phone && $customer->phone !== '0000000000') ? $customer->phone : '—' }}
+            </div>
+            @if($customer->last_payment_method)
+                <span class="badge-soft badge-soft--muted text-uppercase mt-1" style="font-size:.58rem;align-self:flex-start">
+                    {{ strtoupper($customer->last_payment_method) }}
+                </span>
+            @endif
+        </div>
         {{-- Signal column (list-expanded only) --}}
         <div class="cust-col-extra cust-col-signal text-center flex-shrink-0">
             @if($pct !== null)
-                <div class="fw-semibold" style="font-size:.8rem;color:{{ $pct>=70?'#16a34a':($pct>=40?'#d97706':'#dc2626') }}">{{ $pct }}%</div>
+                <div class="fw-semibold tabular-nums" style="font-size:.8rem;color:{{ $pct>=70?'#16a34a':($pct>=40?'#d97706':'#dc2626') }}">{{ $pct }}%</div>
             @else
                 <div class="text-muted" style="font-size:.8rem">—</div>
             @endif
@@ -95,17 +117,17 @@
         </div>
         {{-- Given column (list-expanded only) --}}
         <div class="cust-col-extra cust-col-given text-end flex-shrink-0">
-            <div class="fw-semibold text-danger" style="font-size:.8rem">{{ money($customer->total_given ?? 0) }}</div>
+            <div class="fw-semibold text-danger tabular-nums" style="font-size:.8rem">{{ money($customer->total_given ?? 0) }}</div>
             <div style="font-size:.6rem;text-transform:uppercase;letter-spacing:.04em;color:#9ca3af">Given</div>
         </div>
         {{-- Collected column (list-expanded only) --}}
         <div class="cust-col-extra cust-col-collected text-end flex-shrink-0">
-            <div class="fw-semibold text-success" style="font-size:.8rem">{{ money($customer->total_collected ?? 0) }}</div>
+            <div class="fw-semibold text-success tabular-nums" style="font-size:.8rem">{{ money($customer->total_collected ?? 0) }}</div>
             <div style="font-size:.6rem;text-transform:uppercase;letter-spacing:.04em;color:#9ca3af">Collected</div>
         </div>
         {{-- Balance (always visible) --}}
         <div class="text-end flex-shrink-0">
-            <div class="fw-semibold {{ $bal > 0 ? 'text-success' : ($bal < 0 ? 'text-danger' : 'text-muted') }}" style="font-size:.8rem">
+            <div class="fw-semibold tabular-nums {{ $bal > 0 ? 'text-success' : ($bal < 0 ? 'text-danger' : 'text-muted') }}" style="font-size:.8rem">
                 {{ money(abs($bal)) }}
             </div>
             <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $bal>0?'#16a34a':($bal<0?'#dc2626':'#6b7280') }}">

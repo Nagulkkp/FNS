@@ -235,4 +235,31 @@ class AuditAndWorkflowFixesTest extends TestCase
         $this->actingAs($admin)->get(route('suppliers.show', $supp))->assertOk();
         $this->actingAs($admin)->get(route('suppliers.index'))->assertOk()->assertSee('Suppliers Summary');
     }
+
+    public function test_login_with_remember_checkbox_on_or_1_succeeds(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+
+        // Standard browser checkbox value "on" must authenticate & set remember_token
+        $resOn = $this->post('/login', [
+            'email'    => $user->email,
+            'password' => 'password',
+            'remember' => 'on',
+        ]);
+        $resOn->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotNull($user->fresh()->remember_token);
+
+        $this->post('/logout');
+        $this->assertGuest();
+
+        // Explicit value="1" also succeeds
+        $resOne = $this->post('/login', [
+            'email'    => $user->email,
+            'password' => 'password',
+            'remember' => '1',
+        ]);
+        $resOne->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
 }

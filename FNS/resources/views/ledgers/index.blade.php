@@ -39,6 +39,15 @@
                 <option value="completed" @selected(request('status')==='completed')>Completed</option>
                 <option value="inactive" @selected(request('status')==='inactive')>Inactive</option>
             </select>
+            <div class="d-none d-lg-flex align-items-center gap-2 ms-auto">
+                <div class="preset-pills">
+                    <a href="{{ route('ledgers.index') }}" class="preset-pill {{ !request()->hasAny(['type','kind','status','search']) ? 'is-active' : '' }}">All</a>
+                    <a href="{{ route('ledgers.index', ['kind' => 'loan', 'status' => 'active']) }}" class="preset-pill {{ request('kind') === 'loan' && request('status') === 'active' ? 'is-active' : '' }}">Active Loans</a>
+                    <a href="{{ route('ledgers.index', ['kind' => 'loan', 'status' => 'completed']) }}" class="preset-pill {{ request('status') === 'completed' ? 'is-active' : '' }}">Completed</a>
+                    <a href="{{ route('ledgers.index', ['kind' => 'general']) }}" class="preset-pill {{ request('kind') === 'general' ? 'is-active' : '' }}">General</a>
+                </div>
+                <span class="period-summary-pill tabular-nums">{{ $ledgers->total() }} ledgers</span>
+            </div>
         </div>
     </form>
 
@@ -50,6 +59,7 @@
                     ? route('customers.show', $ledger->customer_id)
                     : ($ledger->supplier_id ? route('suppliers.show', $ledger->supplier_id) : null);
                 $statusTone = $ledger->status === 'completed' ? 'success' : ($ledger->status === 'inactive' ? 'muted' : 'blue');
+                $paidPct = (float) $ledger->total_amount > 0 ? min(100, (int) round(((float) $ledger->paid_amount / (float) $ledger->total_amount) * 100)) : 0;
             @endphp
             <div class="col-md-6 col-xl-4">
                 <div class="card card-lift h-100">
@@ -63,7 +73,7 @@
                                     <span class="badge-soft badge-soft--{{ $statusTone }}">{{ $ledger->status_label }} Loan</span>
                                 @endif
                             </div>
-                            <span class="small text-muted">{{ $ledger->ledger_no }}</span>
+                            <span class="small text-muted tabular-nums">{{ $ledger->ledger_no }}</span>
                         </div>
                         <h6 class="fw-bold mt-2 mb-1">
                             @if($partyRoute)
@@ -72,13 +82,16 @@
                                 {{ party_name($party, 'Unassigned') }}
                             @endif
                         </h6>
-                        <p class="small text-muted mb-2">{{ $ledger->transactions_count }} transactions</p>
-                        <div class="d-flex justify-content-between small"><span class="text-muted">Total</span><span>{{ money($ledger->total_amount) }}</span></div>
-                        <div class="d-flex justify-content-between small"><span class="text-muted">Paid</span><span>{{ money($ledger->paid_amount) }}</span></div>
+                        <p class="small text-muted mb-2 tabular-nums">{{ $ledger->transactions_count }} transactions{{ $ledger->is_loan ? ' · ' . $paidPct . '% repaid' : '' }}</p>
+                        <div class="d-flex justify-content-between small"><span class="text-muted">Total</span><span class="tabular-nums">{{ money($ledger->total_amount) }}</span></div>
+                        <div class="d-flex justify-content-between small"><span class="text-muted">Paid</span><span class="tabular-nums">{{ money($ledger->paid_amount) }}</span></div>
                         <div class="d-flex justify-content-between fw-bold pt-1 mt-1 border-top">
                             <span>Balance</span>
-                            <span class="{{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</span>
+                            <span class="tabular-nums {{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</span>
                         </div>
+                        @if($ledger->is_loan)
+                            <div class="mini-progress mt-2"><div class="mini-progress__fill" style="width:{{ $paidPct }}%"></div></div>
+                        @endif
                         <div class="d-flex gap-2 mt-auto pt-3">
                             <a href="{{ route('ledgers.show', $ledger) }}" class="btn btn-soft btn-sm flex-grow-1">
                                 <i class="bi bi-file-earmark-text me-1"></i> View Statement
@@ -93,7 +106,7 @@
                 </div>
             </div>
         @empty
-            <div class="col-12"><div class="card"><div class="card-body text-center text-muted py-5">No ledgers found.</div></div></div>
+            <div class="col-12"><div class="card"><div class="card-body p-0"><x-empty-state icon="inbox" title="No ledgers found" subtitle="Adjust your filters or create a new ledger account." :cta-url="route('ledgers.create')" cta-label="+ Create Ledger" /></div></div></div>
         @endforelse
     </div>
 

@@ -11,6 +11,13 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('remember')) {
+            $this->merge(['remember' => $this->boolean('remember')]);
+        }
+    }
+
     public function rules(): array
     {
         return [

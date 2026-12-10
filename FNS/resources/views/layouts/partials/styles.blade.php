@@ -1329,4 +1329,54 @@
     .empty-state-box__icon--emerald { background: #ecfdf5; color: #059669; }
     .empty-state-box__icon--rose    { background: #fff1f2; color: #e11d48; }
     .empty-state-box__icon--slate   { background: #f1f5f9; color: #475569; }
+
+    /* ─── Quick Preset Pills, Period Summary & Desktop Table Layout ─ */
+    .preset-pills {
+        display: inline-flex; align-items: center; gap: .35rem; flex-wrap: wrap;
+    }
+    .preset-pill {
+        display: inline-flex; align-items: center; gap: .3rem;
+        padding: .32rem .7rem; border-radius: 9999px;
+        font-size: .74rem; font-weight: 600; text-decoration: none;
+        background: #fff; color: #475569; border: 1px solid #e2e8f0;
+        transition: all .15s ease; white-space: nowrap;
+    }
+    .preset-pill:hover { border-color: var(--brand); color: var(--brand); background: var(--tint-slate); }
+    .preset-pill.is-active {
+        background: #eef2ff; color: #4f46e5; border-color: #c7d2fe;
+        box-shadow: 0 1px 2px rgba(79,70,229,.12);
+    }
+    .period-summary-pill {
+        display: inline-flex; align-items: center; gap: .45rem;
+        padding: .34rem .75rem; border-radius: 9999px;
+        font-size: .74rem; font-weight: 600; color: #334155;
+        background: #f1f5f9; border: 1px solid #e2e8f0; white-space: nowrap;
+    }
+    @media (min-width: 768px) {
+        .desktop-fixed-table { table-layout: fixed; width: 100%; }
+    }
+    .insights-card {
+        background: #fff; border: 1px solid rgba(226, 232, 240, .9);
+        border-radius: .9rem; padding: .95rem 1.05rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .04); height: 100%;
+    }
+    .stacked-bar {
+        display: flex; height: 11px; border-radius: 9999px;
+        overflow: hidden; background: #e2e8f0; gap: 2px;
+    }
+    .stacked-seg--cash   { background: #059669; }
+    .stacked-seg--upi    { background: #4f46e5; }
+    .stacked-seg--other  { background: #0ea5e9; }
+    .stacked-seg--credit { background: #e11d48; }
+    .mini-progress {
+        height: 4px; border-radius: 9999px; background: #e2e8f0;
+        overflow: hidden; margin-top: .35rem;
+    }
+    .mini-progress__fill {
+        height: 100%; border-radius: 9999px;
+        background: linear-gradient(90deg, #4f46e5, #059669);
+    }
+    @media (max-width: 767.98px) {
+        .btn-pill--icon { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+    }
 </style>

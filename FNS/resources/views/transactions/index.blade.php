@@ -18,6 +18,10 @@
         request()->boolean('show_inactive') ? '1' : null,
     ])->filter(fn ($v) => $v !== null && $v !== '')->count();
     $mobileFilterCount = $activeSecondaryCount + (request()->filled('type') ? 1 : 0);
+    $pgTxns = collect($transactions->items());
+    $pgCashCount = $pgTxns->where('payment_method', 'cash')->count();
+    $pgUpiCount  = $pgTxns->where('payment_method', 'upi')->count();
+    $txnTodayStr = now()->toDateString();
 @endphp
 
 {{-- ── Single-Row Compact Search & Collapsible Alpine Filter Bar ───────── --}}
@@ -27,8 +31,8 @@
       @keydown.escape.window="open = false"
       class="khata-filter-area mb-3 compact-filter-popover">
 
-    <div class="d-flex align-items-center gap-2 flex-nowrap">
-        <div class="input-group input-group-sm flex-grow-1" style="min-width:0">
+    <div class="d-flex align-items-center gap-2 flex-nowrap flex-lg-wrap">
+        <div class="input-group input-group-sm flex-grow-1" style="min-width:0;max-width:420px">
             <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
                 <i class="bi bi-search text-muted"></i>
             </span>
@@ -39,7 +43,7 @@
         </div>
 
         {{-- Primary filter inline on desktop --}}
-        <select name="type" x-bind:disabled="isMobile" class="form-select form-select-sm d-none d-md-block" style="width:145px;height:40px" onchange="this.form.requestSubmit()">
+        <select name="type" x-bind:disabled="isMobile" class="form-select form-select-sm d-none d-md-block flex-shrink-0" style="width:140px;height:40px" onchange="this.form.requestSubmit()">
             <option value="">All Types</option>
             <option value="credit"  @selected(request('type')==='credit')>Credit (Given)</option>
             <option value="debit"   @selected(request('type')==='debit')>Debit (Adj.)</option>
@@ -69,6 +73,23 @@
                 <i class="bi bi-x-lg"></i>
             </a>
         @endif
+
+        {{-- Desktop Quick Preset Chips & Summary Pill --}}
+        <div class="d-none d-xl-flex align-items-center gap-2 ms-auto flex-wrap">
+            <div class="preset-pills">
+                <a href="{{ route('transactions.index', ['from' => $txnTodayStr, 'to' => $txnTodayStr]) }}"
+                   class="preset-pill {{ request('from') === $txnTodayStr && request('to') === $txnTodayStr ? 'is-active' : '' }}">Today</a>
+                <a href="{{ route('transactions.index', ['type' => 'payment']) }}"
+                   class="preset-pill {{ request('type') === 'payment' && !request('method') ? 'is-active' : '' }}">Collected</a>
+                <a href="{{ route('transactions.index', ['type' => 'credit']) }}"
+                   class="preset-pill {{ request('type') === 'credit' ? 'is-active' : '' }}">Given</a>
+                <a href="{{ route('transactions.index', ['method' => 'upi']) }}"
+                   class="preset-pill {{ request('method') === 'upi' ? 'is-active' : '' }}">UPI</a>
+            </div>
+            <span class="period-summary-pill tabular-nums">
+                {{ $transactions->total() }} total · Cash {{ $pgCashCount }} · UPI {{ $pgUpiCount }}
+            </span>
+        </div>
     </div>
 
     {{-- Mobile Backdrop for Filter Bottom Sheet --}}
@@ -226,10 +247,16 @@
                     {{-- Bottom Row: Date/Time/Txn + Loan Bal on left; Compact 3-button group on right --}}
                     <div class="d-flex align-items-center justify-content-between gap-2 mt-2">
                         <div class="min-w-0" style="font-size:.73rem;color:#6b7280">
-                            <div class="text-truncate">{{ $txn->transaction_date->format('d M Y') }} &bull; {{ $timeStr }} &bull; {{ $txn->transaction_no }}</div>
+                            <div class="text-truncate tabular-nums">
+                                <span class="badge-soft badge-soft--muted text-uppercase me-1" style="font-size:.58rem;padding:.08rem .32rem">{{ strtoupper($txn->payment_method ?? 'cash') }}</span>
+                                {{ $txn->transaction_date->format('d M Y') }} &bull; {{ $timeStr }} &bull; {{ $txn->transaction_no }}
+                            </div>
+                            @if($txn->note)
+                                <div class="text-truncate text-muted" style="font-size:.7rem">{{ $txn->note }}</div>
+                            @endif
                             @if($txn->ledger->is_loan)
                                 @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
-                                <span class="badge rounded-pill mt-1 {{ $entryLoanBal <= 0.009 ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size:.66rem">
+                                <span class="badge rounded-pill mt-1 tabular-nums {{ $entryLoanBal <= 0.009 ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size:.66rem">
                                     Loan bal: {{ money($entryLoanBal) }}
                                 </span>
                             @endif
@@ -262,19 +289,32 @@
 {{-- ── Desktop Table (>= 768px — Viewport Scroll, Sticky Header, Zero Clipping) ── --}}
 <div class="d-none d-md-block card">
     <div class="table-responsive table-sticky table-sticky-page">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 desktop-fixed-table">
+            <colgroup>
+                <col style="width:21%">
+                <col style="width:11%">
+                <col style="width:13%">
+                <col style="width:11%">
+                <col style="width:10%">
+                <col style="width:10%">
+                <col style="width:11%">
+                <col style="width:13%">
+            </colgroup>
             <thead class="table-light">
                 <tr>
-                    <th style="min-width:240px">Party</th>
-                    <th class="text-center" style="width:140px">Signals</th>
-                    <th class="text-end text-danger" style="width:125px">Given</th>
-                    <th class="text-end text-success" style="width:125px">Collected</th>
-                    <th class="text-end" style="width:110px">Actions</th>
+                    <th>Party</th>
+                    <th>Area / Route</th>
+                    <th>Mode &amp; Time</th>
+                    <th>Notes</th>
+                    <th class="text-center">Signals</th>
+                    <th class="text-end text-danger">Given</th>
+                    <th class="text-end text-success pe-3">Collected</th>
+                    <th class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 @if($transactions->isEmpty())
-                    <tr><td colspan="5" class="p-0 border-0">
+                    <tr><td colspan="8" class="p-0 border-0">
                         <x-empty-state
                             icon="receipt"
                             title="No transactions found"

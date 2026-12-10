@@ -1,12 +1,15 @@
 @php
     $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
     $area       = $txn->ledger->customer?->area ?? null;
+    $landmark   = $txn->ledger->customer?->landmark ?? null;
     $isGiven    = $txn->transaction_type === 'credit';
     $avatarBg   = $isGiven ? '#dc2626' : '#16a34a';
     $typeIcon   = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
     $typeColor  = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
     $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
+    $methodPill = match($txn->payment_method) { 'upi' => 'badge-soft--brand', 'bank' => 'badge-soft--blue', default => 'badge-soft--muted' };
     $entryBal   = $entryBalanceMap[$txn->id] ?? null;
+    $timeLabel  = ($txn->collected_at ?? $txn->created_at)?->format('h:i A') ?? '—';
 @endphp
 <tr>
     <td>
@@ -14,9 +17,6 @@
             @include('components.party-avatar', ['party' => $party, 'bg' => $avatarBg, 'size' => 'sm'])
             <div class="min-w-0">
                 <div class="d-flex align-items-center gap-1 flex-wrap">
-                    @if($area)
-                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
-                    @endif
                     @if($txn->ledger->customer_id)
                         <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                     @elseif($txn->ledger->supplier_id)
@@ -25,12 +25,12 @@
                         <span class="fw-semibold text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
                     @endif
                 </div>
-                <div style="font-size:.7rem;color:#9ca3af;line-height:1.4">
-                    {{ $txn->transaction_no }} · {{ $txn->created_at->diffForHumans() }}
+                <div class="tabular-nums" style="font-size:.7rem;color:#9ca3af;line-height:1.4">
+                    {{ $txn->transaction_no }} · {{ $txn->transaction_date->format('d M') }}
                 </div>
                 @if($txn->ledger->is_loan)
                     @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
-                    <div style="font-size:.68rem;line-height:1.4">
+                    <div class="tabular-nums" style="font-size:.68rem;line-height:1.4">
                         <span class="text-muted">Loan bal:</span>
                         <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-credit' : 'text-debit' }}">{{ money($entryLoanBal) }}</span>
                     </div>
@@ -38,17 +38,38 @@
             </div>
         </div>
     </td>
+    <td>
+        @if($area)
+            <span class="area-badge" style="font-size:.64rem;padding:.12rem .4rem">{{ $area->code }}</span>
+        @else
+            <span class="small text-muted">—</span>
+        @endif
+        @if($landmark)
+            <div class="small text-muted text-truncate mt-1" style="font-size:.7rem" title="{{ $landmark }}">{{ $landmark }}</div>
+        @endif
+    </td>
+    <td>
+        <div class="d-flex align-items-center gap-1 flex-wrap">
+            <span class="badge-soft {{ $methodPill }} text-uppercase" style="font-size:.62rem">
+                <i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}
+            </span>
+        </div>
+        <div class="small text-muted tabular-nums mt-1" style="font-size:.7rem">{{ $timeLabel }}</div>
+    </td>
+    <td>
+        <div class="small text-muted text-truncate" style="max-width:180px" title="{{ $txn->note ?? '' }}">
+            {{ $txn->note ?: '—' }}
+        </div>
+    </td>
     <td class="text-center">
         <div class="txn-insight justify-content-center">
             <i class="bi {{ $typeIcon }} {{ $typeColor }}" style="font-size:1.05em"
                title="{{ ucfirst($txn->transaction_type) }}"></i>
-            <i class="bi {{ $methodIcon }} text-muted" style="font-size:.9em"
-               title="{{ ucfirst($txn->payment_method) }}"></i>
             <x-txn-signal :txn="$txn" :entry-balance="$entryBal" />
         </div>
     </td>
-    <td class="text-end fw-semibold text-danger">{{ $isGiven ? money($txn->amount) : '—' }}</td>
-    <td class="text-end fw-semibold text-success">{{ !$isGiven ? money($txn->amount) : '—' }}</td>
+    <td class="text-end fw-semibold text-danger tabular-nums text-nowrap">{{ $isGiven ? money($txn->amount) : '—' }}</td>
+    <td class="text-end fw-semibold text-success tabular-nums text-nowrap pe-3">{{ !$isGiven ? money($txn->amount) : '—' }}</td>
     <td>
         @include('transactions._row-actions', ['txn' => $txn])
     </td>
