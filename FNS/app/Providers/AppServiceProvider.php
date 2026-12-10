@@ -2,8 +2,15 @@
 
 namespace App\Providers;
 
+use App\Models\Area;
+use App\Models\Customer;
+use App\Models\Ledger;
+use App\Models\Reminder;
 use App\Models\Setting;
+use App\Models\Supplier;
+use App\Models\Transaction;
 use App\Models\User;
+use App\Support\AppCache;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
@@ -47,5 +54,11 @@ class AppServiceProvider extends ServiceProvider
         // Admin-only abilities.
         Gate::define('manage-settings', fn (User $user) => $user->isAdmin());
         Gate::define('manage-users', fn (User $user) => $user->isAdmin());
+
+        // Invalidate short-TTL read caches whenever core entities change.
+        foreach ([Customer::class, Supplier::class, Ledger::class, Transaction::class, Area::class, Reminder::class, Setting::class] as $model) {
+            $model::saved(fn () => AppCache::bump());
+            $model::deleted(fn () => AppCache::bump());
+        }
     }
 }

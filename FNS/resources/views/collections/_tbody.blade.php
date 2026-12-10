@@ -106,7 +106,16 @@
             <td class="text-end loan-remaining coll-cell-stat {{ $loan->remaining <= 0.009 ? 'is-zero' : '' }}" data-remaining data-label="Remaining">{{ money($loan->remaining) }}</td>
             <td data-rating class="coll-cell-rating" data-label="Rating">
                 @if($rating && ($rating['rated'] ?? false))
-                    <x-rating-stars :rating="$rating" :show-percent="true" :show-popover="false" />
+                    @php
+                        $rStars = (float) ($rating['stars'] ?? 0);
+                        $rClr   = match ($rating['color'] ?? 'muted') { 'success' => '#059669', 'info' => '#0284c7', 'warning' => '#d97706', 'danger' => '#dc2626', default => '#6b7280' };
+                    @endphp
+                    <span class="rating-inline d-inline-flex align-items-center gap-1" style="font-size:.78rem;color:{{ $rClr }}" title="{{ $rating['label'] ?? '' }} · {{ $rating['percent'] ?? 0 }}%">
+                        @for($i = 1; $i <= 5; $i++)
+                            <i class="bi {{ $rStars >= $i ? 'bi-star-fill' : ($rStars >= $i - 0.5 ? 'bi-star-half' : 'bi-star') }}"></i>
+                        @endfor
+                        <span class="rating-pct fw-semibold ms-1 tabular-nums" style="font-size:.72rem">{{ $rating['percent'] ?? 0 }}%</span>
+                    </span>
                 @else
                     <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $loan->customer_id, 'ledger_id' => $loan->id, 'redirect_to' => route('collections.index')]) }}"
                        class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:.7rem" title="Add extra entry on this loan">
@@ -116,45 +125,15 @@
             </td>
             <td data-status class="coll-cell-status" data-label="Status"><span class="badge-soft badge-soft--{{ $statusColor }}">{{ $loan->status_label }}</span></td>
             <td class="text-end coll-cell-actions" data-label="Actions">
-                <div class="dropdown">
-                    <button class="btn btn-soft btn-sm" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" aria-label="Loan actions">
-                        <i class="bi bi-three-dots"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><a class="dropdown-item" href="{{ route('loans.create', ['customer_id' => $loan->customer_id]) }}"><i class="bi bi-plus-circle me-2"></i>Add New Loan</a></li>
-                        <li><a class="dropdown-item" href="{{ route('loans.edit', $loan) }}"><i class="bi bi-pencil me-2"></i>Edit Loan Details</a></li>
-                        @if($loan->disbursalTxn)
-                            <li><a class="dropdown-item" href="{{ route('transactions.edit', ['transaction' => $loan->disbursalTxn, 'redirect_to' => route('collections.index')]) }}"><i class="bi bi-receipt me-2"></i>Edit Disbursal Txn</a></li>
-                        @endif
-                        <li><a class="dropdown-item" href="{{ route('ledgers.show', $loan) }}"><i class="bi bi-journal-text me-2"></i>Ledger Statement</a></li>
-                        <li><a class="dropdown-item" href="{{ route('loans.show', $loan) }}"><i class="bi bi-clock-history me-2"></i>Transaction History</a></li>
-                        <li><a class="dropdown-item" href="{{ route('loans.show', $loan) }}#collections"><i class="bi bi-list-check me-2"></i>Collection History</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        @if($loan->status !== 'completed')
-                            <li>
-                                <form action="{{ route('loans.complete', $loan) }}" method="POST" data-no-pjax onsubmit="return confirm('Mark this loan as completed?')">
-                                    @csrf
-                                    <button class="dropdown-item text-success"><i class="bi bi-check2-circle me-2"></i>Mark Completed</button>
-                                </form>
-                            </li>
-                        @endif
-                        @if($loan->status !== 'inactive')
-                            <li>
-                                <form action="{{ route('loans.inactivate', $loan) }}" method="POST" data-no-pjax onsubmit="return confirm('Mark this loan inactive? It will be excluded from balances.')">
-                                    @csrf
-                                    <button class="dropdown-item text-warning"><i class="bi bi-pause-circle me-2"></i>Mark Inactive</button>
-                                </form>
-                            </li>
-                        @else
-                            <li>
-                                <form action="{{ route('loans.reactivate', $loan) }}" method="POST" data-no-pjax>
-                                    @csrf
-                                    <button class="dropdown-item text-primary"><i class="bi bi-play-circle me-2"></i>Reactivate</button>
-                                </form>
-                            </li>
-                        @endif
-                    </ul>
-                </div>
+                <button type="button"
+                        class="btn btn-soft btn-sm coll-action-trigger"
+                        data-loan-id="{{ $loan->id }}"
+                        data-cust-id="{{ $loan->customer_id }}"
+                        data-status="{{ $loan->status }}"
+                        data-disbursal-id="{{ $disbursalTxnIds[$loan->id] ?? '' }}"
+                        aria-label="Loan actions">
+                    <i class="bi bi-three-dots"></i>
+                </button>
             </td>
         </tr>
     @endforeach

@@ -21,7 +21,7 @@
         :netHint="$suppliers->total() . ' supplier record(s)'"
         class="mb-3" />
 
-    <form method="GET" class="toolbar">
+    <form method="GET" action="{{ route('suppliers.index') }}" class="toolbar">
         <div class="toolbar__row">
             <div class="toolbar__search">
                 <div class="input-group input-group-sm">

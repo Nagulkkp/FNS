@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Transaction;
+use App\Support\AppCache;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -64,31 +65,36 @@ class CustomerRatingService
             return [];
         }
 
-        $loansByCustomer = Ledger::query()
-            ->loans()
-            ->whereIn('customer_id', $customerIds)
-            ->get()
-            ->groupBy('customer_id');
+        $sorted = array_values(array_unique(array_map('intval', $customerIds)));
+        sort($sorted);
 
-        $loanIds = $loansByCustomer->flatten()->pluck('id')->all();
+        return AppCache::remember('ratings:' . md5(implode(',', $sorted)), 120, function () use ($sorted) {
+            $loansByCustomer = Ledger::query()
+                ->loans()
+                ->whereIn('customer_id', $sorted)
+                ->get()
+                ->groupBy('customer_id');
 
-        // Last collection date per loan, in one query.
-        $lastCollection = empty($loanIds)
-            ? collect()
-            : Transaction::query()
-                ->selectRaw('ledger_id, MAX(transaction_date) as last_date')
-                ->where('is_active', true)
-                ->whereIn('transaction_type', ['payment', 'debit'])
-                ->whereIn('ledger_id', $loanIds)
-                ->groupBy('ledger_id')
-                ->pluck('last_date', 'ledger_id');
+            $loanIds = $loansByCustomer->flatten()->pluck('id')->all();
 
-        $result = [];
-        foreach ($customerIds as $cid) {
-            $result[$cid] = $this->compute($loansByCustomer->get($cid, collect()), $lastCollection);
-        }
+            // Last collection date per loan, in one query.
+            $lastCollection = empty($loanIds)
+                ? collect()
+                : Transaction::query()
+                    ->selectRaw('ledger_id, MAX(transaction_date) as last_date')
+                    ->where('is_active', true)
+                    ->whereIn('transaction_type', ['payment', 'debit'])
+                    ->whereIn('ledger_id', $loanIds)
+                    ->groupBy('ledger_id')
+                    ->pluck('last_date', 'ledger_id');
 
-        return $result;
+            $result = [];
+            foreach ($sorted as $cid) {
+                $result[$cid] = $this->compute($loansByCustomer->get($cid, collect()), $lastCollection);
+            }
+
+            return $result;
+        });
     }
 
     /**

@@ -8,7 +8,7 @@
         </a>
     </x-page-header>
 
-    <form method="GET" class="khata-filter-area mb-3">
+    <form method="GET" action="{{ route('ledgers.index') }}" class="khata-filter-area mb-3">
         <div class="khata-search-row">
             <div class="input-group input-group-sm flex-grow-1">
                 <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
@@ -82,13 +82,34 @@
                                 {{ party_name($party, 'Unassigned') }}
                             @endif
                         </h6>
-                        <p class="small text-muted mb-2 tabular-nums">{{ $ledger->transactions_count }} transactions{{ $ledger->is_loan ? ' · ' . $paidPct . '% repaid' : '' }}</p>
-                        <div class="d-flex justify-content-between small"><span class="text-muted">Total</span><span class="tabular-nums">{{ money($ledger->total_amount) }}</span></div>
-                        <div class="d-flex justify-content-between small"><span class="text-muted">Paid</span><span class="tabular-nums">{{ money($ledger->paid_amount) }}</span></div>
-                        <div class="d-flex justify-content-between fw-bold pt-1 mt-1 border-top">
-                            <span>Balance</span>
-                            <span class="tabular-nums {{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</span>
-                        </div>
+                        <p class="small text-muted mb-2 tabular-nums">
+                            @if(!$ledger->is_loan && $ledger->transactions_count === 0)
+                                0 direct entries{{ isset($party?->loans_count) ? ' · ' . $party->loans_count . ' loan(s)' : '' }}
+                            @else
+                                {{ $ledger->transactions_count }} transactions{{ $ledger->is_loan ? ' · ' . $paidPct . '% repaid' : '' }}
+                            @endif
+                        </p>
+                        @if(!$ledger->is_loan && $ledger->transactions_count === 0 && (float) $ledger->total_amount == 0.0 && $party)
+                            @php $partyBal = (float) ($party->current_balance ?? 0); @endphp
+                            <div class="rounded-3 px-2 py-2 mb-2" style="background:#f8fafc;border:1px solid #e2e8f0">
+                                <div class="d-flex justify-content-between small">
+                                    <span class="text-muted">Account Net Balance</span>
+                                    <span class="fw-bold tabular-nums {{ $partyBal > 0 ? 'text-credit' : ($partyBal < 0 ? 'text-debit' : 'text-muted') }}">
+                                        {{ money(abs($partyBal)) }} {{ $partyBal > 0 ? "(Get)" : ($partyBal < 0 ? "(Give)" : '') }}
+                                    </span>
+                                </div>
+                                <div class="text-muted mt-1" style="font-size:.7rem">
+                                    <i class="bi bi-info-circle me-1"></i>Activity is tracked under party loans ({{ $party->loans_count ?? 0 }}).
+                                </div>
+                            </div>
+                        @else
+                            <div class="d-flex justify-content-between small"><span class="text-muted">Total</span><span class="tabular-nums">{{ money($ledger->total_amount) }}</span></div>
+                            <div class="d-flex justify-content-between small"><span class="text-muted">Paid</span><span class="tabular-nums">{{ money($ledger->paid_amount) }}</span></div>
+                            <div class="d-flex justify-content-between fw-bold pt-1 mt-1 border-top">
+                                <span>Balance</span>
+                                <span class="tabular-nums {{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</span>
+                            </div>
+                        @endif
                         @if($ledger->is_loan)
                             <div class="mini-progress mt-2"><div class="mini-progress__fill" style="width:{{ $paidPct }}%"></div></div>
                         @endif
@@ -99,6 +120,10 @@
                             @if($ledger->is_loan)
                                 <a href="{{ route('loans.show', $ledger) }}" class="btn btn-outline-primary btn-sm" title="Loan Details">
                                     <i class="bi bi-cash-stack"></i>
+                                </a>
+                            @elseif($partyRoute)
+                                <a href="{{ $partyRoute }}" class="btn btn-outline-primary btn-sm" title="View Customer & Loans">
+                                    <i class="bi bi-person"></i>
                                 </a>
                             @endif
                         </div>

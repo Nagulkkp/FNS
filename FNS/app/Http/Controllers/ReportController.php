@@ -7,6 +7,7 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Services\ReportService;
 use App\Services\TodayCollectionReportService;
+use App\Support\AppCache;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
@@ -27,13 +28,20 @@ class ReportController extends Controller
             $request->filled('area_id') ? (int) $request->area_id : null,
         );
 
-        $balanceAgg = Customer::visible()
-            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
-            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
-            ->first();
+        $balanceAgg = AppCache::remember('reports:balances', 120, function () {
+            $row = Customer::visible()
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+                ->first();
 
-        $youllGive = (float) ($balanceAgg->give_total ?? 0);
-        $youllGet  = (float) ($balanceAgg->get_total ?? 0);
+            return [
+                'give_total' => (float) ($row->give_total ?? 0),
+                'get_total'  => (float) ($row->get_total ?? 0),
+            ];
+        });
+
+        $youllGive = $balanceAgg['give_total'];
+        $youllGet  = $balanceAgg['get_total'];
 
         $areas = Area::allOrdered();
 

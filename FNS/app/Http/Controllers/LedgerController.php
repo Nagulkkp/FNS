@@ -17,15 +17,18 @@ class LedgerController extends Controller
     public function index(Request $request)
     {
         $search = trim((string) $request->input('search', ''));
-        $kind   = $request->input('kind', '');
-        $status = $request->input('status', '');
+        $kind   = (string) ($request->input('kind') ?? '');
+        $status = (string) ($request->input('status') ?? '');
 
-        $ledgers = Ledger::with(['customer', 'supplier'])
+        $query = Ledger::with([
+            'customer' => fn ($q) => $q->withCount(['ledgers as loans_count' => fn ($lq) => $lq->where('is_loan', true)]),
+            'supplier',
+        ])
             ->when($request->filled('type'), fn ($q) => $q->where('ledger_type', $request->type))
             ->when($kind === 'loan', fn ($q) => $q->where('is_loan', true))
             ->when($kind === 'general', fn ($q) => $q->where('is_loan', false))
-            ->when($status !== '', fn ($q) => $q->where('status', $status))
-            ->when($search !== '', function ($q) use ($search) {
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $status))
+            ->when($request->filled('search'), function ($q) use ($search) {
                 $q->where(function ($w) use ($search) {
                     $w->where('ledger_no', 'like', "%{$search}%")
                         ->orWhereHas('customer', fn ($c) => $c
@@ -38,8 +41,13 @@ class LedgerController extends Controller
                             ->orWhere('supplier_code', 'like', "%{$search}%"));
                 });
             })
-            ->withCount('transactions')
-            ->latest()
+            ->withCount('transactions');
+
+        if ($kind === '') {
+            $query->orderByDesc('is_loan');
+        }
+
+        $ledgers = $query->latest('id')
             ->paginate(per_page())
             ->withQueryString();
 

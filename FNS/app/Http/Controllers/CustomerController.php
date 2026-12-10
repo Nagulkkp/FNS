@@ -11,6 +11,7 @@ use App\Models\Transaction;
 use App\Services\CustomerRatingService;
 use App\Services\LedgerService;
 use App\Services\TodayCollectionReportService;
+use App\Support\AppCache;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -152,22 +153,47 @@ class CustomerController extends Controller
         $returnPercentages = $this->hydrateStatsAndReturnPercentages($customers, $customerIds);
         $ratings = $this->ratingService->byIds($customerIds);
 
-        // Filter-aware totals: single aggregate query with same visibility/area/missing/search filters
-        $totalsAgg = Customer::query()
-            ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
-            ->when(! $hiddenOnly && ! $showHidden, fn ($q) => $q->visible())
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when(! $request->filled('status') && ! $request->boolean('show_inactive'),
-                fn ($q) => $q->where('status', 'active'))
-            ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
-            ->when($request->boolean('missing'), fn ($q) => $q->where('has_missing_amount', true))
-            ->search($request->input('search'))
-            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
-            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
-            ->first();
+        // Filter-aware totals: cached for unfiltered default view, live aggregate when filtered
+        $isUnfiltered = ! $hiddenOnly && ! $showHidden
+            && ! $request->filled('status') && ! $request->boolean('show_inactive')
+            && ! $request->filled('area_id') && ! $request->boolean('missing')
+            && ! $request->filled('search');
 
-        $youllGiveTotal = (float) ($totalsAgg->give_total ?? 0);
-        $youllGetTotal  = (float) ($totalsAgg->get_total ?? 0);
+        $totalsAgg = $isUnfiltered
+            ? AppCache::remember('customers:default_totals', 120, function () {
+                $row = Customer::visible()
+                    ->where('status', 'active')
+                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+                    ->first();
+
+                return [
+                    'give_total' => (float) ($row->give_total ?? 0),
+                    'get_total'  => (float) ($row->get_total ?? 0),
+                ];
+            })
+            : (function () use ($hiddenOnly, $showHidden, $request) {
+                $row = Customer::query()
+                    ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
+                    ->when(! $hiddenOnly && ! $showHidden, fn ($q) => $q->visible())
+                    ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+                    ->when(! $request->filled('status') && ! $request->boolean('show_inactive'),
+                        fn ($q) => $q->where('status', 'active'))
+                    ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
+                    ->when($request->boolean('missing'), fn ($q) => $q->where('has_missing_amount', true))
+                    ->search($request->input('search'))
+                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+                    ->first();
+
+                return [
+                    'give_total' => (float) ($row->give_total ?? 0),
+                    'get_total'  => (float) ($row->get_total ?? 0),
+                ];
+            })();
+
+        $youllGiveTotal = $totalsAgg['give_total'];
+        $youllGetTotal  = $totalsAgg['get_total'];
 
         // AJAX (filter / search / pagination) — return only the pieces that change.
         if ($request->ajax()) {

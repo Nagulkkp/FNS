@@ -67,7 +67,7 @@
     $isLastMonth = $report['period'] === 'custom' && ($report['from'] ?? '') === $lastMoStart && ($report['to'] ?? '') === $lastMoEnd;
     $repAreaQ    = request('area_id') ? ['area_id' => request('area_id')] : [];
 @endphp
-<form method="GET" id="reportFilterForm"
+<form method="GET" action="{{ route('reports.index') }}" id="reportFilterForm"
       x-data="{ open: false, period: @js($report['period']) }"
       @keydown.escape.window="open = false"
       class="khata-filter-area mb-3 compact-filter-popover">

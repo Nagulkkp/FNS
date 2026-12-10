@@ -12,6 +12,7 @@ use App\Models\Area;
 use App\Services\KhatabookPdfImporter;
 use App\Services\LedgerService;
 use App\Services\LegacyLoanMigrationService;
+use App\Support\AppCache;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -76,6 +77,7 @@ class ImportController extends Controller
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);
             $pdfImport->delete();
+        AppCache::bump();
             return back()->with('import_error', 'PDF parsing failed: ' . $e->getMessage());
         }
 
@@ -87,6 +89,7 @@ class ImportController extends Controller
             'extracted_rows' => $extractedRows,
             'import_results' => $importSummary,
         ]);
+        AppCache::bump();
 
         return back()
             ->with('import_results', $importSummary)
@@ -129,6 +132,7 @@ class ImportController extends Controller
             Storage::disk('local')->delete($pdfImport->stored_path);
         }
         $pdfImport->delete();
+        AppCache::bump();
 
         return redirect()->route('import.index')
             ->with('clear_success', 'Import deleted along with its customers, transactions, and empty routes.');
@@ -241,6 +245,7 @@ class ImportController extends Controller
                 Area::clearCache();
             }
         });
+        AppCache::bump();
 
         $labels  = ['areas' => 'Areas', 'customers' => 'Customers', 'ledgers' => 'Ledgers', 'transactions' => 'Transactions', 'reminders' => 'Reminders'];
         $cleared = implode(', ', array_values(array_intersect_key($labels, $targets)));

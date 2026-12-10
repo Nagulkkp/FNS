@@ -1279,6 +1279,69 @@
         window.addEventListener('resize', closePop);
         document.addEventListener('scroll', closePop, true);
     })();
+
+    // ── Shared lightweight floating Action Menu for Daily Collection rows ──
+    (function () {
+        var menu = document.createElement('div');
+        menu.id = 'collSharedActionMenu';
+        menu.className = 'dropdown-menu shadow-lg border';
+        menu.style.cssText = 'position:fixed;z-index:1085;min-width:215px;display:none;margin:0;';
+        document.body.appendChild(menu);
+
+        var collUrl = '{{ route('collections.index') }}';
+        var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+        function closeMenu() { menu.style.display = 'none'; }
+
+        function buildHtml(d) {
+            var lid = d.loanId, cid = d.custId, did = d.disbursalId, st = d.status;
+            var html = ''
+                + '<a class="dropdown-item" href="/loans/create?customer_id=' + cid + '"><i class="bi bi-plus-circle me-2"></i>Add New Loan</a>'
+                + '<a class="dropdown-item" href="/loans/' + lid + '/edit"><i class="bi bi-pencil me-2"></i>Edit Loan Details</a>';
+            if (did) {
+                html += '<a class="dropdown-item" href="/transactions/' + did + '/edit?redirect_to=' + encodeURIComponent(collUrl) + '"><i class="bi bi-receipt me-2"></i>Edit Disbursal Txn</a>';
+            }
+            html += '<a class="dropdown-item" href="/ledgers/' + lid + '"><i class="bi bi-journal-text me-2"></i>Ledger Statement</a>'
+                + '<a class="dropdown-item" href="/loans/' + lid + '"><i class="bi bi-clock-history me-2"></i>Transaction History</a>'
+                + '<a class="dropdown-item" href="/loans/' + lid + '#collections"><i class="bi bi-list-check me-2"></i>Collection History</a>'
+                + '<hr class="dropdown-divider">';
+            if (st !== 'completed') {
+                html += '<form action="/loans/' + lid + '/complete" method="POST" data-no-pjax onsubmit="return confirm(\'Mark this loan as completed?\')">'
+                    + '<input type="hidden" name="_token" value="' + csrfToken + '">'
+                    + '<button class="dropdown-item text-success"><i class="bi bi-check2-circle me-2"></i>Mark Completed</button></form>';
+            }
+            if (st !== 'inactive') {
+                html += '<form action="/loans/' + lid + '/inactivate" method="POST" data-no-pjax onsubmit="return confirm(\'Mark this loan inactive? It will be excluded from balances.\')">'
+                    + '<input type="hidden" name="_token" value="' + csrfToken + '">'
+                    + '<button class="dropdown-item text-warning"><i class="bi bi-pause-circle me-2"></i>Mark Inactive</button></form>';
+            } else {
+                html += '<form action="/loans/' + lid + '/reactivate" method="POST" data-no-pjax>'
+                    + '<input type="hidden" name="_token" value="' + csrfToken + '">'
+                    + '<button class="dropdown-item text-primary"><i class="bi bi-play-circle me-2"></i>Reactivate</button></form>';
+            }
+            return html;
+        }
+
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('.coll-action-trigger');
+            if (!btn) {
+                if (!menu.contains(e.target)) closeMenu();
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            menu.innerHTML = buildHtml(btn.dataset);
+            menu.style.display = 'block';
+            var r = btn.getBoundingClientRect();
+            var mw = menu.offsetWidth || 215, mh = menu.offsetHeight || 240;
+            var left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+            var top  = (r.bottom + 4 + mh > window.innerHeight - 10) ? Math.max(8, r.top - mh - 4) : (r.bottom + 4);
+            menu.style.left = left + 'px';
+            menu.style.top  = top + 'px';
+        });
+        window.addEventListener('resize', closeMenu);
+        document.addEventListener('scroll', closeMenu, true);
+    })();
 })();
 </script>
 @endpush

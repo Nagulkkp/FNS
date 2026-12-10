@@ -25,7 +25,7 @@
 @endphp
 
 {{-- ── Single-Row Compact Search & Collapsible Alpine Filter Bar ───────── --}}
-<form method="GET" id="txnFilterForm"
+<form method="GET" action="{{ route('transactions.index') }}" id="txnFilterForm"
       x-data="{ open: false, isMobile: window.innerWidth < 768 }"
       @resize.window="isMobile = window.innerWidth < 768"
       @keydown.escape.window="open = false"

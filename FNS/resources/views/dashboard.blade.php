@@ -251,7 +251,7 @@
         </div>
     </div>
 
-    {{-- ── Monthly Overview Chart + Reminders Split ──────────────── --}}
+    {{-- ── Monthly Overview Chart + Reminders Split (deferred background load) ─ --}}
     <div class="row g-3">
         <div class="col-lg-8">
             <div class="card h-100">
@@ -260,8 +260,11 @@
                     <span>Monthly Overview</span>
                     <span class="text-muted small ms-1">— last 12 months</span>
                 </div>
-                <div class="card-body">
-                    <canvas id="monthlyChart" height="120"></canvas>
+                <div class="card-body position-relative">
+                    <div id="chartSkeleton" class="py-5 text-center text-muted small">
+                        <span class="spinner-border spinner-border-sm text-brand me-2"></span>Loading 12-month analytics…
+                    </div>
+                    <canvas id="monthlyChart" height="120" class="d-none"></canvas>
                 </div>
             </div>
         </div>
@@ -271,29 +274,10 @@
                     <span><i class="bi bi-bell text-indigo me-1"></i> Reminders</span>
                     <a href="{{ route('reminders.index') }}" class="small fw-semibold text-indigo text-decoration-none">View all</a>
                 </div>
-                <div class="card-body">
-                    <p class="text-muted small fw-semibold mb-1">Overdue</p>
-                    @forelse($overdueReminders as $r)
-                        <div class="d-flex justify-content-between border-bottom py-2 small">
-                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-slate-900 text-decoration-none fw-medium">
-                                <i class="bi bi-exclamation-circle text-debit me-1"></i> {{ party_name($r->customer) }}
-                            </a>
-                            <span class="text-muted tabular-nums">{{ $r->reminder_date->format('d M') }}</span>
-                        </div>
-                    @empty
-                        <p class="text-muted small mb-2">No overdue reminders.</p>
-                    @endforelse
-                    <p class="text-muted small fw-semibold mb-1 mt-3">Upcoming</p>
-                    @forelse($upcomingReminders as $r)
-                        <div class="d-flex justify-content-between border-bottom py-2 small">
-                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-slate-900 text-decoration-none fw-medium">
-                                <i class="bi bi-bell text-warning me-1"></i> {{ party_name($r->customer) }}
-                            </a>
-                            <span class="text-muted tabular-nums">{{ $r->reminder_date->format('d M') }}</span>
-                        </div>
-                    @empty
-                        <p class="text-muted small mb-0">No upcoming reminders.</p>
-                    @endforelse
+                <div class="card-body" id="dashRemindersBody">
+                    <div class="py-4 text-center text-muted small">
+                        <span class="spinner-border spinner-border-sm text-brand me-2"></span>Loading reminders…
+                    </div>
                 </div>
             </div>
         </div>
@@ -313,26 +297,69 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
-    const ctx = document.getElementById('monthlyChart');
-    if (ctx) {
-        new Chart(ctx, {
-            type: 'bar',
-            data: {
-                labels: @json($chart['labels']),
-                datasets: [
-                    { label: 'Credit (Given)', data: @json($chart['credit']), backgroundColor: '#f43f5e', borderRadius: 6 },
-                    { label: 'Debit', data: @json($chart['debit']), backgroundColor: '#f59e0b', borderRadius: 6 },
-                    { label: 'Collection', data: @json($chart['collection']), backgroundColor: '#10b981', borderRadius: 6 },
-                ]
-            },
-            options: {
-                responsive: true,
-                plugins: { legend: { position: 'bottom' } },
-                scales: { y: { beginAtZero: true } }
-            }
-        });
+(function () {
+    var secUrl = '{{ route('dashboard.secondary') }}';
+    var chartJsUrl = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js';
+
+    function ensureChartJs(cb) {
+        if (window.Chart) { cb(); return; }
+        var ex = document.getElementById('fns-chartjs-cdn');
+        if (ex) { ex.addEventListener('load', cb); return; }
+        var s = document.createElement('script');
+        s.id = 'fns-chartjs-cdn';
+        s.src = chartJsUrl;
+        s.onload = cb;
+        document.head.appendChild(s);
     }
+
+    function loadSecondaryDashboard() {
+        fetch(secUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+            .then(function (data) {
+                var remEl = document.getElementById('dashRemindersBody');
+                if (remEl && typeof data.reminders_html === 'string') {
+                    remEl.innerHTML = data.reminders_html;
+                }
+                if (data.chart && document.getElementById('monthlyChart')) {
+                    ensureChartJs(function () {
+                        var ctx = document.getElementById('monthlyChart');
+                        var sk  = document.getElementById('chartSkeleton');
+                        if (!ctx) return;
+                        if (sk) sk.classList.add('d-none');
+                        ctx.classList.remove('d-none');
+                        new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: data.chart.labels,
+                                datasets: [
+                                    { label: 'Credit (Given)', data: data.chart.credit, backgroundColor: '#f43f5e', borderRadius: 6 },
+                                    { label: 'Debit', data: data.chart.debit, backgroundColor: '#f59e0b', borderRadius: 6 },
+                                    { label: 'Collection', data: data.chart.collection, backgroundColor: '#10b981', borderRadius: 6 },
+                                ]
+                            },
+                            options: {
+                                responsive: true,
+                                plugins: { legend: { position: 'bottom' } },
+                                scales: { y: { beginAtZero: true } }
+                            }
+                        });
+                    });
+                }
+            })
+            .catch(function () {
+                var remEl = document.getElementById('dashRemindersBody');
+                var sk = document.getElementById('chartSkeleton');
+                if (remEl && remEl.textContent.indexOf('Loading') !== -1) remEl.innerHTML = '<p class="text-muted small mb-0">Unable to load reminders.</p>';
+                if (sk) sk.textContent = 'Analytics unavailable.';
+            });
+    }
+
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function () { setTimeout(loadSecondaryDashboard, 30); });
+    } else {
+        setTimeout(loadSecondaryDashboard, 50);
+    }
+})();
 </script>
 @endpush

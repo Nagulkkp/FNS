@@ -57,9 +57,6 @@
     App.initPage = function () {
         var bs = window.bootstrap;
         if (bs) {
-            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
-                if (!bs.Tooltip.getInstance(el)) new bs.Tooltip(el, { trigger: 'hover' });
-            });
             document.querySelectorAll('.rating-pop').forEach(function (el) {
                 if (bs.Popover.getInstance(el)) return;
                 var tpl = el.querySelector('.rating-pop-tpl');
@@ -150,6 +147,17 @@
         });
 
         bindPartyHoverCard();
+
+        // Delegated lazy Bootstrap tooltips (avoids 500+ synchronous allocations on every PJAX swap)
+        document.addEventListener('mouseover', function (e) {
+            var el = e.target.closest && e.target.closest('[data-bs-toggle="tooltip"]');
+            if (!el || !window.bootstrap) return;
+            var inst = bootstrap.Tooltip.getInstance(el);
+            if (!inst) {
+                inst = new bootstrap.Tooltip(el, { trigger: 'hover' });
+                inst.show();
+            }
+        }, true);
 
         // PJAX interceptors — bubble phase + defaultPrevented check, so any
         // page-level handler that calls preventDefault (inline AJAX forms,
@@ -255,24 +263,44 @@
     }
 
     /* ── Core navigation ───────────────────────────────────────── */
+    var activeNavCtrl = null;
     App.navigate = function (url, opts) {
         opts = opts || {};
+        if (activeNavCtrl && typeof activeNavCtrl.abort === 'function') {
+            activeNavCtrl.abort();
+        }
+        activeNavCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         showProgress();
-        fetch(url, { headers: { 'X-PJAX': 'true' }, credentials: 'same-origin' })
+        fetch(url, {
+            headers: { 'X-PJAX': 'true' },
+            credentials: 'same-origin',
+            signal: activeNavCtrl ? activeNavCtrl.signal : undefined,
+        })
             .then(function (res) { return handleResponse(res, url); })
             .then(function (r) { if (r) swap(r.doc, r.url, opts); })
-            .catch(function () { hardNav(url); });
+            .catch(function (err) {
+                if (err && err.name === 'AbortError') return;
+                hardNav(url);
+            });
     };
 
     App.submit = function (form) {
         var method = (form.getAttribute('method') || 'get').toUpperCase();
-        var action = form.getAttribute('action') || location.href;
+        var rawAction = form.getAttribute('action');
         if (method === 'GET') {
-            var qs = new URLSearchParams(new FormData(form)).toString();
-            var sep = action.indexOf('?') >= 0 ? '&' : '?';
-            App.navigate(qs ? action + sep + qs : action, { push: true });
+            var baseUrl = rawAction || location.pathname;
+            var cleanParams = new URLSearchParams();
+            new FormData(form).forEach(function (val, key) {
+                if (typeof val === 'string' && val.trim() !== '') {
+                    cleanParams.append(key, val);
+                }
+            });
+            var qs = cleanParams.toString();
+            var sep = baseUrl.indexOf('?') >= 0 ? '&' : '?';
+            App.navigate(qs ? baseUrl + sep + qs : baseUrl, { push: true });
             return;
         }
+        var action = rawAction || location.href;
         showProgress();
         var submitter = form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
         if (submitter) submitter.disabled = true;

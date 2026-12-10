@@ -1,3 +1,18 @@
+@if(request()->header('X-PJAX') === 'true')
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>@yield('title', 'Dashboard') &middot; {{ app_setting('company_name', config('app.name')) }}</title></head>
+<body>
+<div class="page-title">@yield('title', 'Dashboard')</div>
+<div id="app-content">
+    @stack('styles')
+    @include('components.flash')
+    @yield('content')
+</div>
+<div id="app-page-scripts">@stack('scripts')</div>
+</body>
+</html>
+@else
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -589,3 +604,4 @@
 </script>
 </body>
 </html>
+@endif

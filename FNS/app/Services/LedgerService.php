@@ -89,21 +89,42 @@ class LedgerService
             ->keyBy('id');
 
         // For non-loan ledgers that act as the party's primary ledger, seed
-        // running balance with the party's opening_balance.
-        $primaryIds = [];
+        // running balance with the party's opening_balance in one grouped query.
+        $custNonLoanIds = [];
+        $suppNonLoanIds = [];
         foreach ($ledgers as $ledger) {
             if ($ledger->is_loan) {
                 continue;
             }
-            $fk  = $ledger->ledger_type === 'customer' ? 'customer_id' : 'supplier_id';
-            $pid = $ledger->{$fk};
-            if ($pid && ! isset($primaryIds[$ledger->ledger_type . ':' . $pid])) {
-                $firstNonLoanId = Ledger::where('ledger_type', $ledger->ledger_type)
-                    ->where($fk, $pid)
-                    ->where('is_loan', false)
-                    ->min('id');
-                $primaryIds[$ledger->ledger_type . ':' . $pid] = (int) $firstNonLoanId;
+            if ($ledger->ledger_type === 'customer' && $ledger->customer_id) {
+                $custNonLoanIds[$ledger->customer_id] = true;
+            } elseif ($ledger->ledger_type === 'supplier' && $ledger->supplier_id) {
+                $suppNonLoanIds[$ledger->supplier_id] = true;
             }
+        }
+
+        $primaryIds = [];
+        if (! empty($custNonLoanIds)) {
+            Ledger::where('ledger_type', 'customer')
+                ->where('is_loan', false)
+                ->whereIn('customer_id', array_keys($custNonLoanIds))
+                ->selectRaw('customer_id, MIN(id) as min_id')
+                ->groupBy('customer_id')
+                ->pluck('min_id', 'customer_id')
+                ->each(function ($minId, $cid) use (&$primaryIds) {
+                    $primaryIds['customer:' . $cid] = (int) $minId;
+                });
+        }
+        if (! empty($suppNonLoanIds)) {
+            Ledger::where('ledger_type', 'supplier')
+                ->where('is_loan', false)
+                ->whereIn('supplier_id', array_keys($suppNonLoanIds))
+                ->selectRaw('supplier_id, MIN(id) as min_id')
+                ->groupBy('supplier_id')
+                ->pluck('min_id', 'supplier_id')
+                ->each(function ($minId, $sid) use (&$primaryIds) {
+                    $primaryIds['supplier:' . $sid] = (int) $minId;
+                });
         }
 
         $running = [];

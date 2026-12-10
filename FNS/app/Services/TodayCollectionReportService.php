@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\Transaction;
+use App\Support\AppCache;
 use Carbon\Carbon;
 
 class TodayCollectionReportService
@@ -17,6 +18,15 @@ class TodayCollectionReportService
     {
         $selectedDate = $date ? Carbon::parse($date)->toDateString() : today()->toDateString();
 
+        return AppCache::remember("route_report:{$selectedDate}:" . ($areaId ?? 'all'), 60, function () use ($selectedDate, $areaId) {
+            return $this->buildReport($selectedDate, $areaId);
+        });
+    }
+
+    private function buildReport(string $selectedDate, ?int $areaId): array
+    {
+        $nextDate = Carbon::parse($selectedDate)->addDay()->toDateString();
+
         $collections = Transaction::query()
             ->with(['ledger.customer.area'])
             ->active()
@@ -27,7 +37,8 @@ class TodayCollectionReportService
                     ->whereNotNull('customer_id')
                     ->when($areaId, fn ($lq) => $lq->whereHas('customer', fn ($c) => $c->where('area_id', $areaId)));
             })
-            ->whereDate('transaction_date', $selectedDate)
+            ->where('transaction_date', '>=', $selectedDate)
+            ->where('transaction_date', '<', $nextDate)
             ->orderByRaw('COALESCE(collected_at, created_at) ASC')
             ->orderBy('id', 'asc')
             ->get();

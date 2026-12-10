@@ -7,84 +7,88 @@ use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Supplier;
 use App\Models\Transaction;
+use App\Support\AppCache;
 use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
     /**
-     * Headline statistics for the dashboard cards (consolidated aggregate queries).
+     * Headline statistics for the dashboard cards (cached + auto-invalidated on writes).
      */
     public function stats(): array
     {
-        $customerAgg = Customer::visible()
-            ->selectRaw('COUNT(*) as total_customers')
-            ->selectRaw('COALESCE(SUM(current_balance), 0) as outstanding_balance')
-            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
-            ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as youll_get')
-            ->first();
-
-        $txnAgg = Transaction::excludeHidden()
-            ->active()
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as total_credit")
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END), 0) as total_debit")
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END), 0) as total_collection")
-            ->first();
-
-        $loanAgg = Ledger::loans()
-            ->selectRaw("SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_loans")
-            ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_loans")
-            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'active' THEN balance_amount ELSE 0 END), 0) as loan_outstanding")
-            ->first();
-
         $todayDate     = today()->toDateString();
         $yesterdayDate = today()->subDay()->toDateString();
 
-        $dailyPaymentAgg = Transaction::query()
-            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-            ->where('ledgers.is_loan', true)
-            ->where('transactions.is_active', true)
-            ->where('transactions.transaction_type', 'payment')
-            ->whereBetween(DB::raw('DATE(transactions.transaction_date)'), [$yesterdayDate, $todayDate])
-            ->selectRaw('COALESCE(SUM(CASE WHEN DATE(transactions.transaction_date) = ? THEN transactions.amount ELSE 0 END), 0) as today_amt', [$todayDate])
-            ->selectRaw('COALESCE(SUM(CASE WHEN DATE(transactions.transaction_date) = ? THEN transactions.amount ELSE 0 END), 0) as yesterday_amt', [$yesterdayDate])
-            ->selectRaw('COUNT(DISTINCT CASE WHEN DATE(transactions.transaction_date) = ? THEN ledgers.customer_id END) as today_visited', [$todayDate])
-            ->first();
+        return AppCache::remember("dashboard:stats:{$todayDate}", 120, function () use ($todayDate, $yesterdayDate) {
+            $customerAgg = Customer::visible()
+                ->selectRaw('COUNT(*) as total_customers')
+                ->selectRaw('COALESCE(SUM(current_balance), 0) as outstanding_balance')
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as youll_get')
+                ->first();
 
-        $todaysCollection     = (float) ($dailyPaymentAgg->today_amt ?? 0);
-        $yesterdaysCollection = (float) ($dailyPaymentAgg->yesterday_amt ?? 0);
-        $todayVisited         = (int) ($dailyPaymentAgg->today_visited ?? 0);
+            $txnAgg = Transaction::excludeHidden()
+                ->active()
+                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as total_credit")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END), 0) as total_debit")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END), 0) as total_collection")
+                ->first();
 
-        $todayTarget = (int) Ledger::activeLoans()
-            ->where('balance_amount', '>', 0.009)
-            ->whereHas('customer', fn ($c) => $c
-                ->where('is_hidden', false)
-                ->where(fn ($q) => $q->where('has_missing_amount', false)->orWhereNull('has_missing_amount')))
-            ->distinct()
-            ->count('customer_id');
-        $todayTarget = max($todayTarget, $todayVisited);
+            $loanAgg = Ledger::loans()
+                ->selectRaw("SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_loans")
+                ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_loans")
+                ->selectRaw("COALESCE(SUM(CASE WHEN status = 'active' THEN balance_amount ELSE 0 END), 0) as loan_outstanding")
+                ->first();
 
-        $todayDistanceKm = $this->todaysTravelDistanceKm($todayDate);
+            $dailyPaymentAgg = Transaction::query()
+                ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                ->where('ledgers.is_loan', true)
+                ->where('transactions.is_active', true)
+                ->where('transactions.transaction_type', 'payment')
+                ->where('transactions.transaction_date', '>=', $yesterdayDate)
+                ->where('transactions.transaction_date', '<=', $todayDate)
+                ->selectRaw('COALESCE(SUM(CASE WHEN transactions.transaction_date = ? THEN transactions.amount ELSE 0 END), 0) as today_amt', [$todayDate])
+                ->selectRaw('COALESCE(SUM(CASE WHEN transactions.transaction_date = ? THEN transactions.amount ELSE 0 END), 0) as yesterday_amt', [$yesterdayDate])
+                ->selectRaw('COUNT(DISTINCT CASE WHEN transactions.transaction_date = ? THEN ledgers.customer_id END) as today_visited', [$todayDate])
+                ->first();
 
-        return [
-            'total_customers'         => (int) ($customerAgg->total_customers ?? 0),
-            'total_suppliers'         => Supplier::count(),
-            'total_credit'            => (float) ($txnAgg->total_credit ?? 0),
-            'total_debit'             => (float) ($txnAgg->total_debit ?? 0),
-            'total_collection'        => (float) ($txnAgg->total_collection ?? 0),
-            'outstanding_balance'     => (float) ($customerAgg->outstanding_balance ?? 0),
-            'youll_give'              => (float) ($customerAgg->youll_give ?? 0),
-            'youll_get'               => (float) ($customerAgg->youll_get ?? 0),
+            $todaysCollection     = (float) ($dailyPaymentAgg->today_amt ?? 0);
+            $yesterdaysCollection = (float) ($dailyPaymentAgg->yesterday_amt ?? 0);
+            $todayVisited         = (int) ($dailyPaymentAgg->today_visited ?? 0);
 
-            // Loan-collection & progress metrics
-            'active_loans'            => (int) ($loanAgg->active_loans ?? 0),
-            'completed_loans'         => (int) ($loanAgg->completed_loans ?? 0),
-            'loan_outstanding'        => (float) ($loanAgg->loan_outstanding ?? 0),
-            'todays_collection'       => $todaysCollection,
-            'yesterdays_collection'   => $yesterdaysCollection,
-            'today_visited_customers' => $todayVisited,
-            'today_target_customers'  => $todayTarget,
-            'today_distance_km'       => $todayDistanceKm,
-        ];
+            $todayTarget = (int) Ledger::activeLoans()
+                ->where('balance_amount', '>', 0.009)
+                ->whereHas('customer', fn ($c) => $c
+                    ->where('is_hidden', false)
+                    ->where(fn ($q) => $q->where('has_missing_amount', false)->orWhereNull('has_missing_amount')))
+                ->distinct()
+                ->count('customer_id');
+            $todayTarget = max($todayTarget, $todayVisited);
+
+            $todayDistanceKm = $this->todaysTravelDistanceKm($todayDate);
+
+            return [
+                'total_customers'         => (int) ($customerAgg->total_customers ?? 0),
+                'total_suppliers'         => Supplier::count(),
+                'total_credit'            => (float) ($txnAgg->total_credit ?? 0),
+                'total_debit'             => (float) ($txnAgg->total_debit ?? 0),
+                'total_collection'        => (float) ($txnAgg->total_collection ?? 0),
+                'outstanding_balance'     => (float) ($customerAgg->outstanding_balance ?? 0),
+                'youll_give'              => (float) ($customerAgg->youll_give ?? 0),
+                'youll_get'               => (float) ($customerAgg->youll_get ?? 0),
+
+                // Loan-collection & progress metrics
+                'active_loans'            => (int) ($loanAgg->active_loans ?? 0),
+                'completed_loans'         => (int) ($loanAgg->completed_loans ?? 0),
+                'loan_outstanding'        => (float) ($loanAgg->loan_outstanding ?? 0),
+                'todays_collection'       => $todaysCollection,
+                'yesterdays_collection'   => $yesterdaysCollection,
+                'today_visited_customers' => $todayVisited,
+                'today_target_customers'  => $todayTarget,
+                'today_distance_km'       => $todayDistanceKm,
+            ];
+        });
     }
 
     /**
@@ -98,7 +102,7 @@ class DashboardService
             ->where('transactions.is_active', true)
             ->where('transactions.transaction_type', 'payment')
             ->where('customers.is_hidden', false)
-            ->whereDate('transactions.transaction_date', $todayDate)
+            ->where('transactions.transaction_date', $todayDate)
             ->whereNotNull('customers.latitude')
             ->whereNotNull('customers.longitude')
             ->orderByRaw('COALESCE(transactions.collected_at, transactions.created_at) asc')
@@ -133,41 +137,45 @@ class DashboardService
      */
     public function monthlyChart(): array
     {
-        $start = now()->copy()->subMonths(11)->startOfMonth();
-        $driver = DB::connection()->getDriverName();
-        $ymExpr = match ($driver) {
-            'sqlite' => "strftime('%Y-%m', transaction_date)",
-            'pgsql'  => "TO_CHAR(transaction_date, 'YYYY-MM')",
-            default  => "DATE_FORMAT(transaction_date, '%Y-%m')",
-        };
+        $ymKey = now()->format('Y-m');
 
-        $data = Transaction::query()
-            ->excludeHidden()
-            ->where('is_active', true)
-            ->where('transaction_date', '>=', $start->toDateString())
-            ->selectRaw("{$ymExpr} as ym")
-            ->selectRaw("SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END) as credit")
-            ->selectRaw("SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END) as debit")
-            ->selectRaw("SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END) as payment")
-            ->groupBy('ym')
-            ->get()
-            ->keyBy('ym');
+        return AppCache::remember("dashboard:chart:{$ymKey}", 300, function () {
+            $start = now()->copy()->subMonths(11)->startOfMonth();
+            $driver = DB::connection()->getDriverName();
+            $ymExpr = match ($driver) {
+                'sqlite' => "strftime('%Y-%m', transaction_date)",
+                'pgsql'  => "TO_CHAR(transaction_date, 'YYYY-MM')",
+                default  => "DATE_FORMAT(transaction_date, '%Y-%m')",
+            };
 
-        $labels = [];
-        $credit = [];
-        $debit = [];
-        $collection = [];
+            $data = Transaction::query()
+                ->excludeHidden()
+                ->where('is_active', true)
+                ->where('transaction_date', '>=', $start->toDateString())
+                ->selectRaw("{$ymExpr} as ym")
+                ->selectRaw("SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END) as credit")
+                ->selectRaw("SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END) as debit")
+                ->selectRaw("SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END) as payment")
+                ->groupBy('ym')
+                ->get()
+                ->keyBy('ym');
 
-        for ($i = 0; $i < 12; $i++) {
-            $month = $start->copy()->addMonths($i);
-            $key = $month->format('Y-m');
-            $labels[] = $month->format('M Y');
-            $credit[] = round((float) ($data[$key]->credit ?? 0), 2);
-            $debit[] = round((float) ($data[$key]->debit ?? 0), 2);
-            $collection[] = round((float) ($data[$key]->payment ?? 0), 2);
-        }
+            $labels = [];
+            $credit = [];
+            $debit = [];
+            $collection = [];
 
-        return compact('labels', 'credit', 'debit', 'collection');
+            for ($i = 0; $i < 12; $i++) {
+                $month = $start->copy()->addMonths($i);
+                $key = $month->format('Y-m');
+                $labels[] = $month->format('M Y');
+                $credit[] = round((float) ($data[$key]->credit ?? 0), 2);
+                $debit[] = round((float) ($data[$key]->debit ?? 0), 2);
+                $collection[] = round((float) ($data[$key]->payment ?? 0), 2);
+            }
+
+            return compact('labels', 'credit', 'debit', 'collection');
+        });
     }
 
     /**
@@ -199,6 +207,8 @@ class DashboardService
      */
     public function dueLoans(int $limit = 6)
     {
+        $todayStr = today()->toDateString();
+
         $loans = Ledger::activeLoans()
             ->with('customer')
             ->where('balance_amount', '>', 0.009)
@@ -212,7 +222,6 @@ class DashboardService
         }
 
         $nextDue   = Ledger::nextDueDatesFor($loans);
-        $todayStr  = today()->toDateString();
         $areasById = Area::allOrdered()->keyBy('id');
 
         return $loans

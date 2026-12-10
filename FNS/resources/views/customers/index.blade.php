@@ -69,7 +69,7 @@
                 $hiddenOnly ? '1' : null,
             ])->filter(fn ($v) => $v !== null && $v !== '')->count();
         @endphp
-        <form method="GET" id="customerFilterForm"
+        <form method="GET" action="{{ route('customers.index') }}" id="customerFilterForm"
               x-data="{ open: false }"
               @keydown.escape.window="open = false"
               class="khata-filter-area compact-filter-popover">

@@ -262,4 +262,34 @@ class AuditAndWorkflowFixesTest extends TestCase
         $resOne->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($user);
     }
+
+    public function test_ledgers_empty_status_filter_and_dashboard_secondary_endpoint_work(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $cust  = Customer::create([
+            'customer_code'   => 'CUST-LDG-TST',
+            'name'            => 'Ledger Filter Test Customer',
+            'phone'           => '9876500112',
+            'opening_balance' => 0,
+            'current_balance' => 0,
+            'status'          => 'active',
+        ]);
+
+        $loan = app(LoanService::class)->create($cust, [
+            'amount'          => 1000,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+            'start_date'      => now()->toDateString(),
+        ]);
+
+        // Empty ?status=&type=&search= must NOT filter by status IS NULL
+        $this->actingAs($admin)->get(route('ledgers.index', ['kind' => 'loan', 'status' => '', 'type' => '', 'search' => '']))
+            ->assertOk()
+            ->assertSee($loan->ledger_no);
+
+        // Background deferred endpoint for dashboard chart & reminders
+        $this->actingAs($admin)->getJson(route('dashboard.secondary'))
+            ->assertOk()
+            ->assertJsonStructure(['chart' => ['labels', 'credit', 'debit', 'collection'], 'reminders_html']);
+    }
 }
