@@ -22,7 +22,7 @@
             </div>
             <a href="{{ route('password.request') }}" class="small">Forgot password?</a>
         </div>
-        <button class="btn btn-brand w-100">Login</button>
+        <button type="submit" class="btn btn-brand w-100">Login</button>
     </form>
     <p class="text-center mt-3 mb-0 small">Don't have an account? <a href="{{ route('register') }}">Register</a></p>
 @endsection

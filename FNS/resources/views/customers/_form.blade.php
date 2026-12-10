@@ -137,7 +137,7 @@
 </div>
 
 <div class="mt-4 d-flex gap-2">
-    <button class="btn btn-brand">{{ $submit ?? 'Save' }}</button>
+    <button type="submit" class="btn btn-brand">{{ $submit ?? 'Save' }}</button>
     <a href="{{ route('customers.index') }}" class="btn btn-soft">Cancel</a>
 </div>
 

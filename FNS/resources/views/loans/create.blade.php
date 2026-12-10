@@ -90,7 +90,7 @@
                     </div>
                 </div>
                 <div class="mt-4 d-flex gap-2">
-                    <button class="btn btn-brand"><i class="bi bi-check-lg me-1"></i> Create Loan</button>
+                    <button type="submit" class="btn btn-brand"><i class="bi bi-check-lg me-1"></i> Create Loan</button>
                     <a href="{{ $presetCustomer ? route('customers.show', $presetCustomer) : route('collections.index') }}" class="btn btn-soft">Cancel</a>
                 </div>
             </form>

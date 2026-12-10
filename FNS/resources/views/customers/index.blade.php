@@ -76,7 +76,7 @@
                     <input type="text" name="search" value="{{ request('search') }}"
                            class="form-control border-start-0 ps-0"
                            style="border-radius:0 .5rem .5rem 0;height:38px"
-                           placeholder="Search name, phone, code…">
+                           placeholder="Search name or phone…">
                 </div>
                 <button type="button" id="nearestFirstBtn"
                         class="btn {{ $sortBy === 'nearest' ? 'btn-brand' : 'btn-soft' }} btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"

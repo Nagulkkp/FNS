@@ -270,7 +270,7 @@
             return;
         }
         showProgress();
-        var submitter = form.querySelector('[type=submit]');
+        var submitter = form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
         if (submitter) submitter.disabled = true;
         fetch(action, {
             method: 'POST',                       // real verb spoofed via _method

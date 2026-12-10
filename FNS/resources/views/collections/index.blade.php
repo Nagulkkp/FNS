@@ -33,17 +33,32 @@
         </div>
     @endif
 
-    {{-- ── Summary cards ─────────────────────────────────────────── --}}
-    <div class="summary-grid mb-3">
-        <x-summary-tile id="sumGiven"       :value="money($summary['total_given'])"       label="Total Loan Given"        tone="blue"    icon="bi-cash-stack" />
-        <x-summary-tile id="sumCollected"   :value="money($summary['total_collected'])"   label="Total Collected"         tone="success" icon="bi-cash-coin" />
-        <x-summary-tile id="sumOutstanding" :value="money($summary['total_outstanding'])" label="Total Outstanding"       tone="danger"  icon="bi-wallet2" />
-        <x-summary-tile id="sumToday"       :value="money($summary['todays_collection'])" label="Today's Collection"      tone="brand"   icon="bi-calendar-check" />
-        <x-summary-tile id="sumTodayGiven"  :value="money($summary['todays_given'])"      label="Today's Given"           tone="blue"    icon="bi-cash-coin" />
-        <x-summary-tile id="sumTodayRem"    :value="money($summary['todays_remaining'])"  label="Today's Remaining"       tone="warning" icon="bi-hourglass-split" />
-        <x-summary-tile id="sumActiveCust"  :value="$summary['active_customers']"          label="Active Customers"        tone="violet"  icon="bi-people" />
-        <x-summary-tile id="sumActiveLoans" :value="$summary['active_loans']"             label="Active Loans"            tone="muted"   icon="bi-journal-text" />
-        <x-summary-tile id="sumCompleted"   :value="$summary['completed_loans']"          label="Completed Loans"         tone="success" icon="bi-check2-circle" />
+    {{-- ── Mobile compact summary bar (keeps loan cards above the fold) ── --}}
+    <div class="d-flex d-md-none align-items-center justify-content-between gap-2 bg-white border rounded-3 px-3 py-2 mb-2 shadow-sm">
+        <div class="d-flex align-items-center gap-3 small min-w-0">
+            <div><span class="text-muted">Today:</span> <strong class="text-brand">{{ money($summary['todays_collection']) }}</strong></div>
+            <div><span class="text-muted">Active:</span> <strong>{{ $summary['active_loans'] }}</strong></div>
+        </div>
+        <button type="button" class="btn btn-soft btn-sm flex-shrink-0 py-1 px-2"
+                data-bs-toggle="collapse" data-bs-target="#dcSummaryCollapse"
+                aria-expanded="false" aria-controls="dcSummaryCollapse">
+            <i class="bi bi-bar-chart-line me-1"></i>Summary
+        </button>
+    </div>
+
+    {{-- ── Summary cards (always visible on md+, collapsible on mobile) ── --}}
+    <div class="collapse dc-summary-collapse mb-3" id="dcSummaryCollapse">
+        <div class="summary-grid">
+            <x-summary-tile id="sumGiven"       :value="money($summary['total_given'])"       label="Total Loan Given"        tone="blue"    icon="bi-cash-stack" />
+            <x-summary-tile id="sumCollected"   :value="money($summary['total_collected'])"   label="Total Collected"         tone="success" icon="bi-cash-coin" />
+            <x-summary-tile id="sumOutstanding" :value="money($summary['total_outstanding'])" label="Total Outstanding"       tone="danger"  icon="bi-wallet2" />
+            <x-summary-tile id="sumToday"       :value="money($summary['todays_collection'])" label="Today's Collection"      tone="brand"   icon="bi-calendar-check" />
+            <x-summary-tile id="sumTodayGiven"  :value="money($summary['todays_given'])"      label="Today's Given"           tone="blue"    icon="bi-cash-coin" />
+            <x-summary-tile id="sumTodayRem"    :value="money($summary['todays_remaining'])"  label="Today's Remaining"       tone="warning" icon="bi-hourglass-split" />
+            <x-summary-tile id="sumActiveCust"  :value="$summary['active_customers']"          label="Active Customers"        tone="violet"  icon="bi-people" />
+            <x-summary-tile id="sumActiveLoans" :value="$summary['active_loans']"             label="Active Loans"            tone="muted"   icon="bi-journal-text" />
+            <x-summary-tile id="sumCompleted"   :value="$summary['completed_loans']"          label="Completed Loans"         tone="success" icon="bi-check2-circle" />
+        </div>
     </div>
 
     {{-- ── Compact filter bar (Transactions-style) ───────────────── --}}
@@ -220,6 +235,10 @@
         border-top: 1px solid rgba(0,0,0,.07);
     }
 
+    @media (min-width: 768px) {
+        .dc-summary-collapse { display: block !important; height: auto !important; visibility: visible !important; }
+    }
+
     /* ── Sticky first column ─────────────────────────────────────── */
     .collection-table th.col-sticky,
     .collection-table td.col-sticky {
@@ -227,7 +246,15 @@
         left: 0;
         z-index: 2;
         background: #fff;
-        min-width: 160px;
+        min-width: 140px;
+        max-width: 185px;
+    }
+    .collection-table td.col-sticky > a {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 170px;
     }
     /* thead col-sticky: top + left → highest z-index */
     .collection-table thead th.col-sticky {
@@ -256,7 +283,7 @@
 
     /* ── Area group rows ─────────────────────────────────────────── */
     .collection-area-row td { background: var(--tint-slate); color: var(--ink-slate); font-size: .8rem; letter-spacing: .02em; }
-    .collection-table td, .collection-table th { vertical-align: middle; white-space: nowrap; }
+    .collection-table td, .collection-table th { vertical-align: middle; white-space: nowrap; padding: .55rem .5rem; font-size: .84rem; }
 
     /* ── Area toggle ─────────────────────────────────────────────── */
     .collection-area-toggle { cursor: pointer; user-select: none; }
@@ -270,8 +297,8 @@
     .grand-total-label { color: var(--muted); }
 
     /* ── Collect column + input ─────────────────────────────────── */
-    .collect-th { min-width: 175px; }
-    .collect-input { min-width: 100px; width: 100px; }
+    .collect-th { min-width: 145px; }
+    .collect-input { min-width: 82px; width: 88px; }
     .collect-form.is-saving { opacity: .5; pointer-events: none; }
 
     /* ── Row animations ──────────────────────────────────────────── */
@@ -1155,6 +1182,7 @@
         body.addEventListener('click', function (e) {
             var entryEl = e.target.closest('.coll-entry');
             if (!entryEl) return;
+            e.stopPropagation();
 
             // ── Enter edit mode ──
             if (e.target.closest('.coll-entry-edit')) {
@@ -1234,6 +1262,7 @@
 
         document.addEventListener('click', function (e) {
             if (pop.style.display !== 'block') return;
+            if (!document.body.contains(e.target)) return;
             if (!pop.contains(e.target) && !e.target.closest('[data-today-badge]')) closePop();
         });
         window.addEventListener('resize', closePop);

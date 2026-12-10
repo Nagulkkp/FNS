@@ -96,7 +96,7 @@
                     </div>
                 </div>
                 <div class="mt-4 d-flex gap-2">
-                    <button class="btn btn-brand">Save Transaction</button>
+                    <button type="submit" class="btn btn-brand">Save Transaction</button>
                     <a href="{{ $backUrl }}" class="btn btn-soft">Cancel</a>
                 </div>
             </form>
