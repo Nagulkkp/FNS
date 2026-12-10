@@ -488,10 +488,10 @@
                                                     @endif
                                                 </td>
                                                 <td class="small">{{ $txn->note ?? '—' }}</td>
-                                                <td class="text-end fw-bold tabular-nums {{ $amtCls }}" data-sort-val="{{ $txn->amount }}">
+                                                <td class="text-end fw-bold tabular-nums text-nowrap {{ $amtCls }}" data-sort-val="{{ $txn->amount }}">
                                                     {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
                                                 </td>
-                                                <td class="text-end small fw-semibold tabular-nums {{ $entryBal > 0 ? 'text-credit' : ($entryBal < 0 ? 'text-debit' : 'text-muted') }}" data-sort-val="{{ $entryBal }}">
+                                                <td class="text-end small fw-semibold tabular-nums text-nowrap {{ $entryBal > 0 ? 'text-credit' : ($entryBal < 0 ? 'text-debit' : 'text-muted') }}" data-sort-val="{{ $entryBal }}">
                                                     {{ money($entryBal) }}
                                                 </td>
                                                 <td class="text-end">

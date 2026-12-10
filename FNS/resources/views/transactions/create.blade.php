@@ -59,7 +59,7 @@
                             <button type="button" class="seg-pill-btn" data-txn-type="credit">Given (OUT)</button>
                             <button type="button" class="seg-pill-btn" data-txn-type="debit">Adj.</button>
                         </div>
-                        <select name="transaction_type" id="txnTypeSelect" class="form-select d-none" required>
+                        <select name="transaction_type" id="txnTypeSelect" class="form-select visually-hidden" tabindex="-1" aria-label="Transaction Type">
                             <option value="credit" @selected(old('transaction_type', $presetType)==='credit')>Credit (You Gave)</option>
                             <option value="debit" @selected(old('transaction_type', $presetType)==='debit')>Debit (Adjustment)</option>
                             <option value="payment" @selected(old('transaction_type', $presetType)==='payment')>Payment (You Got)</option>

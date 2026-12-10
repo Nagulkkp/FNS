@@ -1292,7 +1292,7 @@
     /* ─── Floating Toast Notifications ────────────────────────── */
     .fns-toast-container {
         position: fixed; z-index: 1095;
-        top: 1rem; right: 1rem;
+        top: 4.15rem; right: 1rem;
         display: flex; flex-direction: column; gap: .5rem;
         max-width: min(360px, calc(100vw - 2rem));
         pointer-events: none;
