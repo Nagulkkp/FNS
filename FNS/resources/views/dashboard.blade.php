@@ -125,56 +125,76 @@
                     <span class="d-flex align-items-center gap-2">
                         <span class="hero-stat__icon hero-stat__icon--rose" style="width:28px;height:28px"><i class="bi bi-calendar-event" style="font-size:.85rem"></i></span>
                         <span>Due Today &amp; Overdue Loans</span>
+                        @if(($dueLoans ?? collect())->isNotEmpty())
+                            <span class="badge-soft badge-soft--danger tabular-nums">{{ $dueLoans->count() }}</span>
+                        @endif
                     </span>
                     <a href="{{ route('collections.index', ['due_today' => 1]) }}" class="small fw-semibold text-indigo text-decoration-none">Collect All &rarr;</a>
                 </div>
                 <div class="card-body p-0">
                     @forelse($dueLoans ?? collect() as $dl)
                         @php
-                            $c = $dl->customer;
-                            $rawPhone = $c?->phone ? preg_replace('/\D+/', '', $c->phone) : '';
-                            $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
-                            $hasGps   = $c && $c->latitude && $c->longitude;
+                            $c         = $dl->customer;
+                            $rawPhone  = $c?->phone ? preg_replace('/\D+/', '', $c->phone) : '';
+                            $hasPhone  = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+                            $hasGps    = $c && $c->latitude && $c->longitude;
+                            $isOverdue = $dl->isOverdue();
+                            $dueLabel  = $isOverdue
+                                ? 'Overdue (' . (optional($dl->due_date)->format('d M') ?? 'Past') . ')'
+                                : 'Due ' . ($dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today');
+                            $freqLabel = ucfirst($dl->collection_type ?? 'daily');
+                            $dueBg     = $isOverdue ? '#fff1f2' : '#fffbeb';
+                            $dueInk    = $isOverdue ? '#e11d48' : '#d97706';
                         @endphp
-                        <div class="px-3 py-3 border-bottom d-flex align-items-center justify-content-between gap-2 bg-white">
-                            <div class="min-w-0 flex-grow-1">
-                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                    @if($c?->area)
-                                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $c->area->code }}</span>
-                                    @endif
-                                    <a href="{{ route('customers.show', $dl->customer_id) }}" class="fw-semibold text-slate-900 text-decoration-none text-truncate">
-                                        {{ party_name($c) }}
-                                    </a>
-                                </div>
-                                <div class="small text-muted mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.73rem">
-                                    <span>{{ $dl->ledger_no }} &middot; {{ ucfirst($dl->collection_type ?? 'daily') }}</span>
-                                    @if($dl->isOverdue())
-                                        <span class="badge-soft badge-soft--danger py-0 px-2">Overdue ({{ optional($dl->due_date)->format('d M') }})</span>
-                                    @else
-                                        <span class="badge-soft badge-soft--warning py-0 px-2">Due {{ $dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today' }}</span>
-                                    @endif
-                                </div>
-                                <div class="d-flex align-items-center gap-1 mt-2 flex-wrap">
-                                    <a href="{{ route('loans.show', $dl) }}" class="btn-pill btn-pill--green" style="height:30px;font-size:.72rem">
-                                        <x-lucide name="indian-rupee" size="13" /> Collect
-                                    </a>
-                                    @if($hasPhone)
-                                        <a href="tel:{{ $rawPhone }}" data-no-pjax class="btn-pill btn-pill--slate" style="height:30px;font-size:.72rem">
-                                            <x-lucide name="phone" size="13" /> Call
+                        <div class="dash-due-row">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="avatar avatar-sm flex-shrink-0 fw-bold"
+                                      style="background:{{ $dueBg }};color:{{ $dueInk }};border:1px solid {{ $isOverdue ? '#fecdd3' : '#fde68a' }}">
+                                    {{ strtoupper(substr(party_name($c), 0, 1)) }}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-1 flex-nowrap min-w-0">
+                                        @if($c?->area)
+                                            <span class="area-badge flex-shrink-0" style="font-size:.58rem;padding:.08rem .32rem">{{ $c->area->code }}</span>
+                                        @endif
+                                        <a href="{{ route('customers.show', $dl->customer_id) }}"
+                                           class="fw-semibold text-slate-900 text-decoration-none text-truncate"
+                                           style="font-size:.875rem" title="{{ party_name($c) }}">
+                                            {{ party_name($c) }}
                                         </a>
-                                    @endif
-                                    @if($hasGps)
-                                        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $c->latitude }},{{ $c->longitude }}"
-                                           target="_blank" rel="external noopener" data-no-pjax
-                                           class="btn-pill btn-pill--blue" style="height:30px;font-size:.72rem">
-                                            <x-lucide name="navigation" size="13" /> Navigate
-                                        </a>
-                                    @endif
+                                    </div>
+                                    <div class="mt-1 d-flex align-items-center gap-1 flex-wrap tabular-nums" style="font-size:.71rem;color:#64748b">
+                                        <span>{{ $dl->ledger_no }}</span>
+                                        <span class="opacity-50">&middot;</span>
+                                        <span>{{ $freqLabel }}</span>
+                                        <span class="badge-soft {{ $isOverdue ? 'badge-soft--danger' : 'badge-soft--warning' }} py-0 px-2" style="font-size:.64rem">
+                                            {{ $dueLabel }}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
+
                             <div class="text-end flex-shrink-0">
-                                <div class="fw-bold text-debit tabular-nums" style="font-size:.98rem">{{ money($dl->remaining) }}</div>
-                                <div class="text-muted" style="font-size:.66rem;text-transform:uppercase;letter-spacing:.04em">Remaining</div>
+                                <div class="fw-bold text-debit tabular-nums" style="font-size:.94rem">{{ money($dl->remaining) }}</div>
+                                <div class="text-muted" style="font-size:.61rem;text-transform:uppercase;letter-spacing:.04em">Remaining</div>
+                            </div>
+
+                            <div class="dash-due-actions flex-shrink-0">
+                                <a href="{{ route('loans.show', $dl) }}" class="btn-pill btn-pill--green" style="height:30px;padding:0 .65rem;font-size:.72rem">
+                                    <x-lucide name="indian-rupee" size="13" /> Collect
+                                </a>
+                                @if($hasPhone)
+                                    <a href="tel:{{ $rawPhone }}" data-no-pjax class="btn-pill btn-pill--compact-icon btn-pill--slate" title="Call {{ $c->phone }}">
+                                        <x-lucide name="phone" size="13" />
+                                    </a>
+                                @endif
+                                @if($hasGps)
+                                    <a href="https://www.google.com/maps/dir/?api=1&destination={{ $c->latitude }},{{ $c->longitude }}"
+                                       target="_blank" rel="external noopener" data-no-pjax
+                                       class="btn-pill btn-pill--compact-icon btn-pill--blue" title="Navigate to Customer">
+                                        <x-lucide name="navigation" size="13" />
+                                    </a>
+                                @endif
                             </div>
                         </div>
                     @empty
@@ -203,36 +223,67 @@
                 <div class="card-body p-0">
                     @forelse($recent as $txn)
                         @php
-                            $party   = $txn->ledger->customer ?? $txn->ledger->supplier;
-                            $area    = $txn->ledger->customer?->area ?? null;
-                            $isGiven = $txn->transaction_type === 'credit';
-                            $avatarBg = $isGiven ? '#e11d48' : '#059669';
+                            $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
+                            $area       = $txn->ledger->customer?->area ?? null;
+                            $isGiven    = $txn->transaction_type === 'credit';
+                            $avatarBg   = $isGiven ? '#e11d48' : '#059669';
+                            $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
+                            $methodTone = match($txn->payment_method) { 'upi' => 'badge-soft--brand', 'bank' => 'badge-soft--blue', default => 'badge-soft--muted' };
+                            $whenLabel  = ($txn->collected_at ?? $txn->created_at)?->diffForHumans() ?? '—';
                         @endphp
-                        <div class="khata-item bg-white">
-                            <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $avatarBg }}">
-                                {{ strtoupper(substr(party_name($party), 0, 1)) }}
-                            </span>
-                            <div class="flex-grow-1 min-w-0">
-                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                    @if($area)
-                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $area->code }}</span>
-                                    @endif
-                                    @if($txn->ledger->customer_id)
-                                        <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-slate-900 text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                                    @else
-                                        <span class="fw-semibold text-slate-900 text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
-                                    @endif
-                                </div>
-                                <div class="mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem;color:#64748b">
-                                    <span class="badge bg-light text-dark border text-uppercase" style="font-size:.6rem">{{ $txn->payment_method }}</span>
-                                    <span>{{ $txn->transaction_no }} &middot; {{ $txn->created_at->diffForHumans() }}</span>
+                        <div class="dash-txn-row">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="avatar avatar-sm flex-shrink-0" style="background:{{ $avatarBg }}">
+                                    {{ strtoupper(substr(party_name($party), 0, 1)) }}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-1 flex-nowrap min-w-0">
+                                        @if($area)
+                                            <span class="area-badge flex-shrink-0" style="font-size:.58rem;padding:.08rem .32rem">{{ $area->code }}</span>
+                                        @endif
+                                        @if($txn->ledger->customer_id)
+                                            <a href="{{ route('customers.show', $txn->ledger->customer_id) }}"
+                                               class="fw-semibold text-slate-900 text-decoration-none text-truncate"
+                                               style="font-size:.875rem" title="{{ party_name($party) }}">
+                                                {{ party_name($party) }}
+                                            </a>
+                                        @else
+                                            <span class="fw-semibold text-slate-900 text-truncate" style="font-size:.875rem" title="{{ party_name($party) }}">{{ party_name($party) }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="mt-1 d-flex align-items-center gap-2 flex-wrap tabular-nums" style="font-size:.71rem;color:#64748b">
+                                        <span>{{ $txn->transaction_no }}</span>
+                                        @if($txn->ledger?->ledger_no)
+                                            <span class="d-none d-sm-inline opacity-75">&middot; {{ $txn->ledger->ledger_no }}</span>
+                                        @endif
+                                        <span class="d-sm-none badge bg-light text-dark border text-uppercase" style="font-size:.58rem">{{ $txn->payment_method }}</span>
+                                        <span class="d-sm-none">&middot; {{ $whenLabel }}</span>
+                                    </div>
                                 </div>
                             </div>
+
+                            {{-- Aligned middle metadata column on sm+/desktop (eliminates empty middle gap) --}}
+                            <div class="dash-txn-meta">
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <span class="badge-soft {{ $methodTone }} text-uppercase" style="font-size:.6rem;padding:.12rem .4rem">
+                                        <i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}
+                                    </span>
+                                    @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                        <x-punctuality-badge :punctuality="$txn->punctuality" />
+                                    @elseif($txn->ledger?->is_loan)
+                                        <span class="badge-soft badge-soft--blue" style="font-size:.6rem;padding:.12rem .38rem">Loan</span>
+                                    @endif
+                                </div>
+                                <div class="text-muted text-truncate tabular-nums w-100" style="font-size:.69rem">
+                                    {{ $txn->transaction_date?->format('d M') }} &middot; {{ $whenLabel }}
+                                </div>
+                            </div>
+
                             <div class="text-end flex-shrink-0">
                                 <div class="fw-bold tabular-nums {{ $isGiven ? 'text-debit' : 'text-credit' }}" style="font-size:.92rem">
                                     {{ $isGiven ? '−' : '+' }}{{ money($txn->amount) }}
                                 </div>
-                                <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#e11d48' : '#059669' }}">
+                                <div style="font-size:.61rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#e11d48' : '#059669' }}">
                                     {{ $isGiven ? 'Given' : ucfirst($txn->transaction_type) }}
                                 </div>
                             </div>

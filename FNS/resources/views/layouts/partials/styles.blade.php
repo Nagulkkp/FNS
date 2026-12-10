@@ -1379,4 +1379,72 @@
     @media (max-width: 767.98px) {
         .btn-pill--icon { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
     }
+
+    /* ─── Dashboard Due Loans & Recent Transactions Rows ────────── */
+    .dash-due-row,
+    .dash-txn-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .55rem .85rem;
+        padding: .72rem 1rem;
+        border-bottom: 1px solid #f1f5f9;
+        background: #fff;
+        transition: background .12s ease;
+    }
+    .dash-due-row:hover,
+    .dash-txn-row:hover { background: #f8fafc; }
+    .dash-due-row:last-child,
+    .dash-txn-row:last-child { border-bottom: none; }
+
+    .dash-due-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: .4rem;
+        flex-wrap: wrap;
+        padding-left: 2.75rem;
+    }
+    .dash-txn-meta {
+        display: none;
+    }
+    .btn-pill--compact-icon {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        justify-content: center;
+    }
+    @media (min-width: 576px) {
+        .dash-due-row {
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            gap: .85rem;
+        }
+        .dash-due-actions {
+            grid-column: auto;
+            padding-left: 0;
+            flex-wrap: nowrap;
+            justify-content: flex-end;
+        }
+        .dash-txn-row {
+            grid-template-columns: minmax(0, 1fr) 156px 96px;
+            gap: .75rem;
+        }
+        .dash-txn-meta {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: .22rem;
+            min-width: 0;
+        }
+    }
+    @media (max-width: 575.98px) {
+        .dash-due-actions .btn-pill {
+            min-height: 36px;
+            font-size: .74rem;
+        }
+        .btn-pill--compact-icon {
+            width: 36px;
+            height: 36px;
+        }
+    }
 </style>

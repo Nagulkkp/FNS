@@ -291,21 +291,21 @@
     <div class="table-responsive table-sticky table-sticky-page">
         <table class="table table-hover align-middle mb-0 desktop-fixed-table">
             <colgroup>
-                <col style="width:21%">
+                <col style="width:23%">
+                <col style="width:9%">
+                <col style="width:12%">
+                <col style="width:14%">
                 <col style="width:11%">
-                <col style="width:13%">
-                <col style="width:11%">
+                <col style="width:9%">
                 <col style="width:10%">
-                <col style="width:10%">
-                <col style="width:11%">
-                <col style="width:13%">
+                <col style="width:12%">
             </colgroup>
             <thead class="table-light">
                 <tr>
                     <th>Party</th>
-                    <th>Area / Route</th>
+                    <th>Area</th>
                     <th>Mode &amp; Time</th>
-                    <th>Notes</th>
+                    <th>Ref &amp; Notes</th>
                     <th class="text-center">Signals</th>
                     <th class="text-end text-danger">Given</th>
                     <th class="text-end text-success pe-3">Collected</th>

@@ -26,7 +26,10 @@
                     @endif
                 </div>
                 <div class="tabular-nums" style="font-size:.7rem;color:#9ca3af;line-height:1.4">
-                    {{ $txn->transaction_no }} · {{ $txn->transaction_date->format('d M') }}
+                    {{ $txn->transaction_date->format('d M Y') }}
+                    @if($txn->ledger->is_loan)
+                        &middot; {{ ucfirst($txn->ledger->collection_type ?? 'loan') }}
+                    @endif
                 </div>
                 @if($txn->ledger->is_loan)
                     @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
@@ -57,9 +60,12 @@
         <div class="small text-muted tabular-nums mt-1" style="font-size:.7rem">{{ $timeLabel }}</div>
     </td>
     <td>
-        <div class="small text-muted text-truncate" style="max-width:180px" title="{{ $txn->note ?? '' }}">
-            {{ $txn->note ?: '—' }}
-        </div>
+        <div class="small fw-medium text-slate-700 tabular-nums text-truncate">{{ $txn->transaction_no }}</div>
+        @if($txn->note)
+            <div class="small text-muted text-truncate" style="max-width:180px;font-size:.7rem" title="{{ $txn->note }}">{{ $txn->note }}</div>
+        @elseif($txn->ledger?->ledger_no)
+            <div class="small text-muted tabular-nums text-truncate" style="font-size:.69rem">{{ $txn->ledger->ledger_no }}</div>
+        @endif
     </td>
     <td class="text-center">
         <div class="txn-insight justify-content-center">
