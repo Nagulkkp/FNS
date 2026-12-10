@@ -480,34 +480,23 @@ class DailyCollectionController extends Controller
     public function quickCollect(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'customer_id'    => ['required', 'exists:customers,id'],
-            'amount'         => ['required', 'numeric', 'min:0.01', 'max:99999999'],
-            'payment_method' => ['nullable', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
-            'note'           => ['nullable', 'string', 'max:500'],
-            'collector_lat'  => ['nullable', 'numeric', 'min:-90', 'max:90'],
-            'collector_lng'  => ['nullable', 'numeric', 'min:-180', 'max:180'],
+            'customer_id'      => ['required', 'exists:customers,id'],
+            'transaction_type' => ['nullable', Rule::in(['payment', 'credit'])],
+            'amount'           => ['required', 'numeric', 'min:0.01', 'max:99999999'],
+            'payment_method'   => ['nullable', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
+            'note'             => ['nullable', 'string', 'max:500'],
+            'collector_lat'    => ['nullable', 'numeric', 'min:-90', 'max:90'],
+            'collector_lng'    => ['nullable', 'numeric', 'min:-180', 'max:180'],
         ]);
 
+        $txnType  = $data['transaction_type'] ?? 'payment';
         $customer = Customer::findOrFail($data['customer_id']);
-        $activeLoan = $customer->ledgers()
-            ->where('is_loan', true)
-            ->where('status', 'active')
-            ->orderBy('id')
-            ->first();
 
-        if ($activeLoan) {
-            $txn = $this->loanService->recordCollection($activeLoan, [
-                'amount'         => $data['amount'],
-                'payment_method' => $data['payment_method'] ?? 'cash',
-                'note'           => $data['note'] ?? null,
-                'collector_lat'  => $data['collector_lat'] ?? null,
-                'collector_lng'  => $data['collector_lng'] ?? null,
-            ]);
-        } else {
+        if ($txnType === 'credit') {
             $ledger = $this->ledgerService->primaryLedgerFor('customer', $customer->id);
             $txn = $this->transactionService->record([
                 'ledger_id'        => $ledger->id,
-                'transaction_type' => 'payment',
+                'transaction_type' => 'credit',
                 'amount'           => $data['amount'],
                 'payment_method'   => $data['payment_method'] ?? 'cash',
                 'transaction_date' => now()->toDateString(),
@@ -516,6 +505,35 @@ class DailyCollectionController extends Controller
                 'collector_lng'    => $data['collector_lng'] ?? null,
                 'note'             => $data['note'] ?? null,
             ]);
+        } else {
+            $activeLoan = $customer->ledgers()
+                ->where('is_loan', true)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->first();
+
+            if ($activeLoan) {
+                $txn = $this->loanService->recordCollection($activeLoan, [
+                    'amount'         => $data['amount'],
+                    'payment_method' => $data['payment_method'] ?? 'cash',
+                    'note'           => $data['note'] ?? null,
+                    'collector_lat'  => $data['collector_lat'] ?? null,
+                    'collector_lng'  => $data['collector_lng'] ?? null,
+                ]);
+            } else {
+                $ledger = $this->ledgerService->primaryLedgerFor('customer', $customer->id);
+                $txn = $this->transactionService->record([
+                    'ledger_id'        => $ledger->id,
+                    'transaction_type' => 'payment',
+                    'amount'           => $data['amount'],
+                    'payment_method'   => $data['payment_method'] ?? 'cash',
+                    'transaction_date' => now()->toDateString(),
+                    'collected_at'     => now(),
+                    'collector_lat'    => $data['collector_lat'] ?? null,
+                    'collector_lng'    => $data['collector_lng'] ?? null,
+                    'note'             => $data['note'] ?? null,
+                ]);
+            }
         }
 
         $customer->refresh();
@@ -525,12 +543,14 @@ class DailyCollectionController extends Controller
         if ($rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7) {
             $waPhone = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
             $company = app_setting('company_name', 'FNS');
-            $msg = "Hello {$customer->name}, payment of " . money($txn->amount) . " received on {$collectedAt} (Ref: {$txn->transaction_no}). Remaining balance: " . money($customer->current_balance) . ". Thank you — {$company}";
+            $verb = $txn->transaction_type === 'credit' ? 'credit entry of' : 'payment of';
+            $msg = "Hello {$customer->name}, {$verb} " . money($txn->amount) . " recorded on {$collectedAt} (Ref: {$txn->transaction_no}). Current balance: " . money($customer->current_balance) . ". Thank you — {$company}";
             $whatsappUrl = 'https://wa.me/' . $waPhone . '?text=' . rawurlencode($msg);
         }
 
         return response()->json([
             'ok'                  => true,
+            'transaction_type'    => $txn->transaction_type,
             'transaction_no'      => $txn->transaction_no,
             'customer_name'       => party_name($customer),
             'amount'              => (float) $txn->amount,

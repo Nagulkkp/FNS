@@ -52,18 +52,26 @@
                         <div class="form-text">Choose a specific active loan when recording a payment, or leave on Auto for general ledger entries.</div>
                     </div>
 
-                    <div class="col-md-4">
+                    <div class="col-md-5">
                         <label class="form-label">Transaction Type <span class="text-danger">*</span></label>
-                        <select name="transaction_type" id="txnTypeSelect" class="form-select" required>
+                        <div class="seg-pills seg-pills--3 mb-1" id="txnTypePills">
+                            <button type="button" class="seg-pill-btn" data-txn-type="payment">Collected (IN)</button>
+                            <button type="button" class="seg-pill-btn" data-txn-type="credit">Given (OUT)</button>
+                            <button type="button" class="seg-pill-btn" data-txn-type="debit">Adj.</button>
+                        </div>
+                        <select name="transaction_type" id="txnTypeSelect" class="form-select d-none" required>
                             <option value="credit" @selected(old('transaction_type', $presetType)==='credit')>Credit (You Gave)</option>
                             <option value="debit" @selected(old('transaction_type', $presetType)==='debit')>Debit (Adjustment)</option>
                             <option value="payment" @selected(old('transaction_type', $presetType)==='payment')>Payment (You Got)</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label">Amount <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" min="0.01" name="amount" value="{{ old('amount') }}" class="form-control @error('amount') is-invalid @enderror" required>
-                        @error('amount') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        <div class="input-group">
+                            <span class="input-group-text bg-light fw-bold tabular-nums">₹</span>
+                            <input type="number" step="0.01" min="0.01" name="amount" value="{{ old('amount') }}" class="form-control fw-bold tabular-nums @error('amount') is-invalid @enderror" required>
+                        </div>
+                        @error('amount') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Payment Method <span class="text-danger">*</span></label>
@@ -159,6 +167,27 @@
     txnTypeSel && txnTypeSel.addEventListener('change', populateLedgers);
     toggleParty();
 
+    // Segmented pills synced to #txnTypeSelect
+    const txnTypePills = document.querySelectorAll('[data-txn-type]');
+    function syncTxnPills() {
+        const val = txnTypeSel ? txnTypeSel.value : 'payment';
+        txnTypePills.forEach(function (btn) {
+            const match = btn.dataset.txnType === val;
+            btn.classList.toggle('is-in', match && val === 'payment');
+            btn.classList.toggle('is-out', match && val === 'credit');
+            btn.classList.toggle('is-adj', match && val === 'debit');
+        });
+    }
+    txnTypePills.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (!txnTypeSel) return;
+            txnTypeSel.value = btn.dataset.txnType;
+            syncTxnPills();
+            populateLedgers();
+        });
+    });
+    syncTxnPills();
+
     // Optional collector GPS capture
     const gpsBtn = document.getElementById('captureCollectorGpsBtn');
     const gpsStatus = document.getElementById('collectorGpsStatus');
@@ -169,7 +198,8 @@
         navigator.geolocation.getCurrentPosition(function (pos) {
             if (cLat) cLat.value = pos.coords.latitude.toFixed(8);
             if (cLng) cLng.value = pos.coords.longitude.toFixed(8);
-            if (gpsStatus) gpsStatus.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>GPS captured (' + cLat.value + ', ' + cLng.value + ')</span>';
+            if (gpsStatus) gpsStatus.innerHTML = '<span class="text-success tabular-nums"><i class="bi bi-check-circle-fill me-1"></i>GPS captured (' + cLat.value + ', ' + cLng.value + ')</span>';
+            if (!silent) window.showToast && window.showToast('GPS coordinates captured.', 'info');
         }, function () {
             if (!silent && gpsStatus) gpsStatus.innerHTML = '<span class="text-danger">Unable to retrieve GPS location.</span>';
         }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });

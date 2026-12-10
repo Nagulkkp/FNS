@@ -2,7 +2,7 @@
 @section('title', 'Dashboard')
 
 @section('content')
-    <x-page-header title="Dashboard" subtitle="Overview of your customers, balances and recent activity" icon="bi-speedometer2">
+    <x-page-header title="Dashboard" subtitle="Real-time overview of collections, balances & field activity" icon="bi-speedometer2">
         <a href="{{ route('collections.index') }}" class="btn btn-brand btn-sm">
             <i class="bi bi-cash-coin me-1"></i> Daily Collection
         </a>
@@ -14,42 +14,249 @@
         </a>
     </x-page-header>
 
-    {{-- ── Count / KPI summary tiles ── --}}
-    <div class="summary-grid mb-3">
-        <x-summary-tile :value="number_format($stats['total_customers'])" label="Customers"   tone="blue"    icon="bi-people" :href="route('customers.index')" />
-        <x-summary-tile :value="number_format($stats['total_suppliers'])" label="Suppliers"   tone="violet"  icon="bi-truck" :href="route('suppliers.index')" />
-        <x-summary-tile :value="money($stats['total_credit'])"            label="Total Credit" tone="danger"  icon="bi-arrow-up-circle" :href="route('transactions.index', ['type' => 'credit'])" />
-        <x-summary-tile :value="money($stats['total_debit'])"             label="Total Debit"  tone="warning" icon="bi-arrow-down-circle" :href="route('transactions.index', ['type' => 'debit'])" />
-        <x-summary-tile :value="money($stats['total_collection'])"        label="Collection"   tone="success" icon="bi-cash-coin" :href="route('transactions.index', ['type' => 'payment'])" />
-        <x-summary-tile :value="money($stats['outstanding_balance'])"     label="Outstanding"  tone="brand"   icon="bi-wallet2" :href="route('customers.report')" />
+    @php
+        $todayAmt     = (float) ($stats['todays_collection'] ?? 0);
+        $yesterdayAmt = (float) ($stats['yesterdays_collection'] ?? 0);
+        $deltaAmt     = round($todayAmt - $yesterdayAmt, 2);
+        $visited      = (int) ($stats['today_visited_customers'] ?? 0);
+        $target       = (int) ($stats['today_target_customers'] ?? 0);
+        $visitPct     = $target > 0 ? min(100, (int) round(($visited / $target) * 100)) : 0;
+        $pendingCust  = max(0, $target - $visited);
+        $distKm       = (float) ($stats['today_distance_km'] ?? 0);
+    @endphp
+
+    {{-- ── Hero Financial Summary Strip ──────────────────────────── --}}
+    <div class="hero-grid mb-3">
+        <a href="{{ route('collections.index', ['collection_date' => today()->toDateString()]) }}" class="hero-stat">
+            <div class="hero-stat__top">
+                <span class="hero-stat__label">Today's Collection</span>
+                <span class="hero-stat__icon hero-stat__icon--emerald"><x-lucide name="indian-rupee" size="17" /></span>
+            </div>
+            <div class="hero-stat__value tabular-nums text-credit">{{ money($todayAmt) }}</div>
+            <div class="hero-stat__foot">
+                @if($deltaAmt > 0.009)
+                    <span class="hero-trend hero-trend--up"><i class="bi bi-arrow-up-short"></i>+{{ money($deltaAmt) }}</span>
+                    <span>vs yesterday</span>
+                @elseif($deltaAmt < -0.009)
+                    <span class="hero-trend hero-trend--down"><i class="bi bi-arrow-down-short"></i>-{{ money(abs($deltaAmt)) }}</span>
+                    <span>vs yesterday</span>
+                @else
+                    <span class="hero-trend hero-trend--flat">Yesterday: {{ money($yesterdayAmt) }}</span>
+                @endif
+            </div>
+        </a>
+
+        <a href="{{ route('customers.report') }}" class="hero-stat">
+            <div class="hero-stat__top">
+                <span class="hero-stat__label">Net Outstanding</span>
+                <span class="hero-stat__icon hero-stat__icon--indigo"><x-lucide name="wallet" size="17" /></span>
+            </div>
+            <div class="hero-stat__value tabular-nums">{{ money($stats['outstanding_balance']) }}</div>
+            <div class="hero-stat__foot" style="gap:.2rem .65rem">
+                <span class="text-credit tabular-nums">Get {{ money($stats['youll_get']) }}</span>
+                <span class="text-debit tabular-nums">Give {{ money($stats['youll_give']) }}</span>
+            </div>
+        </a>
+
+        <a href="{{ route('customers.index') }}" class="hero-stat">
+            <div class="hero-stat__top">
+                <span class="hero-stat__label">Active Customers</span>
+                <span class="hero-stat__icon hero-stat__icon--indigo"><x-lucide name="users" size="17" /></span>
+            </div>
+            <div class="hero-stat__value tabular-nums">{{ number_format($stats['total_customers']) }}</div>
+            <div class="hero-stat__foot">
+                <span class="badge-soft badge-soft--blue">{{ number_format($stats['active_loans']) }} active loans</span>
+            </div>
+        </a>
+
+        <a href="{{ route('reports.today-collections') }}" class="hero-stat">
+            <div class="hero-stat__top">
+                <span class="hero-stat__label">Today's Distance</span>
+                <span class="hero-stat__icon hero-stat__icon--rose"><x-lucide name="navigation" size="17" /></span>
+            </div>
+            <div class="hero-stat__value tabular-nums">{{ number_format($distKm, 2) }} <small class="fw-semibold text-muted" style="font-size:.72rem">km</small></div>
+            <div class="hero-stat__foot">
+                <span>{{ $visited }} stop(s) mapped</span>
+                <span class="text-indigo fw-semibold ms-auto">Route Map &rarr;</span>
+            </div>
+        </a>
     </div>
 
-    {{-- ── Loan-collection tiles ── --}}
-    <div class="summary-grid mb-3">
-        <x-summary-tile :value="money($stats['todays_collection'])" label="Today's Collection" tone="success" icon="bi-calendar-check" :href="route('collections.index', ['collection_date' => today()->toDateString()])" />
-        <x-summary-tile :value="money($stats['loan_outstanding'])"  label="Loan Outstanding"   tone="danger"  icon="bi-cash-stack" :href="route('collections.index')" />
-        <x-summary-tile :value="number_format($stats['active_loans'])"    label="Active Loans"    tone="blue"  icon="bi-journal-text" :href="route('collections.index', ['status' => ['active']])" />
+    {{-- ── Today's Collection Progress Bar ───────────────────────── --}}
+    <div class="collection-progress-card mb-3">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div>
+                <div class="fw-bold text-slate-900 d-flex align-items-center gap-2" style="font-size:.92rem">
+                    <span class="badge rounded-pill" style="background:var(--tint-indigo);color:var(--ink-indigo);font-size:.72rem">{{ $visitPct }}%</span>
+                    <span>Today's Collection Progress</span>
+                </div>
+                <div class="small text-muted tabular-nums mt-1">
+                    <strong>{{ $visited }}</strong> of <strong>{{ $target }}</strong> customers visited
+                    &bull; <strong>{{ $visitPct }}%</strong> completed
+                    @if($pendingCust > 0)
+                        &bull; <span class="text-debit fw-semibold">{{ $pendingCust }} pending</span>
+                    @endif
+                </div>
+            </div>
+            <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm fw-semibold">
+                <i class="bi bi-list-check me-1"></i> Collect Pending
+            </a>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuenow="{{ $visitPct }}" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-fill" style="width: {{ $visitPct }}%"></div>
+        </div>
+    </div>
+
+    {{-- ── Secondary Ledger & Loan Totals ────────────────────────── --}}
+    <div class="summary-grid summary-grid--sm mb-3">
+        <x-summary-tile :value="money($stats['total_credit'])"          label="Total Credit"     tone="danger"  icon="bi-arrow-up-circle" :href="route('transactions.index', ['type' => 'credit'])" />
+        <x-summary-tile :value="money($stats['total_collection'])"      label="Total Collected"  tone="success" icon="bi-cash-coin" :href="route('transactions.index', ['type' => 'payment'])" />
+        <x-summary-tile :value="money($stats['loan_outstanding'])"      label="Loan Outstanding" tone="danger"  icon="bi-cash-stack" :href="route('collections.index')" />
         <x-summary-tile :value="number_format($stats['completed_loans'])" label="Completed Loans" tone="success" icon="bi-check2-circle" :href="route('collections.index', ['status' => ['completed']])" />
+        <x-summary-tile :value="number_format($stats['total_suppliers'])" label="Suppliers"       tone="violet"  icon="bi-truck" :href="route('suppliers.index')" />
     </div>
 
-    {{-- ── You'll Give / You'll Get / Net summary ── --}}
-    <x-money-summary
-        :debit="$stats['youll_give']"
-        :credit="$stats['youll_get']"
-        :net="$stats['youll_give'] - $stats['youll_get']"
-        title="Balances Overview"
-        subtitle="— money given out vs. money to receive"
-        icon="bi-wallet2"
-        debitLabel="You'll Give"
-        creditLabel="You'll Get"
-        netLabel="Net Position"
-        class="mb-3" />
+    {{-- ── Actionable "Needs Attention" & Recent Activity Split ──── --}}
+    <div class="row g-3 mb-3">
+        {{-- Left: Needs Attention (Due Today & Overdue Loans) --}}
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <span class="d-flex align-items-center gap-2">
+                        <span class="hero-stat__icon hero-stat__icon--rose" style="width:28px;height:28px"><i class="bi bi-calendar-event" style="font-size:.85rem"></i></span>
+                        <span>Due Today &amp; Overdue Loans</span>
+                    </span>
+                    <a href="{{ route('collections.index', ['due_today' => 1]) }}" class="small fw-semibold text-indigo text-decoration-none">Collect All &rarr;</a>
+                </div>
+                <div class="card-body p-0">
+                    @forelse($dueLoans ?? collect() as $dl)
+                        @php
+                            $c = $dl->customer;
+                            $rawPhone = $c?->phone ? preg_replace('/\D+/', '', $c->phone) : '';
+                            $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+                            $hasGps   = $c && $c->latitude && $c->longitude;
+                        @endphp
+                        <div class="px-3 py-3 border-bottom d-flex align-items-center justify-content-between gap-2 bg-white">
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    @if($c?->area)
+                                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $c->area->code }}</span>
+                                    @endif
+                                    <a href="{{ route('customers.show', $dl->customer_id) }}" class="fw-semibold text-slate-900 text-decoration-none text-truncate">
+                                        {{ party_name($c) }}
+                                    </a>
+                                </div>
+                                <div class="small text-muted mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.73rem">
+                                    <span>{{ $dl->ledger_no }} &middot; {{ ucfirst($dl->collection_type ?? 'daily') }}</span>
+                                    @if($dl->isOverdue())
+                                        <span class="badge-soft badge-soft--danger py-0 px-2">Overdue ({{ optional($dl->due_date)->format('d M') }})</span>
+                                    @else
+                                        <span class="badge-soft badge-soft--warning py-0 px-2">Due {{ $dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today' }}</span>
+                                    @endif
+                                </div>
+                                <div class="d-flex align-items-center gap-1 mt-2 flex-wrap">
+                                    <a href="{{ route('loans.show', $dl) }}" class="btn-pill btn-pill--green" style="height:30px;font-size:.72rem">
+                                        <x-lucide name="indian-rupee" size="13" /> Collect
+                                    </a>
+                                    @if($hasPhone)
+                                        <a href="tel:{{ $rawPhone }}" data-no-pjax class="btn-pill btn-pill--slate" style="height:30px;font-size:.72rem">
+                                            <x-lucide name="phone" size="13" /> Call
+                                        </a>
+                                    @endif
+                                    @if($hasGps)
+                                        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $c->latitude }},{{ $c->longitude }}"
+                                           target="_blank" rel="external noopener" data-no-pjax
+                                           class="btn-pill btn-pill--blue" style="height:30px;font-size:.72rem">
+                                            <x-lucide name="navigation" size="13" /> Navigate
+                                        </a>
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="text-end flex-shrink-0">
+                                <div class="fw-bold text-debit tabular-nums" style="font-size:.98rem">{{ money($dl->remaining) }}</div>
+                                <div class="text-muted" style="font-size:.66rem;text-transform:uppercase;letter-spacing:.04em">Remaining</div>
+                            </div>
+                        </div>
+                    @empty
+                        <x-empty-state
+                            icon="check-circle-2"
+                            tone="emerald"
+                            title="All caught up!"
+                            subtitle="No loans are overdue or due right now."
+                            :cta-url="route('collections.index')"
+                            cta-label="View All Loans" />
+                    @endforelse
+                </div>
+            </div>
+        </div>
 
+        {{-- Right: Recent Activity Feed --}}
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <span class="d-flex align-items-center gap-2">
+                        <span class="hero-stat__icon hero-stat__icon--indigo" style="width:28px;height:28px"><i class="bi bi-clock-history" style="font-size:.85rem"></i></span>
+                        <span>Recent Transactions</span>
+                    </span>
+                    <a href="{{ route('transactions.index') }}" class="small fw-semibold text-indigo text-decoration-none">View All &rarr;</a>
+                </div>
+                <div class="card-body p-0">
+                    @forelse($recent as $txn)
+                        @php
+                            $party   = $txn->ledger->customer ?? $txn->ledger->supplier;
+                            $area    = $txn->ledger->customer?->area ?? null;
+                            $isGiven = $txn->transaction_type === 'credit';
+                            $avatarBg = $isGiven ? '#e11d48' : '#059669';
+                        @endphp
+                        <div class="khata-item bg-white">
+                            <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $avatarBg }}">
+                                {{ strtoupper(substr(party_name($party), 0, 1)) }}
+                            </span>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    @if($area)
+                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $area->code }}</span>
+                                    @endif
+                                    @if($txn->ledger->customer_id)
+                                        <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-slate-900 text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                    @else
+                                        <span class="fw-semibold text-slate-900 text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
+                                    @endif
+                                </div>
+                                <div class="mt-1 d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem;color:#64748b">
+                                    <span class="badge bg-light text-dark border text-uppercase" style="font-size:.6rem">{{ $txn->payment_method }}</span>
+                                    <span>{{ $txn->transaction_no }} &middot; {{ $txn->created_at->diffForHumans() }}</span>
+                                </div>
+                            </div>
+                            <div class="text-end flex-shrink-0">
+                                <div class="fw-bold tabular-nums {{ $isGiven ? 'text-debit' : 'text-credit' }}" style="font-size:.92rem">
+                                    {{ $isGiven ? '−' : '+' }}{{ money($txn->amount) }}
+                                </div>
+                                <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#e11d48' : '#059669' }}">
+                                    {{ $isGiven ? 'Given' : ucfirst($txn->transaction_type) }}
+                                </div>
+                            </div>
+                        </div>
+                    @empty
+                        <x-empty-state
+                            icon="receipt"
+                            tone="slate"
+                            title="No transactions yet"
+                            subtitle="Record your first Given or Collected entry."
+                            :cta-url="route('transactions.create')"
+                            cta-label="+ New Entry" />
+                    @endforelse
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ── Monthly Overview Chart + Reminders Split ──────────────── --}}
     <div class="row g-3">
         <div class="col-lg-8">
             <div class="card h-100">
                 <div class="card-header d-flex align-items-center gap-2">
-                    <i class="bi bi-bar-chart-line text-brand"></i>
+                    <i class="bi bi-bar-chart-line text-indigo"></i>
                     <span>Monthly Overview</span>
                     <span class="text-muted small ms-1">— last 12 months</span>
                 </div>
@@ -61,248 +268,71 @@
         <div class="col-lg-4">
             <div class="card h-100">
                 <div class="card-header d-flex align-items-center justify-content-between gap-2">
-                    <span><i class="bi bi-bell text-brand me-1"></i> Reminders</span>
-                    <a href="{{ route('reminders.index') }}" class="small text-decoration-none">View all</a>
+                    <span><i class="bi bi-bell text-indigo me-1"></i> Reminders</span>
+                    <a href="{{ route('reminders.index') }}" class="small fw-semibold text-indigo text-decoration-none">View all</a>
                 </div>
                 <div class="card-body">
-                    <p class="text-muted small mb-1">Overdue</p>
+                    <p class="text-muted small fw-semibold mb-1">Overdue</p>
                     @forelse($overdueReminders as $r)
-                        <div class="d-flex justify-content-between border-bottom py-1 small">
-                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-dark text-decoration-none">
-                                <i class="bi bi-exclamation-circle text-danger"></i> {{ party_name($r->customer) }}
+                        <div class="d-flex justify-content-between border-bottom py-2 small">
+                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-slate-900 text-decoration-none fw-medium">
+                                <i class="bi bi-exclamation-circle text-debit me-1"></i> {{ party_name($r->customer) }}
                             </a>
-                            <span class="text-muted">{{ $r->reminder_date->format('d M') }}</span>
+                            <span class="text-muted tabular-nums">{{ $r->reminder_date->format('d M') }}</span>
                         </div>
                     @empty
-                        <p class="text-muted small">No overdue reminders.</p>
+                        <p class="text-muted small mb-2">No overdue reminders.</p>
                     @endforelse
-                    <p class="text-muted small mb-1 mt-3">Upcoming</p>
+                    <p class="text-muted small fw-semibold mb-1 mt-3">Upcoming</p>
                     @forelse($upcomingReminders as $r)
-                        <div class="d-flex justify-content-between border-bottom py-1 small">
-                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-dark text-decoration-none">
-                                <i class="bi bi-bell text-warning"></i> {{ party_name($r->customer) }}
+                        <div class="d-flex justify-content-between border-bottom py-2 small">
+                            <a href="{{ route('customers.show', $r->customer_id) }}" class="text-slate-900 text-decoration-none fw-medium">
+                                <i class="bi bi-bell text-warning me-1"></i> {{ party_name($r->customer) }}
                             </a>
-                            <span class="text-muted">{{ $r->reminder_date->format('d M') }}</span>
+                            <span class="text-muted tabular-nums">{{ $r->reminder_date->format('d M') }}</span>
                         </div>
                     @empty
-                        <p class="text-muted small">No upcoming reminders.</p>
+                        <p class="text-muted small mb-0">No upcoming reminders.</p>
                     @endforelse
                 </div>
             </div>
         </div>
     </div>
 
-    @if(($dueLoans ?? collect())->isNotEmpty())
-    <div class="card mt-3">
-        <div class="card-header d-flex align-items-center justify-content-between gap-2">
-            <span><i class="bi bi-calendar-event text-warning me-1"></i> Due Today &amp; Overdue Loans</span>
-            <a href="{{ route('collections.index', ['due_today' => 1]) }}" class="small text-decoration-none">Collect All →</a>
-        </div>
-        <div class="card-body p-0">
-            {{-- Mobile Card List (< 768px) --}}
-            <div class="d-md-none khata-list-wrap border-0">
-                @foreach($dueLoans as $dl)
-                    <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between gap-2 bg-white">
-                        <div class="min-w-0">
-                            <div class="d-flex align-items-center gap-1 flex-wrap">
-                                @if($dl->customer?->area)
-                                    <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $dl->customer->area->code }}</span>
-                                @endif
-                                <a href="{{ route('customers.show', $dl->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate">{{ party_name($dl->customer) }}</a>
-                            </div>
-                            <div class="small text-muted" style="font-size:.72rem">
-                                {{ $dl->ledger_no }} · {{ ucfirst($dl->collection_type ?? 'weekly') }} ·
-                                @if($dl->isOverdue())
-                                    <span class="text-danger fw-semibold">Overdue ({{ optional($dl->due_date)->format('d M') }})</span>
-                                @else
-                                    <span class="text-warning-emphasis fw-semibold">Due {{ $dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today' }}</span>
-                                @endif
-                            </div>
-                        </div>
-                        <div class="text-end flex-shrink-0">
-                            <div class="fw-bold text-debit small">{{ money($dl->remaining) }}</div>
-                            <a href="{{ route('loans.show', $dl) }}" class="btn btn-soft btn-sm py-0 px-2 mt-1" style="font-size:.72rem;min-height:30px">Collect</a>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-
-            {{-- Desktop Table (>= 768px) --}}
-            <div class="d-none d-md-block table-responsive">
-                <table class="table table-sm table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Customer</th>
-                            <th>Loan</th>
-                            <th>Next Due</th>
-                            <th class="text-end">Remaining</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($dueLoans as $dl)
-                            <tr>
-                                <td>
-                                    @if($dl->customer?->area)
-                                        <span class="area-badge me-1" style="font-size:.6rem;padding:.1rem .35rem">{{ $dl->customer->area->code }}</span>
-                                    @endif
-                                    <a href="{{ route('customers.show', $dl->customer_id) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($dl->customer) }}</a>
-                                </td>
-                                <td class="small text-muted">{{ $dl->ledger_no }} · {{ ucfirst($dl->collection_type ?? 'daily') }}</td>
-                                <td class="small">
-                                    @if($dl->isOverdue())
-                                        <span class="badge-soft badge-soft--danger">Overdue ({{ optional($dl->due_date)->format('d M') }})</span>
-                                    @else
-                                        <span class="badge-soft badge-soft--warning">Due {{ $dl->next_due_date ? \Carbon\Carbon::parse($dl->next_due_date)->format('d M') : 'Today' }}</span>
-                                    @endif
-                                </td>
-                                <td class="text-end fw-semibold text-debit">{{ money($dl->remaining) }}</td>
-                                <td class="text-end">
-                                    <a href="{{ route('loans.show', $dl) }}" class="btn btn-soft btn-sm py-0 px-2">Collect</a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    @endif
-
-    <div class="card mt-3">
-        <div class="card-header d-flex align-items-center gap-2">
-            <i class="bi bi-clock-history text-brand"></i>
-            <span>Recent Transactions</span>
-        </div>
-        <div class="card-body p-0 p-md-2">
-            {{-- Mobile App Card Layout (< 768px, unconditional) --}}
-            <div class="d-md-none khata-list-wrap border-0">
-                    @forelse($recent as $txn)
-                        @php
-                            $party   = $txn->ledger->customer ?? $txn->ledger->supplier;
-                            $area    = $txn->ledger->customer?->area ?? null;
-                            $isGiven = $txn->transaction_type === 'credit';
-                            $avatarBg = $isGiven ? '#dc2626' : '#16a34a';
-                            $typeIcon  = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
-                            $typeColor = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
-                            $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
-                        @endphp
-                        <div class="khata-item bg-white">
-                            <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $avatarBg }}">
-                                {{ strtoupper(substr(party_name($party), 0, 1)) }}
-                            </span>
-                            <div class="flex-grow-1 min-w-0">
-                                <div class="d-flex align-items-center gap-1 flex-wrap">
-                                    @if($area)
-                                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
-                                    @endif
-                                    <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
-                                </div>
-                                <div class="mt-1" style="font-size:.72rem">
-                                    <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
-                                    <i class="bi {{ $methodIcon }} text-muted ms-1"></i>
-                                    <span class="text-muted ms-1">{{ $txn->transaction_no }} · {{ $txn->created_at->diffForHumans() }}</span>
-                                </div>
-                            </div>
-                            <div class="text-end flex-shrink-0">
-                                <div class="fw-semibold" style="font-size:.8rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
-                                    {{ money($txn->amount) }}
-                                </div>
-                                <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
-                                    {{ $isGiven ? 'Given' : 'Collected' }}
-                                </div>
-                            </div>
-                        </div>
-                    @empty
-                        <div class="text-center text-muted py-4 bg-white">No transactions yet.</div>
-                    @endforelse
-                </div>
-
-                {{-- Desktop Table (>= 768px) --}}
-                <div class="d-none d-md-block">
-                    <div class="table-responsive table-sticky table-sticky-page">
-                        <table class="table table-hover align-middle mb-0" data-sortable>
-                            <thead class="table-light">
-                                <tr>
-                                    <th data-col="0">Txn No <span class="sort-icon text-muted small"></span></th>
-                                    <th data-col="1">Party <span class="sort-icon text-muted small"></span></th>
-                                    <th data-col="2" class="text-center" style="width:72px">Type / Method</th>
-                                    <th data-col="3">Date <span class="sort-icon text-muted small"></span></th>
-                                    <th data-col="4" class="text-end text-danger">Given <span class="sort-icon text-muted small"></span></th>
-                                    <th data-col="5" class="text-end text-success">Collected <span class="sort-icon text-muted small"></span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($recent as $txn)
-                                    @php
-                                        $party   = $txn->ledger->customer ?? $txn->ledger->supplier;
-                                        $area    = $txn->ledger->customer?->area ?? null;
-                                        $isGiven = $txn->transaction_type === 'credit';
-                                        $avatarBg = $isGiven ? '#dc2626' : '#16a34a';
-                                        $typeIcon  = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
-                                        $typeColor = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
-                                        $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
-                                    @endphp
-                                    <tr>
-                                        <td class="small text-muted">{{ $txn->transaction_no }}</td>
-                                        <td>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <span class="avatar avatar-sm" style="background:{{ $avatarBg }};flex-shrink:0">
-                                                    {{ strtoupper(substr(party_name($party), 0, 1)) }}
-                                                </span>
-                                                <div class="min-w-0">
-                                                    <div class="d-flex align-items-center gap-1 flex-wrap">
-                                                        @if($area)
-                                                            <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
-                                                        @endif
-                                                        <span class="fw-semibold text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
-                                                    </div>
-                                                    <div class="text-muted" style="font-size:.72em;line-height:1.4">{{ $txn->created_at->diffForHumans() }}</div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="text-center" style="white-space:nowrap">
-                                            <i class="bi {{ $typeIcon }} {{ $typeColor }}" style="font-size:1.1em" title="{{ ucfirst($txn->transaction_type) }}"></i>
-                                            <i class="bi {{ $methodIcon }} text-muted ms-1" style="font-size:.95em" title="{{ ucfirst($txn->payment_method) }}"></i>
-                                        </td>
-                                        <td class="small text-muted" data-sort-val="{{ $txn->transaction_date->format('Y-m-d') }}">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                        <td class="text-end fw-semibold text-danger" data-sort-val="{{ $isGiven ? $txn->amount : 0 }}">
-                                            {{ $isGiven ? money($txn->amount) : '—' }}
-                                        </td>
-                                        <td class="text-end fw-semibold text-success">
-                                            {{ !$isGiven ? money($txn->amount) : '—' }}
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr><td colspan="6" class="text-center text-muted py-4">No transactions yet.</td></tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-        </div>
-    </div>
+    <x-money-summary
+        :debit="$stats['youll_give']"
+        :credit="$stats['youll_get']"
+        :net="$stats['youll_give'] - $stats['youll_get']"
+        title="Balances Overview"
+        subtitle="— money given out vs. money to receive"
+        icon="bi-wallet2"
+        debitLabel="You'll Give"
+        creditLabel="You'll Get"
+        netLabel="Net Position"
+        class="mt-3" />
 @endsection
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
     const ctx = document.getElementById('monthlyChart');
-    new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: @json($chart['labels']),
-            datasets: [
-                { label: 'Credit', data: @json($chart['credit']), backgroundColor: '#ef4444' },
-                { label: 'Debit', data: @json($chart['debit']), backgroundColor: '#f59e0b' },
-                { label: 'Collection', data: @json($chart['collection']), backgroundColor: '#22c55e' },
-            ]
-        },
-        options: {
-            responsive: true,
-            plugins: { legend: { position: 'bottom' } },
-            scales: { y: { beginAtZero: true } }
-        }
-    });
+    if (ctx) {
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: @json($chart['labels']),
+                datasets: [
+                    { label: 'Credit (Given)', data: @json($chart['credit']), backgroundColor: '#f43f5e', borderRadius: 6 },
+                    { label: 'Debit', data: @json($chart['debit']), backgroundColor: '#f59e0b', borderRadius: 6 },
+                    { label: 'Collection', data: @json($chart['collection']), backgroundColor: '#10b981', borderRadius: 6 },
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { position: 'bottom' } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
 </script>
 @endpush

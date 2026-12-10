@@ -391,6 +391,22 @@ class CustomerController extends Controller
         $currentBalance = round((float) $customer->opening_balance + $credits - $debits - $payments, 2);
         $refDays        = !empty($rating['per_loan']) ? max(array_column($rating['per_loan'], 'period_days')) : 100;
 
+        // Compute chronological running balance after each active transaction
+        $running = (float) $customer->opening_balance;
+        $runningBalMap = [];
+        foreach ($transactions->reverse() as $txn) {
+            $ledger = $ledgerMap->get($txn->ledger_id);
+            if (! ($ledger && $ledger->status === 'inactive')) {
+                $amt = (float) $txn->amount;
+                if ($txn->transaction_type === 'credit') {
+                    $running += $amt;
+                } else {
+                    $running -= $amt;
+                }
+            }
+            $runningBalMap[$txn->id] = round($running, 2);
+        }
+
         $totalLent        = $loans->sum(fn ($l) => (float) ($l->principal_amount > 0 ? $l->principal_amount : $l->total_amount * 0.8));
         $totalCollected   = (float) $loans->sum('paid_amount');
         $totalOutstanding = (float) $loans->sum('balance_amount');
@@ -402,7 +418,7 @@ class CustomerController extends Controller
             'profit'            => $totalCollected - $totalLent,
         ];
 
-        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'refDays', 'loanSummary'));
+        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'refDays', 'loanSummary'));
     }
 
     /**

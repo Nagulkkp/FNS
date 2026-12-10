@@ -893,6 +893,7 @@
 
                     row.classList.add('row-flash');
                     setTimeout(function () { row.classList.remove('row-flash'); }, 1000);
+                    if (window.showToast) window.showToast('Collected ' + money(data.amount) + (data.loan.completed ? ' · Loan completed!' : ''), 'success');
                 })
                 .catch(function () { alert('Failed to record collection. Please try again.'); })
                 .finally(function () { form.classList.remove('is-saving'); });
@@ -1229,6 +1230,7 @@
                     entryEl.classList.remove('coll-entry--editing');
                     entryEl.innerHTML = entryDisplayInner(newAmt, entryEl.dataset.entryNo, entryEl.dataset.entryTime);
                     positionPop(currentBadge);
+                    if (window.showToast) window.showToast('Entry updated to ' + money(newAmt), 'success');
                 })
                 .catch(function () { saveBtn.disabled = false; alert('Failed to update entry. Please try again.'); });
                 return;
@@ -1254,6 +1256,7 @@
                     entryEl.remove();
                     if (!body.querySelector('.coll-entry')) closePop();
                     else positionPop(currentBadge);
+                    if (window.showToast) window.showToast('Entry deleted (' + money(amount) + ')', 'info');
                 })
                 .catch(function () { btn.disabled = false; alert('Failed to delete entry. Please try again.'); });
                 return;

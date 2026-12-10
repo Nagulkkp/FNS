@@ -145,10 +145,12 @@
 {{-- ── Mobile Native Card List (< 768px, unconditional — zero horizontal scroll) ── --}}
 <div class="d-md-none khata-list-wrap">
     @if($transactions->isEmpty())
-        <div class="text-center py-5">
-            <i class="bi bi-receipt text-muted" style="font-size:2.5rem;opacity:.3"></i>
-            <p class="text-muted mt-2 mb-0 small">No transactions found.</p>
-        </div>
+        <x-empty-state
+            icon="receipt"
+            title="No transactions found"
+            subtitle="No entries match your current filters, or nothing has been recorded yet."
+            :cta-url="route('transactions.create')"
+            cta-label="+ New Entry" />
     @else
         @foreach($dailyGroups as $date => $dayTxns)
             @php
@@ -272,7 +274,14 @@
             </thead>
             <tbody>
                 @if($transactions->isEmpty())
-                    <tr><td colspan="5" class="text-center text-muted py-4">No transactions found.</td></tr>
+                    <tr><td colspan="5" class="p-0 border-0">
+                        <x-empty-state
+                            icon="receipt"
+                            title="No transactions found"
+                            subtitle="Try adjusting filters or record a new transaction."
+                            :cta-url="route('transactions.create')"
+                            cta-label="+ New Entry" />
+                    </td></tr>
                 @else
                     @foreach($dailyGroups as $date => $dayTxns)
                         @include('transactions._day-header', ['date' => $date, 'dayTxns' => $dayTxns])

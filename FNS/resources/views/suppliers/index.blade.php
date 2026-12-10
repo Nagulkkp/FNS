@@ -49,14 +49,14 @@
                         <div class="small text-muted text-truncate">{{ $supplier->email ?? '—' }}</div>
                     </div>
                     <div class="text-end flex-shrink-0">
-                        <div class="fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">
+                        <div class="fw-semibold tabular-nums {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">
                             {{ money($supplier->current_balance) }}
                         </div>
-                        <div class="small text-muted">{{ $supplier->phone }}</div>
+                        <div class="small text-muted tabular-nums">{{ $supplier->phone }}</div>
                     </div>
                 </a>
             @empty
-                <div class="text-center text-muted py-4">No suppliers found.</div>
+                <x-empty-state icon="truck" title="No suppliers found" subtitle="Add a supplier to track purchases and payouts." :actionUrl="route('suppliers.create')" actionLabel="Add Supplier" />
             @endforelse
         </div>
     </div>
@@ -80,9 +80,9 @@
                                     </div>
                                 </div>
                             </td>
-                            <td>{{ $supplier->phone }}</td>
-                            <td class="small text-muted">{{ $supplier->supplier_code }}</td>
-                            <td class="text-end fw-semibold {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
+                            <td class="tabular-nums">{{ $supplier->phone }}</td>
+                            <td class="small text-muted tabular-nums">{{ $supplier->supplier_code }}</td>
+                            <td class="text-end fw-semibold tabular-nums {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
                             <td>
                                 <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
                                     <i class="bi bi-circle-fill" style="font-size:.45rem"></i>{{ ucfirst($supplier->status) }}
@@ -100,7 +100,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted py-4">No suppliers found.</td></tr>
+                        <tr><td colspan="6" class="p-0"><x-empty-state icon="truck" title="No suppliers found" subtitle="Add a supplier to track purchases and payouts." :actionUrl="route('suppliers.create')" actionLabel="Add Supplier" /></td></tr>
                     @endforelse
                 </tbody>
             </table>

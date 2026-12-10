@@ -168,8 +168,10 @@
         <x-customer-actions-bar :customer="$customer" compact />
     </div>
 @empty
-    <div class="text-center py-5">
-        <i class="bi bi-people text-muted" style="font-size:2.5rem;opacity:.3"></i>
-        <p class="text-muted mt-2 mb-0 small">No customers found.</p>
-    </div>
+    <x-empty-state
+        icon="users"
+        title="No customers found"
+        subtitle="Try clearing your search or filters, or add a new customer."
+        :cta-url="request()->hasAny(['search','area_id','filter','missing','show_hidden','hidden_only']) ? route('customers.index') : route('customers.create')"
+        :cta-label="request()->hasAny(['search','area_id','filter','missing','show_hidden','hidden_only']) ? 'Clear Filters' : '+ Add First Customer'" />
 @endforelse

@@ -159,8 +159,12 @@
         </tr>
     @endforeach
 @empty
-    <tr><td colspan="8" class="text-center text-muted py-5">
-        <i class="bi bi-inbox" style="font-size:2rem;opacity:.3"></i>
-        <div class="mt-2">No loans match the current filters.</div>
+    <tr><td colspan="8" class="p-0 border-0">
+        <x-empty-state
+            icon="wallet"
+            title="No loans match the current filters."
+            subtitle="Try resetting filters or create a new loan for a customer."
+            :cta-url="route('collections.index')"
+            cta-label="Reset Filters" />
     </td></tr>
 @endforelse

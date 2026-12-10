@@ -58,6 +58,9 @@
     {{-- Interactive Pin-Drop Customer Location modal --}}
     @include('layouts.partials.pin-location-modal')
 
+    {{-- Global floating toast notifications (top-right desktop / top-center mobile pill) --}}
+    <div id="fnsToastContainer" class="fns-toast-container" aria-live="polite" aria-atomic="true"></div>
+
     {{-- Global party detail hover card (used by party-avatar component) --}}
     <div id="partyHoverCard" style="display:none">
         <div class="chc-header">
@@ -89,6 +92,26 @@
 
 <script>
 (function () {
+    // ── Global Non-Intrusive Floating Toast helper ──────────────
+    window.showToast = function (message, type) {
+        if (!message) return;
+        var container = document.getElementById('fnsToastContainer');
+        if (!container) return;
+        var tone = type === 'error' || type === 'danger' ? 'danger' : (type === 'info' ? 'info' : 'success');
+        var icon = tone === 'danger' ? 'bi-exclamation-circle-fill' : (tone === 'info' ? 'bi-info-circle-fill' : 'bi-check-circle-fill');
+        var el = document.createElement('div');
+        el.className = 'fns-toast fns-toast--' + tone;
+        el.innerHTML = '<i class="bi ' + icon + '"></i><span></span>';
+        el.querySelector('span').textContent = message;
+        container.appendChild(el);
+        setTimeout(function () {
+            el.style.opacity = '0';
+            el.style.transform = 'translateY(-6px)';
+            el.style.transition = 'opacity .2s, transform .2s';
+            setTimeout(function () { el.remove(); }, 220);
+        }, 3400);
+    };
+
     // ── PWA Service Worker & Install Prompt ─────────────────────
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
@@ -143,6 +166,8 @@
     var qcSearchInput  = document.getElementById('qcSearchInput');
     var qcCustomerList = document.getElementById('qcCustomerList');
     var qcCustomerId   = document.getElementById('qcCustomerId');
+    var qcTxnType      = document.getElementById('qcTxnType');
+    var qcTypePills    = document.querySelectorAll('[data-qc-type]');
     var qcSelectedBadge= document.getElementById('qcSelectedBadge');
     var qcSelectedName = document.getElementById('qcSelectedName');
     var qcSelectedMeta = document.getElementById('qcSelectedMeta');
@@ -153,11 +178,32 @@
     var qcLat          = document.getElementById('qcLat');
     var qcLng          = document.getElementById('qcLng');
     var qcGpsStatus    = document.getElementById('qcGpsStatus');
+    var qcDoneTitle    = document.getElementById('qcDoneTitle');
     var qcDoneDetails  = document.getElementById('qcDoneDetails');
     var qcWhatsappBtn  = document.getElementById('qcWhatsappBtn');
     var qcAnotherBtn   = document.getElementById('qcAnotherBtn');
     var csrfToken      = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     var searchTimer    = null;
+
+    function setQcType(type) {
+        if (qcTxnType) qcTxnType.value = type;
+        qcTypePills.forEach(function (btn) {
+            var match = btn.dataset.qcType === type;
+            btn.classList.toggle('is-in', match && type === 'payment');
+            btn.classList.toggle('is-out', match && type === 'credit');
+        });
+        if (qcSubmitBtn && !qcSubmitBtn.disabled) {
+            qcSubmitBtn.innerHTML = type === 'credit'
+                ? '<i class="bi bi-check-circle-fill me-1"></i> Save Given (OUT)'
+                : '<i class="bi bi-check-circle-fill me-1"></i> Save Collection';
+        }
+    }
+
+    qcTypePills.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            setQcType(btn.dataset.qcType || 'payment');
+        });
+    });
 
     function resetQuickCollect() {
         qcForm.classList.remove('d-none');
@@ -169,6 +215,7 @@
         qcUseSuggested.classList.add('d-none');
         qcSearchInput.value = '';
         qcSubmitBtn.disabled = false;
+        setQcType('payment');
     }
 
     function captureQuickGps() {
@@ -293,7 +340,10 @@
         .then(function (data) {
             qcForm.classList.add('d-none');
             qcSuccessView.classList.remove('d-none');
-            qcDoneDetails.textContent = data.customer_name + ' · Paid ' + data.amount_formatted + ' (' + data.collected_at + ') · Remaining: ' + data.remaining_formatted;
+            var verb = data.transaction_type === 'credit' ? 'Given' : 'Paid';
+            if (qcDoneTitle) qcDoneTitle.textContent = data.transaction_type === 'credit' ? 'Credit Saved!' : 'Collection Saved!';
+            qcDoneDetails.textContent = data.customer_name + ' · ' + verb + ' ' + data.amount_formatted + ' (' + data.collected_at + ') · Balance: ' + data.remaining_formatted;
+            window.showToast && window.showToast(verb + ' ' + data.amount_formatted + ' for ' + data.customer_name, 'success');
             if (data.whatsapp_url) {
                 qcWhatsappBtn.href = data.whatsapp_url;
                 qcWhatsappBtn.classList.remove('d-none');
@@ -302,7 +352,7 @@
             }
         })
         .catch(function () {
-            alert('Could not save collection. Please check the amount and try again.');
+            window.showToast ? window.showToast('Could not save entry. Please check the amount.', 'danger') : alert('Could not save collection. Please check the amount and try again.');
         })
         .finally(function () {
             qcSubmitBtn.disabled = false;
@@ -370,7 +420,7 @@
         }
     }
 
-    function locateUserInPinModal(movePin) {
+    function locateUserInPinModal(movePin, notifyToast) {
         if (!navigator.geolocation) return;
         navigator.geolocation.getCurrentPosition(function (pos) {
             var uLat = pos.coords.latitude;
@@ -378,6 +428,7 @@
             showLiveUserDot(uLat, uLng);
             if (movePin) {
                 setPinCoords(uLat, uLng, 17);
+                if (notifyToast) window.showToast && window.showToast('GPS location captured.', 'info');
             } else if (pinMap) {
                 pinMap.flyTo([uLat, uLng], 16, { duration: 0.6 });
             }
@@ -453,7 +504,7 @@
     });
 
     locateBtn && locateBtn.addEventListener('click', function () {
-        locateUserInPinModal(true);
+        locateUserInPinModal(true, true);
     });
 
     function runPinSearch() {
@@ -518,6 +569,7 @@
         .then(function (data) {
             var bsModal = window.bootstrap && bootstrap.Modal.getInstance(modalEl);
             bsModal && bsModal.hide();
+            if (window.showToast) window.showToast('Customer GPS location updated.', 'success');
             if (onSavedCallback) {
                 onSavedCallback(data);
             } else if (window.App) {

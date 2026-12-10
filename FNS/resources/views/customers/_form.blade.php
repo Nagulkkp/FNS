@@ -1,5 +1,8 @@
 @csrf
 <div class="row g-3">
+    <div class="col-12">
+        <div class="small fw-bold text-uppercase text-muted" style="letter-spacing:.05em">Basic Details</div>
+    </div>
     {{-- Basic info --}}
     <div class="col-md-6">
         <label class="form-label">Name <span class="text-danger">*</span></label>
@@ -39,11 +42,14 @@
     </div>
     <div class="col-md-3">
         <label class="form-label">Opening Balance</label>
-        <input type="number" step="0.01" name="opening_balance"
-               value="{{ old('opening_balance', $customer->opening_balance ?? 0) }}"
-               class="form-control @error('opening_balance') is-invalid @enderror">
+        <div class="input-group">
+            <span class="input-group-text bg-light fw-bold tabular-nums">₹</span>
+            <input type="number" step="0.01" name="opening_balance"
+                   value="{{ old('opening_balance', $customer->opening_balance ?? 0) }}"
+                   class="form-control tabular-nums @error('opening_balance') is-invalid @enderror">
+        </div>
         <div class="form-text">Positive = owes you.</div>
-        @error('opening_balance') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        @error('opening_balance') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
     </div>
     <div class="col-12">
         <label class="form-label">Address</label>
@@ -250,6 +256,7 @@
                     updateLiveDot(uLat, uLng);
                     if (movePin) {
                         setCoordinates(uLat, uLng, 16);
+                        if (showErrors) window.showToast && window.showToast('GPS location captured.', 'info');
                     } else {
                         map.flyTo([uLat, uLng], 15, { duration: 0.65 });
                     }

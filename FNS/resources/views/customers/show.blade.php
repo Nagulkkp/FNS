@@ -33,6 +33,11 @@
                         @endif
                     </div>
                     <span class="badge-soft {{ $customer->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">{{ ucfirst($customer->status) }}</span>
+                    @if($customer->latitude && $customer->longitude)
+                        <span class="badge-soft badge-soft--success"><i class="bi bi-geo-alt-fill"></i> GPS Pin Saved</span>
+                    @else
+                        <span class="badge-soft badge-soft--muted"><i class="bi bi-geo-alt"></i> No GPS Pin</span>
+                    @endif
                     @if($customer->is_hidden)
                         <span class="badge-soft badge-soft--muted"><i class="bi bi-eye-slash"></i> Hidden</span>
                     @endif
@@ -85,12 +90,20 @@
                         @endif
                     </div>
                     <hr>
-                    <div class="d-flex justify-content-between">
-                        <span class="text-muted">Opening</span><span>{{ money($customer->opening_balance) }}</span>
+                    <div class="d-flex justify-content-between small mb-2">
+                        <span class="text-muted">Opening Balance</span>
+                        <span class="fw-semibold tabular-nums">{{ money($customer->opening_balance) }}</span>
                     </div>
-                    <div class="d-flex justify-content-between fw-bold">
-                        <span>Current Balance</span>
-                        <span class="{{ $currentBalance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($currentBalance) }}</span>
+                    @php
+                        $balClass = $currentBalance > 0.009 ? 'net-bal-pill--get' : ($currentBalance < -0.009 ? 'net-bal-pill--give' : 'net-bal-pill--settled');
+                        $balLabel = $currentBalance > 0.009 ? 'You will get' : ($currentBalance < -0.009 ? 'You will give' : 'Account Settled');
+                    @endphp
+                    <div class="net-bal-pill {{ $balClass }}">
+                        <div class="text-start">
+                            <div class="small fw-semibold" style="line-height:1.15">{{ $balLabel }}</div>
+                            <div class="opacity-75" style="font-size:.68rem">Net Current Balance</div>
+                        </div>
+                        <span class="fs-5 fw-bold tabular-nums">{{ money(abs($currentBalance)) }}</span>
                     </div>
 
                     <hr>
@@ -122,9 +135,23 @@
                         $rawCustPhone = $customer->phone ? preg_replace('/\D+/', '', $customer->phone) : '';
                         $hasCustPhone = $rawCustPhone && $rawCustPhone !== '0000000000' && strlen($rawCustPhone) >= 7;
                         $waCustPhone  = strlen($rawCustPhone) === 10 ? '91' . $rawCustPhone : $rawCustPhone;
-                        $waCustText   = rawurlencode("Hello {$customer->name}, your current outstanding balance is " . money($currentBalance) . ". Thank you — " . app_setting('company_name', 'FNS'));
+                        $companyTitle = app_setting('company_name', 'FNS');
+                        $balStatusStr = $currentBalance > 0.009 ? ('Pending: ' . money($currentBalance)) : ($currentBalance < -0.009 ? ('Advance: ' . money(abs($currentBalance))) : 'Settled (0.00)');
+                        $recentLines  = $transactions->take(5)->map(function ($t) {
+                            $sign = $t->transaction_type === 'credit' ? 'Given (+)' : ($t->transaction_type === 'payment' ? 'Paid (-)' : 'Adj (-)');
+                            return '• ' . $t->transaction_date->format('d M') . ' — ' . $sign . ' ' . money($t->amount);
+                        })->implode("\n");
+                        $stmtMessage  = "Account Statement — {$companyTitle}\nCustomer: " . party_name($customer) . "\n{$balStatusStr}" . ($recentLines ? "\n\nRecent Entries:\n{$recentLines}" : '') . "\n\nThank you!";
+                        $waCustText   = rawurlencode($stmtMessage);
+                        $waStmtHref   = $hasCustPhone ? "https://wa.me/{$waCustPhone}?text={$waCustText}" : "https://wa.me/?text={$waCustText}";
                         $singleActiveLoan = $loans->where('status', 'active')->count() === 1 ? $loans->where('status', 'active')->first() : null;
                     @endphp
+                    <a href="{{ $waStmtHref }}"
+                       target="_blank" rel="external noopener" data-no-pjax
+                       class="btn btn-success btn-sm w-100 d-flex align-items-center justify-content-center gap-2 mb-3 fw-semibold"
+                       style="min-height:40px;border-radius:10px">
+                        <i class="bi bi-whatsapp"></i> Share Statement / Receipt on WhatsApp
+                    </a>
                     <div class="d-flex flex-wrap gap-2 justify-content-center">
                         <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id, 'redirect_to' => route('customers.show', $customer)]) }}"
                            class="btn btn-outline-danger btn-sm p-0 d-flex align-items-center justify-content-center"
@@ -350,51 +377,69 @@
                         @endif
                     </div>
 
-                        {{-- Mobile App Card Layout (< 768px, unconditional) --}}
+                        {{-- Mobile App Passbook Timeline (< 768px, unconditional) --}}
                         <div class="d-md-none">
-                            <div class="customer-card-list rounded-2 overflow-hidden border" id="card-list-mobile">
+                            <div class="passbook-timeline" id="card-list-mobile">
                                 @forelse($transactions as $txn)
-                                    <div class="d-flex align-items-start gap-3 px-3 py-3 border-bottom customer-card-item bg-white txn-row"
-                                         data-loan-id="{{ $txn->ledger_id }}">
-                                        <div class="flex-grow-1 min-w-0">
-                                            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                                <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span>
-                                                <span class="small text-muted">{{ $txn->transaction_no }}</span>
-                                                <div class="ms-auto d-flex gap-1 flex-shrink-0">
-                                                    <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
-                                                       class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
-                                                        <x-lucide name="pencil" size="15" />
-                                                    </a>
-                                                    <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
-                                                          onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
-                                                        @csrf @method('PATCH')
-                                                        <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                        <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
-                                                            <x-lucide name="pause" size="15" />
-                                                        </button>
-                                                    </form>
-                                                    <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
-                                                          onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
-                                                        @csrf @method('DELETE')
-                                                        <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
-                                                        <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
-                                                            <x-lucide name="trash-2" size="15" />
-                                                        </button>
-                                                    </form>
+                                    @php
+                                        $entryMod = $txn->transaction_type === 'payment' ? 'passbook-entry--in' : ($txn->transaction_type === 'credit' ? 'passbook-entry--out' : 'passbook-entry--adj');
+                                        $typeLabel = $txn->transaction_type === 'payment' ? 'Collected (IN)' : ($txn->transaction_type === 'credit' ? 'Given (OUT)' : 'Adjustment');
+                                        $typePillCls = $txn->transaction_type === 'payment' ? 'badge-soft--success' : ($txn->transaction_type === 'credit' ? 'badge-soft--danger' : 'badge-soft--warning');
+                                        $amtCls = $txn->transaction_type === 'payment' ? 'text-credit' : ($txn->transaction_type === 'credit' ? 'text-debit' : 'text-warning');
+                                        $entryBal = $runningBalMap[$txn->id] ?? 0;
+                                    @endphp
+                                    <div class="passbook-entry {{ $entryMod }} txn-row" data-loan-id="{{ $txn->ledger_id }}">
+                                        <div class="d-flex align-items-start justify-content-between gap-2">
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
+                                                    <span class="badge-soft {{ $typePillCls }}">{{ $typeLabel }}</span>
+                                                    <span class="badge-soft badge-soft--muted text-uppercase">{{ $txn->payment_method }}</span>
+                                                    <span class="small text-muted tabular-nums">{{ $txn->transaction_no }}</span>
+                                                </div>
+                                                <div class="small text-muted tabular-nums">
+                                                    {{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}
+                                                </div>
+                                                @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                                    <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
+                                                @endif
+                                                @if($txn->note)
+                                                    <div class="small text-dark mt-1">{{ $txn->note }}</div>
+                                                @endif
+                                            </div>
+                                            <div class="text-end flex-shrink-0">
+                                                <div class="fw-bold fs-6 tabular-nums {{ $amtCls }}">
+                                                    {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
+                                                </div>
+                                                <div class="text-muted tabular-nums" style="font-size:.7rem;">
+                                                    Bal: {{ money($entryBal) }}
                                                 </div>
                                             </div>
-                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span></div>
-                                            @if($txn->transaction_type === 'payment' && $txn->punctuality)
-                                                <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
-                                            @endif
-                                            @if($txn->note)
-                                                <div class="small text-truncate mt-1">{{ $txn->note }}</div>
-                                            @endif
                                         </div>
-                                        <div class="fw-semibold text-nowrap">{{ money($txn->amount) }}</div>
+                                        <div class="d-flex align-items-center justify-content-end gap-1 mt-2 pt-2 border-top border-light">
+                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
+                                               class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
+                                                <x-lucide name="pencil" size="14" />
+                                            </a>
+                                            <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
+                                                  onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
+                                                @csrf @method('PATCH')
+                                                <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
+                                                    <x-lucide name="pause" size="14" />
+                                                </button>
+                                            </form>
+                                            <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
+                                                  onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
+                                                @csrf @method('DELETE')
+                                                <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
+                                                    <x-lucide name="trash-2" size="14" />
+                                                </button>
+                                            </form>
+                                        </div>
                                     </div>
                                 @empty
-                                    <div class="text-center text-muted py-4 bg-white">No transactions yet.</div>
+                                    <x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." />
                                 @endforelse
                             </div>
                             <div class="text-center mt-2" id="show-more-mobile-wrap" style="display:none">
@@ -410,29 +455,45 @@
                                 <table class="table table-hover align-middle mb-0" data-sortable>
                                     <thead class="table-light">
                                         <tr>
-                                            <th data-col="0">Date <span class="sort-icon text-muted small"></span></th>
+                                            <th data-col="0">Date &amp; Time <span class="sort-icon text-muted small"></span></th>
                                             <th data-col="1">Txn No <span class="sort-icon text-muted small"></span></th>
-                                            <th data-col="2">Type <span class="sort-icon text-muted small"></span></th>
+                                            <th data-col="2">Type &amp; Mode <span class="sort-icon text-muted small"></span></th>
                                             <th data-col="3">Note <span class="sort-icon text-muted small"></span></th>
                                             <th data-col="4" class="text-end">Amount <span class="sort-icon text-muted small"></span></th>
-                                            <th data-col="5">Entered <span class="sort-icon text-muted small"></span></th>
+                                            <th data-col="5" class="text-end">Running Bal <span class="sort-icon text-muted small"></span></th>
                                             <th class="text-end">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="txn-table-body">
                                         @forelse($transactions as $txn)
+                                            @php
+                                                $typePillCls = $txn->transaction_type === 'payment' ? 'badge-soft--success' : ($txn->transaction_type === 'credit' ? 'badge-soft--danger' : 'badge-soft--warning');
+                                                $typeLabel   = $txn->transaction_type === 'payment' ? 'Collected (IN)' : ($txn->transaction_type === 'credit' ? 'Given (OUT)' : 'Adjustment');
+                                                $amtCls      = $txn->transaction_type === 'payment' ? 'text-credit' : ($txn->transaction_type === 'credit' ? 'text-debit' : 'text-warning');
+                                                $entryBal    = $runningBalMap[$txn->id] ?? 0;
+                                            @endphp
                                             <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}">
-                                                <td class="small" data-sort-val="{{ $txn->transaction_date->format('Y-m-d') }}">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                                <td class="small text-muted">{{ $txn->transaction_no }}</td>
+                                                <td class="small tabular-nums" data-sort-val="{{ ($txn->collected_at ?? $txn->created_at)->timestamp }}">
+                                                    <div class="fw-medium">{{ $txn->transaction_date->format('d M Y') }}</div>
+                                                    <div class="text-muted" style="font-size:.7rem">{{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}</div>
+                                                </td>
+                                                <td class="small text-muted tabular-nums">{{ $txn->transaction_no }}</td>
                                                 <td>
-                                                    <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span>
+                                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                        <span class="badge-soft {{ $typePillCls }}">{{ $typeLabel }}</span>
+                                                        <span class="badge-soft badge-soft--muted text-uppercase">{{ $txn->payment_method }}</span>
+                                                    </div>
                                                     @if($txn->transaction_type === 'payment' && $txn->punctuality)
                                                         <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
                                                     @endif
                                                 </td>
                                                 <td class="small">{{ $txn->note ?? '—' }}</td>
-                                                <td class="text-end fw-semibold" data-sort-val="{{ $txn->amount }}">{{ money($txn->amount) }}</td>
-                                                <td class="small text-muted" data-sort-val="{{ ($txn->collected_at ?? $txn->created_at)->timestamp }}">{{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}</td>
+                                                <td class="text-end fw-bold tabular-nums {{ $amtCls }}" data-sort-val="{{ $txn->amount }}">
+                                                    {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
+                                                </td>
+                                                <td class="text-end small fw-semibold tabular-nums {{ $entryBal > 0 ? 'text-credit' : ($entryBal < 0 ? 'text-debit' : 'text-muted') }}" data-sort-val="{{ $entryBal }}">
+                                                    {{ money($entryBal) }}
+                                                </td>
                                                 <td class="text-end">
                                                     <div class="d-flex gap-1 justify-content-end">
                                                         <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
@@ -459,7 +520,7 @@
                                                 </td>
                                             </tr>
                                         @empty
-                                            <tr><td colspan="7" class="text-center text-muted py-4">No transactions yet.</td></tr>
+                                            <tr><td colspan="7" class="p-0"><x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." /></td></tr>
                                         @endforelse
                                     </tbody>
                                 </table>

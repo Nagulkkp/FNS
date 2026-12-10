@@ -12,7 +12,7 @@
     $sizeKey   = $s->theme_font_size    ?? 'md';
 
     $fontMap = [
-        'system'  => "'Segoe UI', system-ui, -apple-system, sans-serif",
+        'system'  => "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif",
         'inter'   => "'Inter', sans-serif",
         'poppins' => "'Poppins', sans-serif",
         'nunito'  => "'Nunito', sans-serif",
@@ -23,16 +23,18 @@
     $sizeMap    = ['sm' => '13px', 'md' => '14.5px', 'lg' => '16px'];
     $fontSize   = $sizeMap[$sizeKey] ?? '14.5px';
     $gfontMap   = [
-        'inter'   => 'Inter:wght@400;500;600;700',
+        'system'  => 'Inter:wght@400;500;600;700;800',
+        'inter'   => 'Inter:wght@400;500;600;700;800',
         'poppins' => 'Poppins:wght@400;500;600;700',
         'nunito'  => 'Nunito:wght@400;500;600;700',
         'roboto'  => 'Roboto:wght@400;500;700',
         'lato'    => 'Lato:wght@400;700',
     ];
-    $gfont = $gfontMap[$fontKey] ?? null;
+    $gfont = $gfontMap[$fontKey] ?? $gfontMap['system'];
 @endphp
 @if($gfont)
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family={{ $gfont }}&display=swap" rel="stylesheet">
 @endif
 <style>
@@ -40,21 +42,24 @@
         --brand:      {{ $accent }};
         --sidebar-w:  260px;
         --ink:        {{ $bodyColor }};
-        --muted:      #6b7280;
-        --bg:         {{ $pageBg }};
+        --ink-heading:#0f172a;
+        --muted:      #64748b;
+        --bg:         {{ $pageBg === '#f3f5f7' ? '#f8fafc' : $pageBg }};
+        --indigo:     #4f46e5;
+        --tint-indigo:#eef2ff;  --ink-indigo:#4338ca;  --line-indigo:#c7d2fe;
         --radius:     .875rem;
         --radius-sm:  .55rem;
-        --shadow-sm:  0 1px 4px rgba(0,0,0,.06);
-        --shadow-md:  0 4px 16px rgba(0,0,0,.09);
-        --shadow-lg:  0 10px 30px rgba(0,0,0,.10);
+        --shadow-sm:  0 1px 3px rgba(15,23,42,.05);
+        --shadow-md:  0 4px 16px rgba(15,23,42,.08);
+        --shadow-lg:  0 10px 30px rgba(15,23,42,.10);
 
-        /* Soft tint tokens — background / ink pairs for tiles, badges, status pills */
-        --tint-green:  #f0fdf4;  --ink-green:  #15803d;  --line-green:  #bbf7d0;
-        --tint-red:    #fef2f2;  --ink-red:    #b91c1c;  --line-red:    #fecaca;
+        /* Soft semantic tint tokens — Rose (Given/Pending), Emerald (Collected/Received), Indigo (Primary) */
+        --tint-green:  #ecfdf5;  --ink-green:  #059669;  --line-green:  #a7f3d0;
+        --tint-red:    #fff1f2;  --ink-red:    #e11d48;  --line-red:    #fecdd3;
         --tint-amber:  #fffbeb;  --ink-amber:  #b45309;  --line-amber:  #fde68a;
-        --tint-blue:   #eff6ff;  --ink-blue:   #1d4ed8;  --line-blue:   #bfdbfe;
+        --tint-blue:   #eef2ff;  --ink-blue:   #4338ca;  --line-blue:   #c7d2fe;
         --tint-violet: #f5f3ff;  --ink-violet: #6d28d9;  --line-violet: #ddd6fe;
-        --tint-slate:  #f8fafc;  --ink-slate:  #475569;  --line-slate:  #e2e8f0;
+        --tint-slate:  #f8fafc;  --ink-slate:  #334155;  --line-slate:  #e2e8f0;
         --tint-brand:  color-mix(in srgb, var(--brand) 8%, white);
         --line-brand:  color-mix(in srgb, var(--brand) 28%, white);
     }
@@ -160,21 +165,46 @@
     .backdrop.show { display: block; }
 
     /* ─── Cards ─────────────────────────────────────────────── */
-    .card { border: 1px solid rgba(0,0,0,.07); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+    .card {
+        border: 1px solid rgba(226, 232, 240, .88);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-sm);
+        background: #fff;
+        transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    .card-hover:hover { border-color: #cbd5e1; box-shadow: var(--shadow-md); }
     .card-header {
         background: transparent;
-        border-bottom: 1px solid rgba(0,0,0,.07);
+        border-bottom: 1px solid rgba(226, 232, 240, .75);
         padding: .875rem 1.25rem;
         font-weight: 600;
+        color: var(--ink-heading);
     }
 
-    /* ─── Brand utilities ────────────────────────────────────── */
-    .btn-brand { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 500; }
-    .btn-brand:hover { filter: brightness(.88); color: #fff; border-color: transparent; }
+    /* ─── Brand & Semantic Fintech Utilities ─────────────────── */
+    .btn-brand { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+    .btn-brand:hover { filter: brightness(.92); color: #fff; border-color: transparent; }
     .btn-brand:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 30%, transparent); }
     .text-brand  { color: var(--brand) !important; }
-    .text-credit { color: #16a34a; font-weight: 600; }
-    .text-debit  { color: #dc2626; font-weight: 600; }
+    .text-indigo { color: var(--indigo) !important; }
+    .text-slate-900 { color: #0f172a !important; }
+    .text-slate-500 { color: #64748b !important; }
+    .text-credit { color: #059669; font-weight: 600; }
+    .text-debit  { color: #e11d48; font-weight: 600; }
+    .tabular-nums,
+    .summary-tile__value,
+    .metric-tile__value,
+    .text-credit,
+    .text-debit,
+    .loan-remaining,
+    .mobile-kpi-pill__val,
+    .khata-total-val,
+    .hero-stat__value,
+    .passbook-entry__amt,
+    .passbook-entry__bal,
+    td.text-end {
+        font-variant-numeric: tabular-nums;
+    }
 
     /* ─── Tables (Viewport-level sticky, zero nested scroll traps) ── */
     .table > :not(caption) > * > * { padding: .55rem .8rem; vertical-align: middle; }
@@ -1131,4 +1161,172 @@
         .modal-content { border-radius: .75rem; }
         .modal-header, .modal-body, .modal-footer { padding: .875rem 1rem; }
     }
+
+    /* ─── Desktop Slide-Over Drawer (transforms from Bottom Sheet) ─ */
+    @media (min-width: 768px) {
+        .modal-drawer .modal-dialog {
+            position: fixed; top: 0; right: 0; bottom: 0;
+            margin: 0 !important;
+            width: 100%; max-width: 460px; height: 100dvh;
+            transform: translateX(100%);
+            transition: transform .25s cubic-bezier(.16, 1, .3, 1);
+        }
+        .modal-drawer.show .modal-dialog { transform: translateX(0); }
+        .modal-drawer .modal-content {
+            height: 100%; border-radius: 1rem 0 0 1rem !important;
+            border: 0; box-shadow: -12px 0 36px rgba(15, 23, 42, .14);
+            display: flex; flex-direction: column;
+        }
+        .modal-drawer .modal-body { overflow-y: auto; flex: 1; }
+    }
+    .sheet-drag-handle {
+        width: 38px; height: 4px; border-radius: 9999px;
+        background: #cbd5e1; margin: .5rem auto 0;
+    }
+
+    /* ─── Segmented Toggle Pills & Currency Prefix ──────────────── */
+    .seg-pills {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .35rem; background: #f1f5f9; padding: .28rem;
+        border-radius: .75rem; border: 1px solid #e2e8f0;
+    }
+    .seg-pills--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .seg-pill-btn {
+        border: 0; background: transparent; border-radius: .55rem;
+        padding: .5rem .65rem; font-size: .82rem; font-weight: 600;
+        color: #64748b; cursor: pointer; min-height: 40px;
+        display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+        transition: all .15s ease;
+    }
+    .seg-pill-btn.is-in { background: #ecfdf5; color: #059669; box-shadow: 0 1px 3px rgba(5,150,105,.16); }
+    .seg-pill-btn.is-out { background: #fff1f2; color: #e11d48; box-shadow: 0 1px 3px rgba(225,29,72,.16); }
+    .seg-pill-btn.is-adj { background: #fffbeb; color: #b45309; box-shadow: 0 1px 3px rgba(180,83,9,.16); }
+
+    /* ─── Dashboard Hero KPI Strip & Collection Progress Card ───── */
+    .hero-grid {
+        display: grid; gap: .85rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    @media (max-width: 1199.98px) { .hero-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 575.98px) { .hero-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; } }
+
+    .hero-stat {
+        background: #fff;
+        border: 1px solid rgba(226, 232, 240, .9);
+        border-radius: .95rem;
+        padding: 1rem 1.05rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+        display: flex; flex-direction: column; gap: .45rem;
+        text-decoration: none; color: inherit;
+        transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+        min-width: 0;
+    }
+    .hero-stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: #cbd5e1; color: inherit; }
+    .hero-stat__top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .hero-stat__label {
+        font-size: .72rem; font-weight: 600; text-transform: uppercase;
+        letter-spacing: .05em; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hero-stat__icon {
+        width: 34px; height: 34px; border-radius: .65rem; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .hero-stat__icon--emerald { background: #ecfdf5; color: #059669; }
+    .hero-stat__icon--indigo  { background: #eef2ff; color: #4f46e5; }
+    .hero-stat__icon--rose    { background: #fff1f2; color: #e11d48; }
+    .hero-stat__icon--slate   { background: #f1f5f9; color: #334155; }
+    .hero-stat__value {
+        font-size: clamp(1.05rem, 1vw + .55rem, 1.42rem);
+        font-weight: 800; line-height: 1.15; color: #0f172a;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hero-stat__foot { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .72rem; color: #64748b; }
+    .hero-trend {
+        display: inline-flex; align-items: center; gap: .2rem;
+        padding: .12rem .45rem; border-radius: 9999px; font-size: .68rem; font-weight: 600;
+    }
+    .hero-trend--up   { background: #ecfdf5; color: #059669; }
+    .hero-trend--down { background: #fff1f2; color: #e11d48; }
+    .hero-trend--flat { background: #f1f5f9; color: #475569; }
+
+    .collection-progress-card {
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        border: 1px solid rgba(226, 232, 240, .95);
+        border-radius: .95rem;
+        padding: .95rem 1.15rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+    }
+    .progress-track {
+        height: 10px; border-radius: 9999px; background: #e2e8f0; overflow: hidden;
+    }
+    .progress-fill {
+        height: 100%; border-radius: 9999px;
+        background: linear-gradient(90deg, #4f46e5 0%, #059669 100%);
+        transition: width .7s cubic-bezier(.16, 1, .3, 1);
+    }
+
+    /* ─── Customer Passbook Timeline & Sticky Net Pill ─────────── */
+    .net-bal-pill {
+        display: inline-flex; align-items: center; gap: .4rem;
+        padding: .45rem .9rem; border-radius: 9999px; font-weight: 700; font-size: .88rem;
+        border: 1px solid transparent;
+    }
+    .net-bal-pill--get     { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+    .net-bal-pill--give    { background: #fff1f2; color: #e11d48; border-color: #fecdd3; }
+    .net-bal-pill--settled { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+    .passbook-entry {
+        position: relative;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #cbd5e1;
+        border-radius: .85rem;
+        padding: .8rem .95rem;
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .passbook-entry:hover { box-shadow: var(--shadow-sm); border-color: #cbd5e1; }
+    .passbook-entry--in  { border-left-color: #059669; }
+    .passbook-entry--out { border-left-color: #e11d48; }
+    .passbook-entry--adj { border-left-color: #d97706; }
+
+    /* ─── Floating Toast Notifications ────────────────────────── */
+    .fns-toast-container {
+        position: fixed; z-index: 1095;
+        top: 1rem; right: 1rem;
+        display: flex; flex-direction: column; gap: .5rem;
+        max-width: min(360px, calc(100vw - 2rem));
+        pointer-events: none;
+    }
+    @media (max-width: 767.98px) {
+        .fns-toast-container {
+            top: max(.75rem, env(safe-area-inset-top, .75rem));
+            left: 50%; right: auto;
+            transform: translateX(-50%);
+            align-items: center;
+        }
+    }
+    .fns-toast {
+        pointer-events: auto;
+        display: flex; align-items: center; gap: .55rem;
+        padding: .65rem .95rem;
+        border-radius: 9999px;
+        background: #0f172a; color: #fff;
+        font-size: .82rem; font-weight: 600;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, .25);
+        animation: fnsToastIn .22s ease-out;
+    }
+    .fns-toast--success { background: #065f46; border: 1px solid #10b981; }
+    .fns-toast--danger  { background: #881337; border: 1px solid #f43f5e; }
+    .fns-toast--info    { background: #312e81; border: 1px solid #6366f1; }
+    @keyframes fnsToastIn { from { opacity: 0; transform: translateY(-10px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    /* ─── Illustrated Empty State ─────────────────────────────── */
+    .empty-state-box__icon {
+        width: 58px; height: 58px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .empty-state-box__icon--indigo  { background: #eef2ff; color: #4f46e5; }
+    .empty-state-box__icon--emerald { background: #ecfdf5; color: #059669; }
+    .empty-state-box__icon--rose    { background: #fff1f2; color: #e11d48; }
+    .empty-state-box__icon--slate   { background: #f1f5f9; color: #475569; }
 </style>

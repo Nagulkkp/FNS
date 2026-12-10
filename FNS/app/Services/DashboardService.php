@@ -36,30 +36,96 @@ class DashboardService
             ->selectRaw("COALESCE(SUM(CASE WHEN status = 'active' THEN balance_amount ELSE 0 END), 0) as loan_outstanding")
             ->first();
 
-        $todaysCollection = (float) Transaction::query()
+        $todayDate     = today()->toDateString();
+        $yesterdayDate = today()->subDay()->toDateString();
+
+        $dailyPaymentAgg = Transaction::query()
             ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
             ->where('ledgers.is_loan', true)
             ->where('transactions.is_active', true)
             ->where('transactions.transaction_type', 'payment')
-            ->whereDate('transactions.transaction_date', today())
-            ->sum('transactions.amount');
+            ->whereBetween(DB::raw('DATE(transactions.transaction_date)'), [$yesterdayDate, $todayDate])
+            ->selectRaw('COALESCE(SUM(CASE WHEN DATE(transactions.transaction_date) = ? THEN transactions.amount ELSE 0 END), 0) as today_amt', [$todayDate])
+            ->selectRaw('COALESCE(SUM(CASE WHEN DATE(transactions.transaction_date) = ? THEN transactions.amount ELSE 0 END), 0) as yesterday_amt', [$yesterdayDate])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN DATE(transactions.transaction_date) = ? THEN ledgers.customer_id END) as today_visited', [$todayDate])
+            ->first();
+
+        $todaysCollection     = (float) ($dailyPaymentAgg->today_amt ?? 0);
+        $yesterdaysCollection = (float) ($dailyPaymentAgg->yesterday_amt ?? 0);
+        $todayVisited         = (int) ($dailyPaymentAgg->today_visited ?? 0);
+
+        $todayTarget = (int) Ledger::activeLoans()
+            ->where('balance_amount', '>', 0.009)
+            ->whereHas('customer', fn ($c) => $c
+                ->where('is_hidden', false)
+                ->where(fn ($q) => $q->where('has_missing_amount', false)->orWhereNull('has_missing_amount')))
+            ->distinct()
+            ->count('customer_id');
+        $todayTarget = max($todayTarget, $todayVisited);
+
+        $todayDistanceKm = $this->todaysTravelDistanceKm($todayDate);
 
         return [
-            'total_customers'    => (int) ($customerAgg->total_customers ?? 0),
-            'total_suppliers'    => Supplier::count(),
-            'total_credit'       => (float) ($txnAgg->total_credit ?? 0),
-            'total_debit'        => (float) ($txnAgg->total_debit ?? 0),
-            'total_collection'   => (float) ($txnAgg->total_collection ?? 0),
-            'outstanding_balance'=> (float) ($customerAgg->outstanding_balance ?? 0),
-            'youll_give'         => (float) ($customerAgg->youll_give ?? 0),
-            'youll_get'          => (float) ($customerAgg->youll_get ?? 0),
+            'total_customers'         => (int) ($customerAgg->total_customers ?? 0),
+            'total_suppliers'         => Supplier::count(),
+            'total_credit'            => (float) ($txnAgg->total_credit ?? 0),
+            'total_debit'             => (float) ($txnAgg->total_debit ?? 0),
+            'total_collection'        => (float) ($txnAgg->total_collection ?? 0),
+            'outstanding_balance'     => (float) ($customerAgg->outstanding_balance ?? 0),
+            'youll_give'              => (float) ($customerAgg->youll_give ?? 0),
+            'youll_get'               => (float) ($customerAgg->youll_get ?? 0),
 
-            // Loan-collection metrics
-            'active_loans'       => (int) ($loanAgg->active_loans ?? 0),
-            'completed_loans'    => (int) ($loanAgg->completed_loans ?? 0),
-            'loan_outstanding'   => (float) ($loanAgg->loan_outstanding ?? 0),
-            'todays_collection'  => $todaysCollection,
+            // Loan-collection & progress metrics
+            'active_loans'            => (int) ($loanAgg->active_loans ?? 0),
+            'completed_loans'         => (int) ($loanAgg->completed_loans ?? 0),
+            'loan_outstanding'        => (float) ($loanAgg->loan_outstanding ?? 0),
+            'todays_collection'       => $todaysCollection,
+            'yesterdays_collection'   => $yesterdaysCollection,
+            'today_visited_customers' => $todayVisited,
+            'today_target_customers'  => $todayTarget,
+            'today_distance_km'       => $todayDistanceKm,
         ];
+    }
+
+    /**
+     * Lightweight Haversine travel distance across today's chronological GPS stops.
+     */
+    private function todaysTravelDistanceKm(string $todayDate): float
+    {
+        $coords = Transaction::query()
+            ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+            ->join('customers', 'customers.id', '=', 'ledgers.customer_id')
+            ->where('transactions.is_active', true)
+            ->where('transactions.transaction_type', 'payment')
+            ->where('customers.is_hidden', false)
+            ->whereDate('transactions.transaction_date', $todayDate)
+            ->whereNotNull('customers.latitude')
+            ->whereNotNull('customers.longitude')
+            ->orderByRaw('COALESCE(transactions.collected_at, transactions.created_at) asc')
+            ->orderBy('transactions.id')
+            ->get(['customers.id as customer_id', 'customers.latitude', 'customers.longitude']);
+
+        $prev = null;
+        $prevCustId = null;
+        $km = 0.0;
+
+        foreach ($coords as $row) {
+            if ($prevCustId === $row->customer_id) {
+                continue;
+            }
+            $lat = (float) $row->latitude;
+            $lng = (float) $row->longitude;
+            if ($prev !== null) {
+                $dLat = deg2rad($lat - $prev[0]);
+                $dLng = deg2rad($lng - $prev[1]);
+                $a = sin($dLat / 2) ** 2 + cos(deg2rad($prev[0])) * cos(deg2rad($lat)) * sin($dLng / 2) ** 2;
+                $km += 6371.0 * (2 * atan2(sqrt($a), sqrt(1 - $a)));
+            }
+            $prev = [$lat, $lng];
+            $prevCustId = $row->customer_id;
+        }
+
+        return round($km, 2);
     }
 
     /**

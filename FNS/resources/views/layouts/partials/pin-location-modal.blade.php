@@ -1,8 +1,9 @@
 @can('manage-customers')
 {{-- Global Quick Interactive Pin-Drop Customer Location Modal --}}
-<div class="modal fade modal-bottom-sheet" id="pinLocationModal" tabindex="-1" aria-labelledby="pinLocationModalLabel" aria-hidden="true">
+<div class="modal fade modal-bottom-sheet modal-drawer" id="pinLocationModal" tabindex="-1" aria-labelledby="pinLocationModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
+            <div class="sheet-drag-handle d-md-none"></div>
             <div class="modal-header pb-2">
                 <div>
                     <h6 class="modal-title fw-bold mb-0 d-flex align-items-center gap-2" id="pinLocationModalLabel">
@@ -45,11 +46,11 @@
                         </div>
                         <div class="col-6 col-md-3">
                             <label class="form-label small text-muted mb-1">Latitude</label>
-                            <input type="number" step="0.00000001" id="pinModalLat" class="form-control form-control-sm" required>
+                            <input type="number" step="0.00000001" id="pinModalLat" class="form-control form-control-sm tabular-nums" required>
                         </div>
                         <div class="col-6 col-md-3">
                             <label class="form-label small text-muted mb-1">Longitude</label>
-                            <input type="number" step="0.00000001" id="pinModalLng" class="form-control form-control-sm" required>
+                            <input type="number" step="0.00000001" id="pinModalLng" class="form-control form-control-sm tabular-nums" required>
                         </div>
                     </div>
                     <div class="d-flex gap-2">
