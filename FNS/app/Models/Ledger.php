@@ -90,12 +90,14 @@ class Ledger extends Model
 
     public function scopeLoans($query)
     {
-        return $query->where('is_loan', true);
+        return $query->where('is_loan', true)->where('ledger_type', 'customer');
     }
 
     public function scopeActiveLoans($query)
     {
-        return $query->where('is_loan', true)->where('status', 'active');
+        return $query->where('is_loan', true)
+            ->where('ledger_type', 'customer')
+            ->where('status', 'active');
     }
 
     /** The single disbursal (credit) transaction for this loan (eager-loadable). */

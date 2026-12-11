@@ -14,6 +14,9 @@
                 <i class="bi bi-check-circle-fill me-1"></i> <strong>Import complete!</strong>
                 <ul class="mb-0 mt-1">
                     <li>Customers created: <strong>{{ $r['customers_created'] }}</strong></li>
+                    @if(($r['suppliers_matched'] ?? 0) > 0)
+                        <li>Suppliers updated automatically: <strong>{{ $r['suppliers_matched'] }}</strong></li>
+                    @endif
                     <li>Transactions imported: <strong>{{ $r['transactions_imported'] }}</strong></li>
                     @if($r['parse_errors'] > 0)
                         <li class="text-warning">Rows that could not be parsed: <strong>{{ $r['parse_errors'] }}</strong></li>

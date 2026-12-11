@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\ReportExport;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\Supplier;
 use App\Services\ReportService;
 use App\Services\TodayCollectionReportService;
 use App\Support\AppCache;
@@ -28,24 +29,39 @@ class ReportController extends Controller
             $request->filled('area_id') ? (int) $request->area_id : null,
         );
 
-        $balanceAgg = AppCache::remember('reports:balances', 120, function () {
-            $row = Customer::visible()
+        $balanceAgg = AppCache::remember('reports:balances:v2', 120, function () {
+            $cust = Customer::visible()
                 ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
                 ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
                 ->first();
 
+            $supp = Supplier::query()
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
+                ->first();
+
+            $custGive = (float) ($cust->give_total ?? 0);
+            $custGet  = (float) ($cust->get_total ?? 0);
+            $suppGive = (float) ($supp->give_total ?? 0);
+            $suppGet  = (float) ($supp->get_total ?? 0);
+
             return [
-                'give_total' => (float) ($row->give_total ?? 0),
-                'get_total'  => (float) ($row->get_total ?? 0),
+                'give_total' => round($custGive + $suppGive, 2),
+                'get_total'  => round($custGet + $suppGet, 2),
+                'cust_give'  => $custGive,
+                'cust_get'   => $custGet,
+                'supp_give'  => $suppGive,
+                'supp_get'   => $suppGet,
             ];
         });
 
         $youllGive = $balanceAgg['give_total'];
         $youllGet  = $balanceAgg['get_total'];
+        $balanceBreakdown = $balanceAgg;
 
         $areas = Area::allOrdered();
 
-        return view('reports.index', compact('report', 'youllGive', 'youllGet', 'areas'));
+        return view('reports.index', compact('report', 'youllGive', 'youllGet', 'balanceBreakdown', 'areas'));
     }
 
     public function exportPdf(Request $request)

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\PdfImport;
 use App\Models\Reminder;
+use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\Area;
 use App\Services\KhatabookPdfImporter;
@@ -151,14 +152,29 @@ class ImportController extends Controller
 
             $storedName  = $row['stored_name'] ?? null;
             $customer    = null;
+            $supplier    = null;
             $transaction = null;
             $status      = 'not_found';
 
             if ($storedName) {
-                $customer = Customer::whereRaw('LOWER(name) = ?', [strtolower($storedName)])->first();
+                $normName = strtolower(trim(preg_replace('/\s+/', ' ', $storedName)));
+                $supplier = Supplier::whereRaw('LOWER(TRIM(name)) = ?', [$normName])->first();
+                if (! $supplier) {
+                    $customer = Customer::whereRaw('LOWER(TRIM(name)) = ?', [$normName])->first();
+                }
             }
 
-            if ($customer) {
+            if ($supplier) {
+                $transaction = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                    ->where('ledgers.supplier_id', $supplier->id)
+                    ->where('transactions.transaction_date', $row['date'])
+                    ->where('transactions.transaction_type', $row['transaction_type'])
+                    ->where('transactions.amount', $row['amount'])
+                    ->select('transactions.*')
+                    ->first();
+
+                $status = $transaction ? 'matched' : 'amount_mismatch';
+            } elseif ($customer) {
                 $transaction = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
                     ->where('ledgers.customer_id', $customer->id)
                     ->where('transactions.transaction_date', $row['date'])
@@ -173,6 +189,7 @@ class ImportController extends Controller
             $verifiedRows[] = array_merge($row, [
                 'status'         => $status,
                 'db_customer'    => $customer,
+                'db_supplier'    => $supplier,
                 'db_transaction' => $transaction,
             ]);
         }

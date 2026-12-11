@@ -33,6 +33,7 @@ class KhatabookPdfImporter
 
     private array $results = [
         'customers_created'     => 0,
+        'suppliers_matched'     => 0,
         'transactions_imported' => 0,
         'parse_errors'          => 0,
         'errors'                => [],
@@ -56,6 +57,7 @@ class KhatabookPdfImporter
         $this->pdfImportId = $pdfImportId;
         $this->results = [
             'customers_created'     => 0,
+            'suppliers_matched'     => 0,
             'transactions_imported' => 0,
             'parse_errors'          => 0,
             'errors'                => [],
@@ -71,8 +73,23 @@ class KhatabookPdfImporter
             return $this->results;
         }
 
-        // Pass 1 — build a map of raw-compound-name → known canonical customer name
+        // Load existing suppliers keyed by normalized lowercase name so rows
+        // belonging to a Supplier (e.g. Muthu An) route straight to Suppliers
+        // instead of creating duplicate Customers/Loans.
+        $existingSuppliers = [];
+        foreach (DB::table('suppliers')->orderBy('id')->get(['id', 'name']) as $s) {
+            $sKey = $this->normalizePartyKey($s->name);
+            if ($sKey !== '') {
+                $existingSuppliers[$sKey] ??= $s;
+            }
+        }
+
+        // Pass 1 — build a map of raw-compound-name → known canonical party name
         $knownRawNames = $this->buildKnownRawNames($rows);
+        foreach ($existingSuppliers as $sKey => $sup) {
+            $knownRawNames[$sKey] ??= trim(preg_replace('/\s+/', ' ', $sup->name));
+        }
+        uasort($knownRawNames, fn ($a, $b) => strlen($b) - strlen($a));
 
         // Pass 2 — parse all rows in PHP memory first so DB writes can be bulked
         $areaCodeSet = array_flip(array_map('strtoupper', $this->areaCodes));
@@ -103,6 +120,49 @@ class KhatabookPdfImporter
                 continue;
             }
 
+            $nameKey         = $this->normalizePartyKey($rawName);
+            $matchedSupplier = $this->matchSupplier($nameKey, $existingSuppliers);
+
+            // PDF Debit(-)  = you gave → app 'credit'
+            // PDF Credit(+) = received → app 'payment'
+            $txnType = $row['debit'] > 0 ? 'credit' : 'payment';
+            $amount  = $row['debit'] > 0 ? $row['debit'] : $row['credit'];
+            $dateStr = $row['date']->toDateString();
+
+            if ($matchedSupplier) {
+                $parsedItems[] = [
+                    'entity_type' => 'supplier',
+                    'supplier_id' => (int) $matchedSupplier->id,
+                    'raw_name'    => $matchedSupplier->name,
+                    'name_key'    => $nameKey,
+                    'referred_by' => null,
+                    'area_code'   => null,
+                    'has_missing' => false,
+                    'txn_type'    => $txnType,
+                    'amount'      => round((float) $amount, 2),
+                    'date'        => $dateStr,
+                    'note'        => $note,
+                ];
+
+                $this->results['transactions_imported']++;
+                $this->results['extracted_rows'][] = [
+                    'date'             => $dateStr,
+                    'raw_middle'       => $row['middle'],
+                    'stored_name'      => $matchedSupplier->name,
+                    'entity_type'      => 'supplier',
+                    'note'             => $note,
+                    'customer_name'    => $matchedSupplier->name,
+                    'referred_by'      => null,
+                    'area_code'        => null,
+                    'has_missing'      => false,
+                    'debit'            => $row['debit'],
+                    'credit'           => $row['credit'],
+                    'transaction_type' => $txnType,
+                    'amount'           => $amount,
+                ];
+                continue;
+            }
+
             $parsed     = $this->parseCompoundName($rawName);
             $hasMissing = $parsed['has_missing'] || stripos((string) $note, 'nill') !== false;
             $areaCode   = strtoupper($parsed['area_code'] ?? 'OTHERS');
@@ -113,13 +173,9 @@ class KhatabookPdfImporter
             }
             $neededAreas[$areaCode] = true;
 
-            // PDF Debit(-)  = you gave → app 'credit'
-            // PDF Credit(+) = received → app 'payment'
-            $txnType  = $row['debit'] > 0 ? 'credit' : 'payment';
-            $amount   = $row['debit'] > 0 ? $row['debit'] : $row['credit'];
-            $dateStr  = $row['date']->toDateString();
-
             $parsedItems[] = [
+                'entity_type' => 'customer',
+                'supplier_id' => null,
                 'raw_name'    => $rawName,
                 'name_key'    => strtolower($rawName),
                 'referred_by' => $parsed['referred_by'],
@@ -136,6 +192,7 @@ class KhatabookPdfImporter
                 'date'             => $dateStr,
                 'raw_middle'       => $row['middle'],
                 'stored_name'      => $rawName,
+                'entity_type'      => 'customer',
                 'note'             => $note,
                 'customer_name'    => $parsed['name'],
                 'referred_by'      => $parsed['referred_by'],
@@ -152,10 +209,10 @@ class KhatabookPdfImporter
             return $this->results;
         }
 
-        DB::transaction(function () use ($neededAreas, $parsedItems, $userId) {
+        DB::transaction(function () use ($neededAreas, $parsedItems, $userId, $existingSuppliers) {
             $now = now()->toDateTimeString();
 
-            // 1. Bulk-create missing Areas
+            // 1. Bulk-create missing Areas (customer rows only)
             $areaMap = DB::table('areas')->get(['id', 'code'])
                 ->mapWithKeys(fn ($a) => [strtoupper($a->code) => (int) $a->id])
                 ->all();
@@ -184,7 +241,7 @@ class KhatabookPdfImporter
                     ->all();
             }
 
-            // 2. Load existing Customers & bulk-create missing ones
+            // 2. Load existing Customers & bulk-create missing ones (skipping supplier rows)
             $existingCustomers = [];
             foreach (DB::table('customers')->get(['id', 'name', 'area_id', 'referred_by', 'has_missing_amount']) as $c) {
                 $existingCustomers[strtolower($c->name)] = $c;
@@ -197,6 +254,10 @@ class KhatabookPdfImporter
             $customerSeq      = (int) (DB::table('customers')->max('id') ?? 0);
 
             foreach ($parsedItems as $item) {
+                if ($item['entity_type'] !== 'customer') {
+                    continue;
+                }
+
                 $key    = $item['name_key'];
                 $areaId = $areaMap[$item['area_code']] ?? null;
 
@@ -269,11 +330,17 @@ class KhatabookPdfImporter
                 }
             }
 
-            // 3. Load primary customer Ledgers & bulk-create missing ones
+            // 3a. Load primary customer Ledgers & bulk-create missing ones
             $touchedCustomerIds = [];
+            $touchedSupplierIds = [];
             foreach ($parsedItems as $item) {
-                $touchedCustomerIds[$existingCustomers[$item['name_key']]->id] = $existingCustomers[$item['name_key']]->name;
+                if ($item['entity_type'] === 'supplier') {
+                    $touchedSupplierIds[$item['supplier_id']] = $item['raw_name'];
+                } else {
+                    $touchedCustomerIds[$existingCustomers[$item['name_key']]->id] = $existingCustomers[$item['name_key']]->name;
+                }
             }
+            $this->results['suppliers_matched'] = count($touchedSupplierIds);
 
             $ledgerByCustomer = [];
             foreach (array_chunk(array_keys($touchedCustomerIds), 500) as $cidChunk) {
@@ -288,8 +355,8 @@ class KhatabookPdfImporter
             }
 
             $missingLedgerCustomerIds = array_values(array_diff(array_keys($touchedCustomerIds), array_keys($ledgerByCustomer)));
+            $ledgerSeq = (int) (DB::table('ledgers')->max('id') ?? 0);
             if (!empty($missingLedgerCustomerIds)) {
-                $ledgerSeq       = (int) (DB::table('ledgers')->max('id') ?? 0);
                 $newLedgerRows   = [];
                 $newLedgerNos    = [];
                 foreach ($missingLedgerCustomerIds as $cid) {
@@ -322,14 +389,63 @@ class KhatabookPdfImporter
                 }
             }
 
+            // 3b. Load primary supplier Ledgers & bulk-create missing ones (always non-loan)
+            $ledgerBySupplier = [];
+            foreach (array_chunk(array_keys($touchedSupplierIds), 500) as $sidChunk) {
+                $rowsS = DB::table('ledgers')
+                    ->where('ledger_type', 'supplier')
+                    ->where('is_loan', false)
+                    ->whereIn('supplier_id', $sidChunk)
+                    ->orderBy('id')
+                    ->get(['id', 'supplier_id']);
+                foreach ($rowsS as $l) {
+                    $ledgerBySupplier[$l->supplier_id] ??= (int) $l->id;
+                }
+            }
+
+            $missingLedgerSupplierIds = array_values(array_diff(array_keys($touchedSupplierIds), array_keys($ledgerBySupplier)));
+            if (!empty($missingLedgerSupplierIds)) {
+                $newSupLedgerRows = [];
+                $newSupLedgerNos  = [];
+                foreach ($missingLedgerSupplierIds as $sid) {
+                    $ledgerSeq++;
+                    $lno = 'LED-' . str_pad((string) $ledgerSeq, 6, '0', STR_PAD_LEFT);
+                    $newSupLedgerNos[] = $lno;
+                    $newSupLedgerRows[] = [
+                        'ledger_no'      => $lno,
+                        'customer_id'    => null,
+                        'supplier_id'    => $sid,
+                        'ledger_type'    => 'supplier',
+                        'is_loan'        => false,
+                        'total_amount'   => 0,
+                        'paid_amount'    => 0,
+                        'balance_amount' => 0,
+                        'status'         => 'active',
+                        'remarks'        => 'Primary ledger for ' . $touchedSupplierIds[$sid],
+                        'created_by'     => $userId,
+                        'created_at'     => $now,
+                        'updated_at'     => $now,
+                    ];
+                }
+                foreach (array_chunk($newSupLedgerRows, 250) as $chunk) {
+                    DB::table('ledgers')->insert($chunk);
+                }
+                foreach (array_chunk($newSupLedgerNos, 500) as $noChunk) {
+                    foreach (DB::table('ledgers')->whereIn('ledger_no', $noChunk)->get(['id', 'supplier_id']) as $l) {
+                        $ledgerBySupplier[$l->supplier_id] = (int) $l->id;
+                    }
+                }
+            }
+
             // 4. Bulk-insert Transactions in chunks of 500
             $txnSeq           = (int) (DB::table('transactions')->max('id') ?? 0);
             $txnRows          = [];
             $touchedLedgerIds = [];
 
             foreach ($parsedItems as $item) {
-                $cid      = $existingCustomers[$item['name_key']]->id;
-                $ledgerId = $ledgerByCustomer[$cid];
+                $ledgerId = $item['entity_type'] === 'supplier'
+                    ? $ledgerBySupplier[$item['supplier_id']]
+                    : $ledgerByCustomer[$existingCustomers[$item['name_key']]->id];
                 $touchedLedgerIds[$ledgerId] = true;
                 $txnSeq++;
 
@@ -353,11 +469,27 @@ class KhatabookPdfImporter
                 DB::table('transactions')->insert($chunk);
             }
 
-            // 5. Bulk-recalculate all touched ledgers & customers in a few SQL queries
+            // 5. Bulk-recalculate all touched ledgers & customers/suppliers in bulk
             $this->ledgerService->recalculateMany(array_keys($touchedLedgerIds));
         });
 
         return $this->results;
+    }
+
+    private function normalizePartyKey(string $name): string
+    {
+        return strtolower(trim(preg_replace('/\s+/', ' ', $name)));
+    }
+
+    private function matchSupplier(string $nameKey, array $existingSuppliers): ?object
+    {
+        if (isset($existingSuppliers[$nameKey])) {
+            return $existingSuppliers[$nameKey];
+        }
+
+        $stripped = trim(preg_replace('/(?:\s+(?:fns|nill))+$/i', '', $nameKey));
+
+        return $stripped !== '' ? ($existingSuppliers[$stripped] ?? null) : null;
     }
 
     // ─── Area helpers ────────────────────────────────────────────────────────────
@@ -373,7 +505,7 @@ class KhatabookPdfImporter
 
     // ─── PDF text extraction ─────────────────────────────────────────────────────
 
-    private function extractText(string $pdfPath): string
+    protected function extractText(string $pdfPath): string
     {
         $parser = new Parser();
         $pdf    = $parser->parseFile($pdfPath);

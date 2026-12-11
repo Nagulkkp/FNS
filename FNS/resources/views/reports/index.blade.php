@@ -195,18 +195,24 @@
     $balCollectRatio = ($youllGive + $youllGet) > 0
         ? min(100, round(($youllGet / ($youllGive + $youllGet)) * 100))
         : 100;
+    $repGiveHint = isset($balanceBreakdown)
+        ? 'Customers ' . money($balanceBreakdown['cust_give'] ?? 0) . ' · Suppliers ' . money($balanceBreakdown['supp_give'] ?? 0)
+        : 'Advance / credit payable';
+    $repGetHint = isset($balanceBreakdown)
+        ? 'Customers ' . money($balanceBreakdown['cust_get'] ?? 0) . ' · Suppliers ' . money($balanceBreakdown['supp_get'] ?? 0)
+        : 'Receivable from customers';
 @endphp
 <x-money-summary
     :debit="$youllGive"
     :credit="$youllGet"
     :net="$youllGive - $youllGet"
     title="Balances Overview"
-    subtitle="— for the selected period"
+    subtitle="— Customers + Suppliers (You'll Get minus You'll Give)"
     debitLabel="You'll Give"
     creditLabel="You'll Get"
     netLabel="Net Position"
-    debitHint="Advance / credit payable"
-    creditHint="Receivable from customers"
+    :debitHint="$repGiveHint"
+    :creditHint="$repGetHint"
     :netHint="'Receivable share: ' . $balCollectRatio . '%'"
     :progressPct="$balCollectRatio"
     class="mb-3" />

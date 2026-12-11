@@ -124,9 +124,14 @@
                             {{ !empty($row['credit']) && $row['credit'] > 0 ? money($row['credit']) : '—' }}
                         </td>
 
-                        {{-- DB Customer --}}
+                        {{-- DB Party (Customer / Supplier) --}}
                         <td>
-                            @if($row['db_customer'])
+                            @if(!empty($row['db_supplier']))
+                                <a href="{{ route('suppliers.show', $row['db_supplier']) }}" class="text-decoration-none fw-semibold text-dark">
+                                    {{ $row['db_supplier']->name }}
+                                </a>
+                                <div class="text-muted" style="font-size:.7rem">{{ $row['db_supplier']->supplier_code }} · <span class="text-primary">Supplier</span></div>
+                            @elseif($row['db_customer'])
                                 <a href="{{ route('customers.show', $row['db_customer']) }}" class="text-decoration-none fw-semibold text-dark">
                                     {{ $row['db_customer']->name }}
                                 </a>

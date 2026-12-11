@@ -60,10 +60,12 @@
                         <div class="small text-muted text-truncate">{{ $supplier->email ?? '—' }}</div>
                     </div>
                     <div class="text-end flex-shrink-0">
-                        <div class="fw-semibold tabular-nums {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">
-                            {{ money($supplier->current_balance) }}
+                        <div class="fw-semibold tabular-nums {{ $supplier->current_balance < 0 ? 'text-debit' : ($supplier->current_balance > 0 ? 'text-credit' : 'text-muted') }}">
+                            {{ money(abs((float) $supplier->current_balance)) }}
                         </div>
-                        <div class="small text-muted tabular-nums">{{ $supplier->phone }}</div>
+                        <div class="small tabular-nums {{ $supplier->current_balance < 0 ? 'text-debit' : ($supplier->current_balance > 0 ? 'text-credit' : 'text-muted') }}" style="font-size:.66rem">
+                            {{ $supplier->current_balance < 0 ? "You'll Give" : ($supplier->current_balance > 0 ? "You'll Get" : 'Settled') }}
+                        </div>
                     </div>
                 </a>
             @empty
@@ -105,7 +107,14 @@
                             <td>
                                 <div class="small text-muted text-truncate" title="{{ $supplier->address ?? '' }}">{{ $supplier->address ?: '—' }}</div>
                             </td>
-                            <td class="text-end fw-semibold tabular-nums {{ $supplier->current_balance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($supplier->current_balance) }}</td>
+                            <td class="text-end tabular-nums">
+                                <div class="fw-semibold {{ $supplier->current_balance < 0 ? 'text-debit' : ($supplier->current_balance > 0 ? 'text-credit' : 'text-muted') }}">
+                                    {{ money(abs((float) $supplier->current_balance)) }}
+                                </div>
+                                <div style="font-size:.64rem;font-weight:600" class="{{ $supplier->current_balance < 0 ? 'text-debit' : ($supplier->current_balance > 0 ? 'text-credit' : 'text-muted') }}">
+                                    {{ $supplier->current_balance < 0 ? "You'll Give" : ($supplier->current_balance > 0 ? "You'll Get" : 'Settled') }}
+                                </div>
+                            </td>
                             <td>
                                 <span class="badge-soft {{ $supplier->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
                                     <i class="bi bi-circle-fill" style="font-size:.45rem"></i>{{ ucfirst($supplier->status) }}

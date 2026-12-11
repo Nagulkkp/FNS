@@ -23,10 +23,22 @@ class DashboardService
         return AppCache::remember("dashboard:stats:{$todayDate}", 120, function () use ($todayDate, $yesterdayDate) {
             $customerAgg = Customer::visible()
                 ->selectRaw('COUNT(*) as total_customers')
-                ->selectRaw('COALESCE(SUM(current_balance), 0) as outstanding_balance')
                 ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
                 ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as youll_get')
                 ->first();
+
+            $supplierAgg = Supplier::query()
+                ->selectRaw('COUNT(*) as total_suppliers')
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
+                ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as youll_get')
+                ->first();
+
+            $custGive  = (float) ($customerAgg->youll_give ?? 0);
+            $custGet   = (float) ($customerAgg->youll_get ?? 0);
+            $suppGive  = (float) ($supplierAgg->youll_give ?? 0);
+            $suppGet   = (float) ($supplierAgg->youll_get ?? 0);
+            $totalGive = round($custGive + $suppGive, 2);
+            $totalGet  = round($custGet + $suppGet, 2);
 
             $txnAgg = Transaction::excludeHidden()
                 ->active()
@@ -70,13 +82,17 @@ class DashboardService
 
             return [
                 'total_customers'         => (int) ($customerAgg->total_customers ?? 0),
-                'total_suppliers'         => Supplier::count(),
+                'total_suppliers'         => (int) ($supplierAgg->total_suppliers ?? 0),
                 'total_credit'            => (float) ($txnAgg->total_credit ?? 0),
                 'total_debit'             => (float) ($txnAgg->total_debit ?? 0),
                 'total_collection'        => (float) ($txnAgg->total_collection ?? 0),
-                'outstanding_balance'     => (float) ($customerAgg->outstanding_balance ?? 0),
-                'youll_give'              => (float) ($customerAgg->youll_give ?? 0),
-                'youll_get'               => (float) ($customerAgg->youll_get ?? 0),
+                'outstanding_balance'     => round($totalGet - $totalGive, 2),
+                'youll_give'              => $totalGive,
+                'youll_get'               => $totalGet,
+                'customer_youll_give'     => $custGive,
+                'customer_youll_get'      => $custGet,
+                'supplier_youll_give'     => $suppGive,
+                'supplier_youll_get'      => $suppGet,
 
                 // Loan-collection & progress metrics
                 'active_loans'            => (int) ($loanAgg->active_loans ?? 0),

@@ -25,12 +25,15 @@
                         <p class="mb-0"><i class="bi bi-geo-alt"></i> {{ $supplier->address ?? '—' }}</p>
                     </div>
                     <hr>
-                    <div class="d-flex justify-content-between"><span class="text-muted">Opening</span><span>{{ money($supplier->opening_balance) }}</span></div>
+                    <div class="d-flex justify-content-between"><span class="text-muted">Opening</span><span class="tabular-nums">{{ money($supplier->opening_balance) }}</span></div>
                     @php $currentBalance = $supplier->calculatedBalance(); @endphp
-                    <div class="d-flex justify-content-between fw-bold"><span>Current Balance</span><span class="{{ $currentBalance > 0 ? 'text-debit' : 'text-credit' }}">{{ money($currentBalance) }}</span></div>
+                    <div class="d-flex justify-content-between fw-bold mt-1">
+                        <span>{{ $currentBalance < 0 ? "You'll Give" : ($currentBalance > 0 ? "You'll Get" : 'Settled') }}</span>
+                        <span class="tabular-nums {{ $currentBalance < 0 ? 'text-debit' : ($currentBalance > 0 ? 'text-credit' : 'text-muted') }}">{{ money(abs($currentBalance)) }}</span>
+                    </div>
                     <div class="d-grid gap-2 mt-3">
-                        <a href="{{ route('transactions.create', ['type' => 'credit', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}" class="btn btn-outline-danger btn-sm">Add Purchase (Credit)</a>
-                        <a href="{{ route('transactions.create', ['type' => 'payment', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}" class="btn btn-outline-success btn-sm">Record Payment</a>
+                        <a href="{{ route('transactions.create', ['type' => 'credit', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}" class="btn btn-outline-danger btn-sm">You Gave / Paid Back ₹</a>
+                        <a href="{{ route('transactions.create', ['type' => 'payment', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}" class="btn btn-outline-success btn-sm">You Got / Received ₹</a>
                         <a href="{{ route('suppliers.edit', $supplier) }}" class="btn btn-soft btn-sm">Edit Profile</a>
                     </div>
                 </div>

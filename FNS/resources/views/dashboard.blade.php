@@ -334,16 +334,24 @@
         </div>
     </div>
 
+    @php
+        $dashGiveHint = 'Customers ' . money($stats['customer_youll_give'] ?? 0) . ' · Suppliers ' . money($stats['supplier_youll_give'] ?? 0);
+        $dashGetHint  = 'Customers ' . money($stats['customer_youll_get'] ?? 0) . ' · Suppliers ' . money($stats['supplier_youll_get'] ?? 0);
+        $dashNetDiff  = (float) ($stats['youll_get'] ?? 0) - (float) ($stats['youll_give'] ?? 0);
+    @endphp
     <x-money-summary
         :debit="$stats['youll_give']"
         :credit="$stats['youll_get']"
         :net="$stats['youll_give'] - $stats['youll_get']"
         title="Balances Overview"
-        subtitle="— money given out vs. money to receive"
+        subtitle="— Customers + Suppliers (You'll Get minus You'll Give)"
         icon="bi-wallet2"
-        debitLabel="You'll Give"
-        creditLabel="You'll Get"
+        debitLabel="You'll Give (Payable)"
+        creditLabel="You'll Get (Receivable)"
         netLabel="Net Position"
+        :debitHint="$dashGiveHint"
+        :creditHint="$dashGetHint"
+        :netHint="$dashNetDiff >= 0 ? 'Net Receivable after paying Suppliers' : 'Net Payable across parties'"
         class="mt-3" />
 @endsection
 
