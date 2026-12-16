@@ -21,21 +21,35 @@
 
 {{-- ── Sticky Date Strip & Filter Bar ────────────────────────────────────── --}}
 <form method="GET" action="{{ route('reports.today-collections') }}" id="todayRouteFilterForm" class="khata-filter-area mb-3">
+    <input type="hidden" name="route_mode" id="routeModeInput" value="{{ $routeMode }}">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <div class="d-flex align-items-center gap-1 flex-grow-1 flex-sm-grow-0">
-            <a href="{{ route('reports.today-collections', array_filter(['date' => $prevDateStr, 'area_id' => request('area_id')])) }}"
+        <div class="btn-group btn-group-sm" role="group" aria-label="Route Type">
+            <button type="button"
+                    class="btn {{ $routeMode === 'collection_date' ? 'btn-brand' : 'btn-soft' }}"
+                    data-route-mode="collection_date">
+                <i class="bi bi-calendar-check me-1"></i>Collection Date Route
+            </button>
+            <button type="button"
+                    class="btn {{ $routeMode === 'customer' ? 'btn-brand' : 'btn-soft' }}"
+                    data-route-mode="customer">
+                <i class="bi bi-people me-1"></i>Customer Wise Route
+            </button>
+        </div>
+
+        <div class="d-flex align-items-center gap-1 flex-grow-1 flex-sm-grow-0 @if($routeMode === 'customer') opacity-75 @endif">
+            <a href="{{ route('reports.today-collections', array_filter(['date' => $prevDateStr, 'area_id' => request('area_id'), 'route_mode' => $routeMode])) }}"
                class="btn btn-soft btn-sm px-2" title="Previous Day (-1)">
                 <x-lucide name="chevron-left" size="17" />
             </a>
             <input type="date" id="routeDateInput" name="date" value="{{ $report['date'] }}"
                    class="form-control form-control-sm" style="max-width:155px"
                    onchange="document.getElementById('todayRouteFilterForm').requestSubmit()">
-            <a href="{{ route('reports.today-collections', array_filter(['date' => $nextDateStr, 'area_id' => request('area_id')])) }}"
+            <a href="{{ route('reports.today-collections', array_filter(['date' => $nextDateStr, 'area_id' => request('area_id'), 'route_mode' => $routeMode])) }}"
                class="btn btn-soft btn-sm px-2" title="Next Day (+1)">
                 <x-lucide name="chevron-right" size="17" />
             </a>
             @if($report['date'] !== $todayStr)
-                <a href="{{ route('reports.today-collections', array_filter(['area_id' => request('area_id')])) }}"
+                <a href="{{ route('reports.today-collections', array_filter(['area_id' => request('area_id'), 'route_mode' => $routeMode])) }}"
                    class="btn btn-brand btn-sm ms-1">Today</a>
             @endif
         </div>
@@ -120,25 +134,63 @@
         <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2">
                 <x-lucide name="map-pin" size="18" class="text-brand" />
-                <span class="fw-semibold">Collection Route Map</span>
-                <span class="text-muted small">({{ $selectedCarbon->format('d M Y') }})</span>
+                <span class="fw-semibold">
+                    {{ $routeMode === 'customer' ? 'Customer Wise Route Map' : 'Collection Date Route Map' }}
+                </span>
+                <span class="text-muted small">
+                    ({{ $routeMode === 'customer' ? count($report['customer_route']) . ' mapped stops' : $selectedCarbon->format('d M Y') }})
+                </span>
             </div>
             <div class="d-flex align-items-center gap-2 small flex-wrap">
+                @if($routeMode === 'customer')
+                    <span class="d-inline-flex align-items-center gap-1">
+                        <span class="route-legend-dot" style="background:#16a34a"></span> Collected
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-1">
+                        <span class="route-legend-dot" style="background:#2563eb"></span> Pending (1, 2, 3…)
+                    </span>
+                @else
+                    <span class="d-inline-flex align-items-center gap-1">
+                        <span class="route-legend-dot" style="background:#16a34a"></span> Visited (1, 2, 3…)
+                    </span>
+                    <button type="button" id="togglePendingPinsBtn" class="btn btn-soft btn-sm py-0 px-2" style="font-size:.72rem" title="Show/hide unvisited pending pins">
+                        <span class="route-legend-dot me-1" style="background:#dc2626"></span>Pending: On
+                    </button>
+                @endif
                 <span class="d-inline-flex align-items-center gap-1">
-                    <span class="route-legend-dot" style="background:#16a34a"></span> Collected (1, 2, 3…)
+                    <span class="route-legend-dot" style="background:#0ea5e9"></span> You
                 </span>
-                <span class="d-inline-flex align-items-center gap-1">
-                    <span class="route-legend-dot" style="background:#dc2626"></span> Pending
-                </span>
-                <span class="d-inline-flex align-items-center gap-1">
-                    <span class="route-legend-dot" style="background:#2563eb"></span> You
-                </span>
-                <button type="button" id="toggleFullRouteBtn" class="btn btn-brand btn-sm py-0 px-2" style="font-size:.72rem" title="Link route from first to last customer">
-                    <i class="bi bi-diagram-3 me-1"></i>Route Link: On
+                <button type="button" id="startGuidedRouteBtn" class="btn btn-brand btn-sm py-0 px-2" style="font-size:.74rem" title="Step through route from first to last customer">
+                    <i class="bi bi-play-fill me-1"></i>Start Route
                 </button>
-                <button type="button" id="fitRouteBoundsBtn" class="btn btn-soft btn-sm py-0 px-2" style="font-size:.72rem" title="Zoom to fit all customers">
+                <button type="button" id="fitRouteBoundsBtn" class="btn btn-soft btn-sm py-0 px-2" style="font-size:.72rem" title="Zoom to fit all route stops">
                     <i class="bi bi-arrows-fullscreen me-1"></i>Fit All
                 </button>
+            </div>
+        </div>
+        {{-- Guided step-by-step route navigator banner --}}
+        <div id="guidedRouteBar" class="d-none px-3 py-2 border-bottom bg-light-subtle" style="background:#f0fdfa">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="badge bg-brand text-white tabular-nums" id="guidedStepBadge">Stop 1 of 1</span>
+                    <span class="area-badge d-none" id="guidedAreaBadge" style="font-size:.6rem;padding:.1rem .35rem"></span>
+                    <strong class="text-dark text-truncate" id="guidedStopName">—</strong>
+                    <span class="small text-muted text-truncate d-none d-sm-inline" id="guidedStopMeta"></span>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" id="guidedPrevBtn" class="btn btn-soft btn-sm py-1 px-2">
+                        <i class="bi bi-chevron-left"></i> Prev
+                    </button>
+                    <button type="button" id="guidedNextBtn" class="btn btn-brand btn-sm py-1 px-2">
+                        Next <i class="bi bi-chevron-right"></i>
+                    </button>
+                    <a href="#" id="guidedNavLink" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm py-1 px-2">
+                        <i class="bi bi-cursor-fill me-1"></i>Navigate
+                    </a>
+                    <button type="button" id="guidedExitBtn" class="btn btn-outline-secondary btn-sm py-1 px-2" title="Exit guided route">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
             </div>
         </div>
         <div class="card-body p-2">
@@ -163,8 +215,81 @@
         </div>
     </div>
 
-    {{-- Right (40%): Visit Timeline + Pending Stops ("Nearest First") --}}
+    {{-- Right (40%): Customer Wise Route OR Collection Date Visit Timeline + Pending Stops --}}
     <div class="d-flex flex-column gap-3">
+        @if($routeMode === 'customer')
+            <div class="card">
+                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <x-lucide name="navigation" size="18" class="text-brand" />
+                        <span class="fw-semibold">Customer Wise Route</span>
+                        <span class="badge-soft badge-soft--brand ms-1">{{ count($report['customer_route']) }}</span>
+                    </div>
+                    <span class="small text-muted">Area Master order</span>
+                </div>
+                <div class="card-body p-0" style="max-height:540px;overflow-y:auto;">
+                    @forelse($report['customer_route'] as $cStop)
+                        <div class="px-3 py-2 border-bottom bg-white customer-route-row"
+                             data-route-index="{{ $loop->index }}"
+                             data-cust-id="{{ $cStop['customer_id'] }}">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div class="d-flex align-items-start gap-2 min-w-0">
+                                    <span class="badge rounded-pill {{ $cStop['collected_today'] ? 'bg-success' : 'bg-primary' }} mt-1 flex-shrink-0">#{{ $cStop['route_order'] }}</span>
+                                    <div class="min-w-0">
+                                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                                            @if($cStop['area_code'])
+                                                <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $cStop['area_code'] }}</span>
+                                            @endif
+                                            <a href="{{ $cStop['profile_url'] }}" class="fw-semibold text-dark text-decoration-none text-truncate">{{ $cStop['customer_name'] }}</a>
+                                            @if($cStop['collected_today'])
+                                                <span class="badge bg-success-subtle text-success-emphasis" style="font-size:.6rem">Visited</span>
+                                            @endif
+                                        </div>
+                                        @if($cStop['landmark'])
+                                            <div class="small text-muted text-truncate" style="font-size:.72rem">{{ $cStop['landmark'] }}</div>
+                                        @endif
+                                    </div>
+                                </div>
+                                <div class="text-end flex-shrink-0">
+                                    <div class="fw-bold small {{ $cStop['balance'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $cStop['balance_formatted'] }}</div>
+                                    <div class="small text-muted" style="font-size:.68rem">
+                                        {{ $cStop['distance_from_prev_km'] !== null ? number_format($cStop['distance_from_prev_km'], 2) . ' km' : 'Start' }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="cust-action-bar mt-2">
+                                <button type="button" class="btn-pill btn-pill--brand route-step-btn" style="height:26px;font-size:.7rem"
+                                        data-route-index="{{ $loop->index }}"
+                                        data-cust-id="{{ $cStop['customer_id'] }}"
+                                        data-lat="{{ $cStop['latitude'] }}"
+                                        data-lng="{{ $cStop['longitude'] }}">
+                                    <x-lucide name="zoom-in" size="12" /> Go / Zoom
+                                </button>
+                                @if($cStop['navigation_url'])
+                                    <a href="{{ $cStop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax class="btn-pill btn-pill--blue" style="height:26px;font-size:.7rem">
+                                        <x-lucide name="navigation" size="12" /> Navigate
+                                    </a>
+                                @endif
+                                <button type="button" class="btn-pill btn-pill--amber" style="height:26px;font-size:.7rem"
+                                        data-pin-customer
+                                        data-cust-id="{{ $cStop['customer_id'] }}"
+                                        data-cust-name="{{ $cStop['customer_name'] }}"
+                                        data-cust-lat="{{ $cStop['latitude'] }}"
+                                        data-cust-lng="{{ $cStop['longitude'] }}"
+                                        data-cust-landmark="{{ $cStop['landmark'] }}">
+                                    <x-lucide name="map-pin" size="12" /> Change Pin
+                                </button>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="text-center text-muted py-4 px-3">
+                            <x-lucide name="map-pin" size="28" class="mb-2 opacity-25" />
+                            <div class="small">No mapped customers found for this area.</div>
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+        @else
         {{-- Visit Timeline --}}
         <div class="card">
             <div class="card-header d-flex align-items-center justify-content-between gap-2">
@@ -425,6 +550,7 @@
             </div>
         </div>
         @endif
+        @endif
     </div>
 
 </div>
@@ -454,14 +580,29 @@
     }
     .route-pin--collected {
         background: #16a34a;
-        font-size: 12px;
+        font-size: 11px;
         width: 28px;
         height: 28px;
     }
+    .route-pin--customer {
+        background: #2563eb;
+        font-size: 11px;
+        width: 26px;
+        height: 26px;
+    }
     .route-pin--pending {
         background: #dc2626;
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
+    }
+    .route-pin--active {
+        transform: scale(1.28);
+        box-shadow: 0 0 0 4px rgba(15, 118, 110, .35), 0 4px 12px rgba(0, 0, 0, .4);
+        z-index: 900 !important;
+    }
+    .customer-route-row.is-active {
+        background: #f0fdfa !important;
+        border-left: 4px solid var(--brand, #0f766e);
     }
 </style>
 @endpush
@@ -469,6 +610,17 @@
 @push('scripts')
 <script>
 (function () {
+    // Route Mode Switcher (Collection Date Route vs Customer Wise Route)
+    var modeForm  = document.getElementById('todayRouteFilterForm');
+    var modeInput = document.getElementById('routeModeInput');
+    document.querySelectorAll('[data-route-mode]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (!modeForm || !modeInput) return;
+            modeInput.value = btn.dataset.routeMode;
+            modeForm.requestSubmit();
+        });
+    });
+
     function loadLeaflet(cb) {
         if (window.L) { cb(); return; }
         var existing = document.getElementById('leaflet-cdn-js');
@@ -506,8 +658,10 @@
         if (!mapEl || mapEl.dataset.mapInitialized) return;
         mapEl.dataset.mapInitialized = '1';
 
+        var routeMode      = @json($routeMode);
         var collectedStops = @json($report['mapped_stops']);
         var pendingMarkers = @json($report['pending_markers']);
+        var customerRoute  = @json($report['customer_route']);
         var phpFallbackKm  = @json($report['total_distance_km']);
 
         var osmStreet = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -546,11 +700,15 @@
 
         var allLatLngs = [];
         var routeLatLngs = [];
+        var activeRouteStops = [];
+        var activeMarkers = [];
         var markersByCustomerId = {};
-        var collectedRouteLayer = null;
-        var fullRouteLayer = null;
-        var showFullRoute = true;
+        var pendingLayerGroup = L.layerGroup().addTo(map);
+        var routeLineLayer = null;
+        var activeLegLayer = null;
+        var showPendingPins = true;
         var liveUserDot = null;
+        var guidedIdx = -1;
 
         function focusStop(custId, lat, lng) {
             var targetZoom = Math.max(map.getZoom(), 18);
@@ -564,125 +722,240 @@
             }
         }
 
-        // 1. Plot Green numbered markers for collected customers in chronological order
-        collectedStops.forEach(function (stop, idx) {
-            var latLng = [stop.latitude, stop.longitude];
-            allLatLngs.push(latLng);
-            routeLatLngs.push(latLng);
-
-            var icon = L.divIcon({
-                className: '',
-                html: '<div class="route-pin route-pin--collected">' + (idx + 1) + '</div>',
-                iconSize: [28, 28],
-                iconAnchor: [14, 14],
-                popupAnchor: [0, -14]
+        function highlightActiveMarker(idx) {
+            activeMarkers.forEach(function (m, i) {
+                var el = m && m.getElement && m.getElement();
+                var pin = el ? el.querySelector('.route-pin') : null;
+                if (pin) pin.classList.toggle('route-pin--active', i === idx);
             });
-
-            var punc = stop.punctuality || {};
-            var prevLine = stop.previous_time
-                ? '<div class="small text-muted">Previous Visit: <strong>' + escapeHtml(stop.previous_time) + '</strong></div>'
-                : '<div class="small text-muted">Previous Visit: <strong>—</strong></div>';
-
-            var popupHtml = '<div style="min-width:220px">'
-                + '<div class="fw-bold mb-1">#' + (idx + 1) + ' · <a href="' + escapeHtml(stop.profile_url) + '" class="text-decoration-none">' + escapeHtml(stop.customer_name) + '</a></div>'
-                + (stop.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(stop.landmark) + '</div>' : '')
-                + '<div class="small">Amount Collected: <strong class="text-success">' + escapeHtml(stop.amount_formatted) + '</strong></div>'
-                + '<div class="small">Collection Time: <strong>' + escapeHtml(stop.collected_time) + '</strong></div>'
-                + prevLine
-                + (punc.label ? '<div class="mt-1"><span class="badge ' + escapeHtml(punc.badge_class || 'bg-secondary') + '">' + escapeHtml(punc.label) + '</span></div>' : '')
-                + '<div class="d-flex gap-1 mt-2">'
-                + '<a href="' + escapeHtml(stop.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
-                + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Change Pin</button>'
-                + '</div></div>';
-
-            var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
-            marker.on('click', function () {
-                if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+            document.querySelectorAll('.customer-route-row').forEach(function (row) {
+                row.classList.toggle('is-active', parseInt(row.dataset.routeIndex, 10) === idx);
             });
-            markersByCustomerId[String(stop.customer_id)] = marker;
-        });
-
-        // 2. Draw polyline connecting collected stops in chronological visit order
-        if (routeLatLngs.length >= 2) {
-            collectedRouteLayer = L.polyline(routeLatLngs, {
-                color: '#16a34a',
-                weight: 4,
-                opacity: 0.88
-            }).addTo(map);
         }
 
-        // 3. Plot Red markers for pending mapped customers
-        pendingMarkers.forEach(function (cust) {
-            var latLng = [cust.latitude, cust.longitude];
-            allLatLngs.push(latLng);
+        var guidedBar      = document.getElementById('guidedRouteBar');
+        var guidedStepEl   = document.getElementById('guidedStepBadge');
+        var guidedAreaEl   = document.getElementById('guidedAreaBadge');
+        var guidedNameEl   = document.getElementById('guidedStopName');
+        var guidedMetaEl   = document.getElementById('guidedStopMeta');
+        var guidedPrevBtn  = document.getElementById('guidedPrevBtn');
+        var guidedNextBtn  = document.getElementById('guidedNextBtn');
+        var guidedNavLink  = document.getElementById('guidedNavLink');
+        var guidedExitBtn  = document.getElementById('guidedExitBtn');
+        var startRouteBtn  = document.getElementById('startGuidedRouteBtn');
 
-            var icon = L.divIcon({
-                className: '',
-                html: '<div class="route-pin route-pin--pending"></div>',
-                iconSize: [18, 18],
-                iconAnchor: [9, 9],
-                popupAnchor: [0, -10]
-            });
-
-            var popupHtml = '<div style="min-width:215px">'
-                + '<div class="fw-bold mb-1"><a href="' + escapeHtml(cust.profile_url) + '" class="text-decoration-none">' + escapeHtml(cust.customer_name) + '</a></div>'
-                + '<div class="mb-1"><span class="badge bg-danger">Pending Today</span></div>'
-                + (cust.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(cust.landmark) + '</div>' : '')
-                + '<div class="small">Balance Due: <strong class="text-danger">' + escapeHtml(cust.balance_formatted) + '</strong></div>'
-                + '<div class="d-flex gap-1 mt-2">'
-                + '<a href="' + escapeHtml(cust.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
-                + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Change Pin</button>'
-                + '</div></div>';
-
-            var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
-            marker.on('click', function () {
-                if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
-            });
-            markersByCustomerId[String(cust.customer_id)] = marker;
-        });
-
-        // 3b. Link first customer -> ... -> last customer along local nearest-neighbor path
-        (function buildFullRouteLink() {
-            var orderedPoints = routeLatLngs.slice();
-            var remaining = pendingMarkers.map(function (c) { return [c.latitude, c.longitude]; });
-            if (orderedPoints.length === 0 && remaining.length > 0) {
-                orderedPoints.push(remaining.shift());
+        function goToGuidedStop(idx) {
+            if (!activeRouteStops.length) {
+                alert('No mapped stops available for this route.');
+                return;
             }
-            while (remaining.length > 0) {
-                var cur = orderedPoints[orderedPoints.length - 1];
-                var bestIdx = 0;
-                var bestDist = Infinity;
-                for (var i = 0; i < remaining.length; i++) {
-                    var d = haversineKm(cur[0], cur[1], remaining[i][0], remaining[i][1]);
-                    if (d < bestDist) {
-                        bestDist = d;
-                        bestIdx = i;
-                    }
+            guidedIdx = Math.max(0, Math.min(activeRouteStops.length - 1, idx));
+            var st = activeRouteStops[guidedIdx];
+
+            if (guidedBar) guidedBar.classList.remove('d-none');
+            if (guidedStepEl) guidedStepEl.textContent = 'Stop ' + (guidedIdx + 1) + ' of ' + activeRouteStops.length;
+            if (guidedAreaEl) {
+                if (st.area_code) {
+                    guidedAreaEl.textContent = st.area_code;
+                    guidedAreaEl.classList.remove('d-none');
+                } else {
+                    guidedAreaEl.classList.add('d-none');
                 }
-                orderedPoints.push(remaining.splice(bestIdx, 1)[0]);
             }
-            var pendingStartIdx = Math.max(0, routeLatLngs.length - 1);
-            var linkSlice = orderedPoints.slice(pendingStartIdx);
-            if (linkSlice.length >= 2) {
-                fullRouteLayer = L.polyline(linkSlice, {
-                    color: '#2563eb',
-                    weight: 3,
-                    opacity: 0.72,
-                    dashArray: '6, 6'
+            if (guidedNameEl) guidedNameEl.textContent = st.customer_name || '—';
+            if (guidedMetaEl) {
+                var parts = [];
+                if (st.landmark) parts.push(st.landmark);
+                if (st.amount_formatted) parts.push(st.amount_formatted);
+                else if (st.balance_formatted) parts.push('Bal: ' + st.balance_formatted);
+                if (st.collected_time) parts.push(st.collected_time);
+                guidedMetaEl.textContent = parts.join(' · ');
+            }
+            if (guidedPrevBtn) guidedPrevBtn.disabled = guidedIdx === 0;
+            if (guidedNextBtn) {
+                guidedNextBtn.disabled = guidedIdx >= activeRouteStops.length - 1;
+                guidedNextBtn.innerHTML = guidedIdx >= activeRouteStops.length - 1
+                    ? 'Last Stop'
+                    : 'Next <i class="bi bi-chevron-right"></i>';
+            }
+            if (guidedNavLink) {
+                guidedNavLink.href = st.navigation_url || ('https://www.google.com/maps/dir/?api=1&destination=' + st.latitude + ',' + st.longitude);
+            }
+
+            if (activeLegLayer) {
+                map.removeLayer(activeLegLayer);
+                activeLegLayer = null;
+            }
+            if (guidedIdx > 0) {
+                var prev = activeRouteStops[guidedIdx - 1];
+                activeLegLayer = L.polyline([[prev.latitude, prev.longitude], [st.latitude, st.longitude]], {
+                    color: '#0f766e',
+                    weight: 5,
+                    opacity: 0.95
                 }).addTo(map);
             }
-        })();
 
-        var toggleRouteBtn = document.getElementById('toggleFullRouteBtn');
-        toggleRouteBtn && toggleRouteBtn.addEventListener('click', function () {
-            showFullRoute = !showFullRoute;
-            if (fullRouteLayer) {
-                if (showFullRoute) fullRouteLayer.addTo(map);
-                else map.removeLayer(fullRouteLayer);
+            highlightActiveMarker(guidedIdx);
+            focusStop(st.customer_id, st.latitude, st.longitude);
+
+            var activeRow = document.querySelector('.customer-route-row[data-route-index="' + guidedIdx + '"]');
+            if (activeRow) activeRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+
+        function exitGuidedRoute() {
+            guidedIdx = -1;
+            if (guidedBar) guidedBar.classList.add('d-none');
+            if (activeLegLayer) { map.removeLayer(activeLegLayer); activeLegLayer = null; }
+            highlightActiveMarker(-1);
+            if (allLatLngs.length > 0) {
+                map.fitBounds(L.latLngBounds(allLatLngs), { padding: [36, 36], maxZoom: 16 });
             }
-            toggleRouteBtn.innerHTML = '<i class="bi bi-diagram-3 me-1"></i>Route Link: ' + (showFullRoute ? 'On' : 'Off');
-            toggleRouteBtn.classList.toggle('btn-brand', showFullRoute);
-            toggleRouteBtn.classList.toggle('btn-soft', !showFullRoute);
+        }
+
+        startRouteBtn && startRouteBtn.addEventListener('click', function () { goToGuidedStop(0); });
+        guidedPrevBtn && guidedPrevBtn.addEventListener('click', function () { goToGuidedStop(guidedIdx - 1); });
+        guidedNextBtn && guidedNextBtn.addEventListener('click', function () { goToGuidedStop(guidedIdx + 1); });
+        guidedExitBtn && guidedExitBtn.addEventListener('click', exitGuidedRoute);
+
+        if (routeMode === 'customer') {
+            // ── CUSTOMER WISE ROUTE (1st customer -> ... -> last customer by Area Master) ──
+            customerRoute.forEach(function (stop, idx) {
+                var latLng = [stop.latitude, stop.longitude];
+                allLatLngs.push(latLng);
+                routeLatLngs.push(latLng);
+                activeRouteStops.push(stop);
+
+                var cls = stop.collected_today ? 'route-pin--collected' : 'route-pin--customer';
+                var icon = L.divIcon({
+                    className: '',
+                    html: '<div class="route-pin ' + cls + '">' + (idx + 1) + '</div>',
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14],
+                    popupAnchor: [0, -14]
+                });
+
+                var popupHtml = '<div style="min-width:220px">'
+                    + '<div class="fw-bold mb-1">#' + (idx + 1) + ' · <a href="' + escapeHtml(stop.profile_url) + '" class="text-decoration-none">' + escapeHtml(stop.customer_name) + '</a></div>'
+                    + (stop.area_code ? '<div class="small mb-1"><span class="badge bg-secondary">' + escapeHtml(stop.area_code) + '</span> ' + (stop.collected_today ? '<span class="badge bg-success">Visited</span>' : '<span class="badge bg-primary">Route Stop</span>') + '</div>' : '')
+                    + (stop.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(stop.landmark) + '</div>' : '')
+                    + '<div class="small">Balance: <strong class="' + (stop.balance > 0 ? 'text-danger' : 'text-muted') + '">' + escapeHtml(stop.balance_formatted) + '</strong></div>'
+                    + '<div class="d-flex gap-1 mt-2">'
+                    + '<button type="button" class="btn btn-brand btn-sm py-1 route-step-btn" data-route-index="' + idx + '" data-cust-id="' + stop.customer_id + '" data-lat="' + stop.latitude + '" data-lng="' + stop.longitude + '">Start Here</button>'
+                    + '<a href="' + escapeHtml(stop.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
+                    + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Pin</button>'
+                    + '</div></div>';
+
+                var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+                marker.on('click', function () {
+                    if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+                });
+                activeMarkers.push(marker);
+                markersByCustomerId[String(stop.customer_id)] = marker;
+            });
+
+            if (routeLatLngs.length >= 2) {
+                routeLineLayer = L.polyline(routeLatLngs, {
+                    color: '#2563eb',
+                    weight: 4,
+                    opacity: 0.78,
+                    dashArray: '8, 6'
+                }).addTo(map);
+            }
+        } else {
+            // ── COLLECTION DATE ROUTE (1st entry -> 2nd entry -> ... -> last entry) ──
+            collectedStops.forEach(function (stop, idx) {
+                var latLng = [stop.latitude, stop.longitude];
+                allLatLngs.push(latLng);
+                routeLatLngs.push(latLng);
+                activeRouteStops.push(stop);
+
+                var icon = L.divIcon({
+                    className: '',
+                    html: '<div class="route-pin route-pin--collected">' + (idx + 1) + '</div>',
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14],
+                    popupAnchor: [0, -14]
+                });
+
+                var punc = stop.punctuality || {};
+                var prevLine = stop.previous_time
+                    ? '<div class="small text-muted">Previous Visit: <strong>' + escapeHtml(stop.previous_time) + '</strong></div>'
+                    : '<div class="small text-muted">Previous Visit: <strong>—</strong></div>';
+                var srcLabel = stop.location_source === 'entry'
+                    ? '<span class="badge bg-info-subtle text-info-emphasis ms-1" style="font-size:.62rem">Entry GPS</span>'
+                    : '';
+
+                var popupHtml = '<div style="min-width:220px">'
+                    + '<div class="fw-bold mb-1">#' + (idx + 1) + ' · <a href="' + escapeHtml(stop.profile_url) + '" class="text-decoration-none">' + escapeHtml(stop.customer_name) + '</a>' + srcLabel + '</div>'
+                    + (stop.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(stop.landmark) + '</div>' : '')
+                    + '<div class="small">Amount Collected: <strong class="text-success">' + escapeHtml(stop.amount_formatted) + '</strong></div>'
+                    + '<div class="small">Collection Time: <strong>' + escapeHtml(stop.collected_time) + '</strong></div>'
+                    + prevLine
+                    + (punc.label ? '<div class="mt-1"><span class="badge ' + escapeHtml(punc.badge_class || 'bg-secondary') + '">' + escapeHtml(punc.label) + '</span></div>' : '')
+                    + '<div class="d-flex gap-1 mt-2">'
+                    + '<button type="button" class="btn btn-brand btn-sm py-1 route-step-btn" data-route-index="' + idx + '" data-cust-id="' + stop.customer_id + '" data-lat="' + stop.latitude + '" data-lng="' + stop.longitude + '">Focus</button>'
+                    + '<a href="' + escapeHtml(stop.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
+                    + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Pin</button>'
+                    + '</div></div>';
+
+                var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+                marker.on('click', function () {
+                    if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+                });
+                activeMarkers.push(marker);
+                markersByCustomerId[String(stop.customer_id)] = marker;
+            });
+
+            if (routeLatLngs.length >= 2) {
+                routeLineLayer = L.polyline(routeLatLngs, {
+                    color: '#16a34a',
+                    weight: 4,
+                    opacity: 0.85,
+                    dashArray: '8, 6'
+                }).addTo(map);
+            }
+
+            // Plot Pending markers as dots (NOT linked by line, toggleable)
+            pendingMarkers.forEach(function (cust) {
+                var latLng = [cust.latitude, cust.longitude];
+                if (routeLatLngs.length === 0) {
+                    allLatLngs.push(latLng);
+                }
+
+                var icon = L.divIcon({
+                    className: '',
+                    html: '<div class="route-pin route-pin--pending"></div>',
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8],
+                    popupAnchor: [0, -10]
+                });
+
+                var popupHtml = '<div style="min-width:215px">'
+                    + '<div class="fw-bold mb-1"><a href="' + escapeHtml(cust.profile_url) + '" class="text-decoration-none">' + escapeHtml(cust.customer_name) + '</a></div>'
+                    + '<div class="mb-1"><span class="badge bg-danger">Pending Today</span></div>'
+                    + (cust.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(cust.landmark) + '</div>' : '')
+                    + '<div class="small">Balance Due: <strong class="text-danger">' + escapeHtml(cust.balance_formatted) + '</strong></div>'
+                    + '<div class="d-flex gap-1 mt-2">'
+                    + '<a href="' + escapeHtml(cust.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
+                    + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Change Pin</button>'
+                    + '</div></div>';
+
+                var marker = L.marker(latLng, { icon: icon }).addTo(pendingLayerGroup).bindPopup(popupHtml);
+                marker.on('click', function () {
+                    if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+                });
+                if (!markersByCustomerId[String(cust.customer_id)]) {
+                    markersByCustomerId[String(cust.customer_id)] = marker;
+                }
+            });
+        }
+
+        var togglePendingBtn = document.getElementById('togglePendingPinsBtn');
+        togglePendingBtn && togglePendingBtn.addEventListener('click', function () {
+            showPendingPins = !showPendingPins;
+            if (showPendingPins) pendingLayerGroup.addTo(map);
+            else map.removeLayer(pendingLayerGroup);
+            togglePendingBtn.innerHTML = '<span class="route-legend-dot me-1" style="background:#dc2626"></span>Pending: ' + (showPendingPins ? 'On' : 'Off');
         });
 
         var fitRouteBtn = document.getElementById('fitRouteBoundsBtn');
@@ -693,6 +966,14 @@
         });
 
         document.addEventListener('click', function (e) {
+            var stepBtn = e.target.closest('.route-step-btn');
+            if (stepBtn) {
+                var rIdx = parseInt(stepBtn.dataset.routeIndex, 10);
+                if (!isNaN(rIdx)) {
+                    goToGuidedStop(rIdx);
+                    return;
+                }
+            }
             var zBtn = e.target.closest('.route-zoom-btn');
             if (!zBtn) return;
             var lat = parseFloat(zBtn.dataset.lat);
@@ -825,7 +1106,7 @@
             }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
         });
 
-        // 7. Calculate total driving distance via free OSRM public API (with Haversine fallback)
+        // 7. Draw road-following route via OSRM (chunked so 100+ stops trace real roads)
         var kmEl       = document.getElementById('totalKmValue');
         var mobileKmEl = document.getElementById('mobileTotalKmValue');
         var badgeEl    = document.getElementById('distanceSourceBadge');
@@ -835,69 +1116,94 @@
             if (mobileKmEl) mobileKmEl.textContent = kmText;
         }
 
-        if (collectedStops.length >= 2) {
-            var waypoints = collectedStops.slice(0, 90);
-            var coordsParam = waypoints.map(function (s) {
-                return s.longitude + ',' + s.latitude;
-            }).join(';');
+        if (activeRouteStops.length >= 2) {
+            var CHUNK_SIZE = 75;
+            var chunks = [];
+            for (var start = 0; start < activeRouteStops.length - 1; start += (CHUNK_SIZE - 1)) {
+                var slice = activeRouteStops.slice(start, start + CHUNK_SIZE);
+                if (slice.length >= 2) chunks.push({ offset: start, stops: slice });
+            }
 
-            var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=full&geometries=geojson';
+            if (badgeEl) {
+                badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                badgeEl.textContent = 'Calculating OSRM road route…';
+            }
 
-            fetch(osrmUrl)
-                .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
-                .then(function (data) {
-                    if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) {
-                        throw new Error('OSRM returned no route');
-                    }
-                    var route = data.routes[0];
+            Promise.all(chunks.map(function (chunk) {
+                var coordsParam = chunk.stops.map(function (s) {
+                    return s.longitude + ',' + s.latitude;
+                }).join(';');
+                var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=full&geometries=geojson';
+                return fetch(osrmUrl)
+                    .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+                    .then(function (data) {
+                        if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) {
+                            throw new Error('OSRM returned no route');
+                        }
+                        return { offset: chunk.offset, route: data.routes[0] };
+                    });
+            }))
+            .then(function (results) {
+                var combinedRoadCoords = [];
+                var totalMeters = 0;
+
+                results.forEach(function (res) {
+                    var route = res.route;
+                    totalMeters += (route.distance || 0);
                     if (route.geometry && Array.isArray(route.geometry.coordinates)) {
-                        var roadLatLngs = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-                        if (collectedRouteLayer) map.removeLayer(collectedRouteLayer);
-                        collectedRouteLayer = L.polyline(roadLatLngs, {
-                            color: '#16a34a',
-                            weight: 4.5,
-                            opacity: 0.9
-                        }).addTo(map);
+                        var pts = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+                        if (combinedRoadCoords.length > 0 && pts.length > 0) pts.shift();
+                        combinedRoadCoords = combinedRoadCoords.concat(pts);
                     }
-                    var totalKm = (route.distance / 1000).toFixed(2);
-                    setKmDisplays(totalKm + ' km');
-                    if (badgeEl) {
-                        badgeEl.className = 'badge bg-success-subtle text-success-emphasis border border-success-subtle';
-                        badgeEl.textContent = 'OSRM Driving Distance';
-                    }
-
-                    if (Array.isArray(route.legs)) {
+                    if (routeMode === 'collection_date' && Array.isArray(route.legs)) {
                         route.legs.forEach(function (leg, legIdx) {
+                            var globalLegIdx = res.offset + legIdx;
                             var legKm = (leg.distance / 1000).toFixed(2);
-                            var cell = document.querySelector('[data-leg-cell="' + legIdx + '"]');
+                            var cell = document.querySelector('[data-leg-cell="' + globalLegIdx + '"]');
                             if (cell) {
                                 cell.dataset.sortVal = legKm;
                                 cell.innerHTML = '<span class="fw-semibold">' + legKm + ' km</span>';
                             }
-                            var mCell = document.querySelector('[data-leg-mobile-cell="' + legIdx + '"]');
+                            var mCell = document.querySelector('[data-leg-mobile-cell="' + globalLegIdx + '"]');
                             if (mCell) {
                                 mCell.innerHTML = '<strong>' + legKm + ' km</strong> from prev';
                             }
                         });
                     }
-                })
-                .catch(function () {
-                    var fallback = 0;
-                    for (var i = 1; i < collectedStops.length; i++) {
-                        fallback += haversineKm(
-                            collectedStops[i - 1].latitude,
-                            collectedStops[i - 1].longitude,
-                            collectedStops[i].latitude,
-                            collectedStops[i].longitude
-                        );
-                    }
-                    var finalKm = (isNaN(fallback) ? phpFallbackKm : fallback).toFixed(2);
-                    setKmDisplays(finalKm + ' km');
-                    if (badgeEl) {
-                        badgeEl.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-                        badgeEl.textContent = 'Haversine Fallback';
-                    }
                 });
+
+                if (combinedRoadCoords.length >= 2) {
+                    if (routeLineLayer) map.removeLayer(routeLineLayer);
+                    routeLineLayer = L.polyline(combinedRoadCoords, {
+                        color: routeMode === 'customer' ? '#2563eb' : '#16a34a',
+                        weight: 4.5,
+                        opacity: 0.9
+                    }).addTo(map);
+                }
+
+                setKmDisplays((totalMeters / 1000).toFixed(2) + ' km');
+                if (badgeEl) {
+                    badgeEl.className = 'badge bg-success-subtle text-success-emphasis border border-success-subtle';
+                    badgeEl.textContent = 'OSRM Road Route';
+                }
+            })
+            .catch(function () {
+                var fallback = 0;
+                for (var i = 1; i < activeRouteStops.length; i++) {
+                    fallback += haversineKm(
+                        activeRouteStops[i - 1].latitude,
+                        activeRouteStops[i - 1].longitude,
+                        activeRouteStops[i].latitude,
+                        activeRouteStops[i].longitude
+                    );
+                }
+                var finalKm = (isNaN(fallback) ? phpFallbackKm : fallback).toFixed(2);
+                setKmDisplays(finalKm + ' km');
+                if (badgeEl) {
+                    badgeEl.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    badgeEl.textContent = 'Haversine Fallback';
+                }
+            });
         }
 
         setTimeout(function () { map.invalidateSize(); }, 180);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Transaction;
 use App\Support\AppCache;
@@ -18,7 +19,7 @@ class TodayCollectionReportService
     {
         $selectedDate = $date ? Carbon::parse($date)->toDateString() : today()->toDateString();
 
-        return AppCache::remember("route_report:{$selectedDate}:" . ($areaId ?? 'all'), 60, function () use ($selectedDate, $areaId) {
+        return AppCache::remember("route_report:v2:{$selectedDate}:" . ($areaId ?? 'all'), 60, function () use ($selectedDate, $areaId) {
             return $this->buildReport($selectedDate, $areaId);
         });
     }
@@ -62,14 +63,18 @@ class TodayCollectionReportService
 
             $collectedCustomerIds[] = $customer->id;
             $punctuality = $txn->punctuality;
-            $hasLocation = $customer->hasLocation();
+            $hasEntryGps = $txn->collector_lat !== null && $txn->collector_lng !== null;
+            $hasCustGps  = $customer->hasLocation();
+            $hasLocation = $hasEntryGps || $hasCustGps;
 
+            $lat = null;
+            $lng = null;
             $distanceFromPrev = null;
             $currentLegIndex = null;
 
             if ($hasLocation) {
-                $lat = (float) $customer->latitude;
-                $lng = (float) $customer->longitude;
+                $lat = $hasEntryGps ? (float) $txn->collector_lat : (float) $customer->latitude;
+                $lng = $hasEntryGps ? (float) $txn->collector_lng : (float) $customer->longitude;
 
                 if ($prevMappedLat !== null && $prevMappedLng !== null) {
                     $distanceFromPrev = self::haversineKm($prevMappedLat, $prevMappedLng, $lat, $lng);
@@ -81,6 +86,10 @@ class TodayCollectionReportService
                 $prevMappedLat = $lat;
                 $prevMappedLng = $lng;
             }
+
+            $navUrl = $hasLocation
+                ? 'https://www.google.com/maps/dir/?api=1&destination=' . $lat . ',' . $lng
+                : null;
 
             $rawPhone = preg_replace('/\D+/', '', (string) $customer->phone);
             $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
@@ -107,9 +116,10 @@ class TodayCollectionReportService
                 'area_code'             => $customer->area?->code,
                 'landmark'              => $customer->landmark,
                 'has_location'          => $hasLocation,
-                'latitude'              => $hasLocation ? (float) $customer->latitude : null,
-                'longitude'             => $hasLocation ? (float) $customer->longitude : null,
-                'navigation_url'        => $customer->navigation_url,
+                'location_source'       => $hasEntryGps ? 'entry' : ($hasCustGps ? 'customer' : null),
+                'latitude'              => $lat,
+                'longitude'             => $lng,
+                'navigation_url'        => $navUrl,
                 'profile_url'           => route('customers.show', $customer),
                 'edit_url'              => route('customers.edit', $customer),
                 'collected_time'        => $collectedFormatted,
@@ -163,6 +173,10 @@ class TodayCollectionReportService
             'profile_url'       => route('customers.show', $c),
         ])->values()->all();
 
+        // Customer-wise route ordered by Area Master sequence (sort_order, code) and
+        // local nearest-neighbor within each area from first customer to last customer.
+        $customerRoute = $this->buildCustomerRoute($areaId, $collectedCustomerIds);
+
         return [
             'date'              => $selectedDate,
             'area_id'           => $areaId,
@@ -173,7 +187,95 @@ class TodayCollectionReportService
             'timeline'          => $timeline,
             'mapped_stops'      => $mappedStops,
             'pending_markers'   => $pendingMarkers,
+            'customer_route'    => $customerRoute,
         ];
+    }
+
+    /**
+     * Build an area-ordered, geographically linked customer-wise route
+     * spanning from the first customer in the earliest area to the last customer.
+     */
+    private function buildCustomerRoute(?int $areaId, array $collectedCustomerIds): array
+    {
+        $areasOrdered = Area::allOrdered();
+        $areaSortMap = [];
+        foreach ($areasOrdered as $idx => $a) {
+            $areaSortMap[$a->id] = $idx;
+        }
+
+        $customers = Customer::query()
+            ->with('area')
+            ->active()
+            ->visible()
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->when($areaId, fn ($q) => $q->where('area_id', $areaId))
+            ->orderBy('name')
+            ->get();
+
+        if ($customers->isEmpty()) {
+            return [];
+        }
+
+        // Group by area sort order so route starts in first Area Master area and ends in last.
+        $grouped = $customers->groupBy(fn (Customer $c) => $c->area_id ? ($areaSortMap[$c->area_id] ?? 99999) : 999999)
+            ->sortKeys();
+
+        $ordered = [];
+        $prevLat = null;
+        $prevLng = null;
+
+        foreach ($grouped as $group) {
+            $remaining = $group->values()->all();
+            while (! empty($remaining)) {
+                $bestIdx = 0;
+                if ($prevLat !== null && $prevLng !== null) {
+                    $bestDist = INF;
+                    foreach ($remaining as $i => $cand) {
+                        $d = self::haversineKm($prevLat, $prevLng, (float) $cand->latitude, (float) $cand->longitude);
+                        if ($d < $bestDist) {
+                            $bestDist = $d;
+                            $bestIdx  = $i;
+                        }
+                    }
+                }
+                /** @var Customer $picked */
+                $picked = array_splice($remaining, $bestIdx, 1)[0];
+                $lat = (float) $picked->latitude;
+                $lng = (float) $picked->longitude;
+                $distFromPrev = ($prevLat !== null && $prevLng !== null)
+                    ? self::haversineKm($prevLat, $prevLng, $lat, $lng)
+                    : null;
+
+                $rawPhone = preg_replace('/\D+/', '', (string) $picked->phone);
+                $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+
+                $ordered[] = [
+                    'route_order'           => count($ordered) + 1,
+                    'customer_id'           => $picked->id,
+                    'customer_name'         => party_name($picked),
+                    'customer_code'         => $picked->customer_code,
+                    'phone'                 => $picked->phone,
+                    'tel_url'               => $hasPhone ? ('tel:' . $rawPhone) : null,
+                    'area_code'             => $picked->area?->code,
+                    'area_name'             => $picked->area?->name,
+                    'landmark'              => $picked->landmark,
+                    'latitude'              => $lat,
+                    'longitude'             => $lng,
+                    'balance'               => (float) $picked->current_balance,
+                    'balance_formatted'     => money($picked->current_balance),
+                    'collected_today'       => in_array($picked->id, $collectedCustomerIds, true),
+                    'distance_from_prev_km' => $distFromPrev,
+                    'navigation_url'        => $picked->navigation_url,
+                    'profile_url'           => route('customers.show', $picked),
+                ];
+
+                $prevLat = $lat;
+                $prevLng = $lng;
+            }
+        }
+
+        return $ordered;
     }
 
     /**

@@ -648,14 +648,66 @@ class DailyCollectionTest extends TestCase
             ->assertSee('Customer With Opening')
             ->assertDontSee('Customer Zero Opening');
 
-        // 2. Route map renders high-zoom satellite layer, full route link toggle, fit bounds, and stop zoom buttons
+        // 2. Route map renders high-zoom satellite layer, dual route mode switcher, guided navigator & stop zoom buttons
         $this->actingAs($admin)
             ->get(route('reports.today-collections'))
             ->assertOk()
             ->assertSee('Satellite (Hybrid)', false)
             ->assertSee('maxZoom: 22', false)
-            ->assertSee('id="toggleFullRouteBtn"', false)
+            ->assertSee('data-route-mode="collection_date"', false)
+            ->assertSee('data-route-mode="customer"', false)
+            ->assertSee('id="startGuidedRouteBtn"', false)
+            ->assertSee('id="guidedRouteBar"', false)
             ->assertSee('id="fitRouteBoundsBtn"', false)
             ->assertSee('route-zoom-btn', false);
+
+        // 3. Collection Date route prioritizes entry collector_lat/lng over customer permanent pin
+        $area1 = Area::create(['code' => 'R1', 'name' => 'First Area', 'sort_order' => 1]);
+        $area2 = Area::create(['code' => 'R2', 'name' => 'Second Area', 'sort_order' => 2]);
+
+        $c1 = Customer::factory()->create([
+            'name'      => 'Entry GPS Customer',
+            'area_id'   => $area2->id,
+            'latitude'  => 13.01000000,
+            'longitude' => 80.20000000,
+        ]);
+        $c2 = Customer::factory()->create([
+            'name'      => 'Area One Customer',
+            'area_id'   => $area1->id,
+            'latitude'  => 13.09000000,
+            'longitude' => 80.29000000,
+        ]);
+
+        app(TransactionService::class)->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $c1->id,
+            'transaction_type' => 'payment',
+            'amount'           => 500,
+            'transaction_date' => now()->toDateString(),
+            'collector_lat'    => '13.05550000',
+            'collector_lng'    => '80.25550000',
+        ]);
+
+        $report = app(\App\Services\TodayCollectionReportService::class)->generate(now()->toDateString());
+        $entryStop = collect($report['mapped_stops'])->firstWhere('customer_id', $c1->id);
+        $this->assertNotNull($entryStop);
+        $this->assertEquals(13.0555, $entryStop['latitude']);
+        $this->assertEquals(80.2555, $entryStop['longitude']);
+        $this->assertSame('entry', $entryStop['location_source']);
+
+        // 4. Customer Wise Route follows Area Master sort_order (R1 before R2)
+        $routeIds = array_column($report['customer_route'], 'customer_id');
+        $posA1 = array_search($c2->id, $routeIds, true);
+        $posA2 = array_search($c1->id, $routeIds, true);
+        $this->assertNotFalse($posA1);
+        $this->assertNotFalse($posA2);
+        $this->assertLessThan($posA2, $posA1);
+
+        $this->actingAs($admin)
+            ->get(route('reports.today-collections', ['route_mode' => 'customer']))
+            ->assertOk()
+            ->assertSee('Customer Wise Route')
+            ->assertSee('Area One Customer')
+            ->assertSee('Entry GPS Customer');
     }
 }

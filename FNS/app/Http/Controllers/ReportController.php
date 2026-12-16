@@ -98,6 +98,8 @@ class ReportController extends Controller
 
     public function todayCollections(Request $request)
     {
+        $routeMode = $request->input('route_mode') === 'customer' ? 'customer' : 'collection_date';
+
         $report = $this->todayCollectionReportService->generate(
             $request->input('date'),
             $request->filled('area_id') ? (int) $request->area_id : null,
@@ -105,6 +107,6 @@ class ReportController extends Controller
 
         $areas = Area::allOrdered();
 
-        return view('reports.today_collections', compact('report', 'areas'));
+        return view('reports.today_collections', compact('report', 'areas', 'routeMode'));
     }
 }
