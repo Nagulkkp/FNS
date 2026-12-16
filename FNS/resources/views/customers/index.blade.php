@@ -53,6 +53,7 @@
                 <a href="{{ route('customers.index', ['filter' => 'get']) }}" class="preset-pill {{ request('filter') === 'get' ? 'is-active' : '' }}">You'll Get</a>
                 <a href="{{ route('customers.index', ['filter' => 'give']) }}" class="preset-pill {{ request('filter') === 'give' ? 'is-active' : '' }}">You'll Give</a>
                 <a href="{{ route('customers.index', ['filter' => 'settled']) }}" class="preset-pill {{ request('filter') === 'settled' ? 'is-active' : '' }}">Settled</a>
+                <a href="{{ route('customers.index', ['filter' => 'opening']) }}" class="preset-pill {{ request('filter') === 'opening' ? 'is-active' : '' }}">Opening Bal</a>
                 <a href="{{ route('customers.index', ['missing' => 1]) }}" class="preset-pill {{ request()->boolean('missing') ? 'is-active' : '' }}">Missing</a>
             </div>
             <a href="{{ route('reports.index') }}" class="btn btn-outline-secondary btn-sm ms-auto khata-report-btn">
@@ -156,6 +157,7 @@
                             <option value="give"    @selected(request('filter')==='give')>You'll Give</option>
                             <option value="get"     @selected(request('filter')==='get')>You'll Get</option>
                             <option value="settled" @selected(request('filter')==='settled')>Settled</option>
+                            <option value="opening" @selected(request('filter')==='opening')>Has Opening Balance</option>
                         </select>
                     </div>
                     <div class="col-12">

@@ -558,7 +558,28 @@ class DailyCollectionTest extends TestCase
             'name'            => 'Old Added Customer',
             'current_balance' => 1000,
         ]);
-        $oldCust->forceFill(['created_at' => now()->subDays(3)])->saveQuietly();
+        $oldCust->forceFill(['created_at' => now()->subDays(30)])->saveQuietly();
+
+        // PDF-imported customer whose row created_at is this month, but whose
+        // earliest business transaction was 45 days ago -> should NOT match this month
+        $pdfImport = \App\Models\PdfImport::create([
+            'user_id'           => $admin->id,
+            'original_filename' => 'khata.pdf',
+            'extracted_rows'    => [],
+            'import_results'    => [],
+        ]);
+        $importedOldCust = Customer::factory()->create([
+            'name'            => 'Imported Historical Customer',
+            'current_balance' => 5000,
+            'pdf_import_id'   => $pdfImport->id,
+        ]);
+        app(TransactionService::class)->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $importedOldCust->id,
+            'transaction_type' => 'credit',
+            'amount'           => 5000,
+            'transaction_date' => now()->subDays(45)->toDateString(),
+        ]);
 
         $todayCust = Customer::factory()->create([
             'name'            => 'Today Added Customer',
@@ -566,7 +587,8 @@ class DailyCollectionTest extends TestCase
         ]);
 
         $today = now()->toDateString();
-        $oldDate = now()->subDays(3)->toDateString();
+        $monthStart = now()->startOfMonth()->toDateString();
+        $oldDate = now()->subDays(30)->toDateString();
 
         // 1. Page renders added-date filter controls
         $this->actingAs($admin)
@@ -576,17 +598,18 @@ class DailyCollectionTest extends TestCase
             ->assertSee('id="custToDate"', false)
             ->assertSee('id="custAddedTodayBtn"', false);
 
-        // 2. Filter added today via AJAX -> returns only Today Added Customer + filtered totals
+        // 2. Filter this month via AJAX -> excludes 45-day-old PDF imported customer, includes Today Added Customer
         $ajaxHeaders = ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
         $this->actingAs($admin)
-            ->get(route('customers.index', ['from' => $today, 'to' => $today]), $ajaxHeaders)
+            ->get(route('customers.index', ['from' => $monthStart, 'to' => $today]), $ajaxHeaders)
             ->assertOk()
             ->assertJsonPath('total', 1)
             ->assertJsonPath('youllGet', '₹2,500.00')
             ->assertSee('Today Added Customer')
+            ->assertDontSee('Imported Historical Customer')
             ->assertDontSee('Old Added Customer');
 
-        // 3. Filter added 3 days ago -> returns only Old Added Customer
+        // 3. Filter added 30 days ago -> returns only Old Added Customer
         $this->actingAs($admin)
             ->get(route('customers.index', ['from' => $oldDate, 'to' => $oldDate]), $ajaxHeaders)
             ->assertOk()
@@ -594,5 +617,45 @@ class DailyCollectionTest extends TestCase
             ->assertJsonPath('youllGet', '₹1,000.00')
             ->assertSee('Old Added Customer')
             ->assertDontSee('Today Added Customer');
+    }
+
+    public function test_customers_opening_balance_filter_and_route_map_controls(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $withOpening = Customer::factory()->create([
+            'name'            => 'Customer With Opening',
+            'opening_balance' => 12500,
+            'current_balance' => 12500,
+            'latitude'        => 13.0827,
+            'longitude'       => 80.2707,
+        ]);
+        $withoutOpening = Customer::factory()->create([
+            'name'            => 'Customer Zero Opening',
+            'opening_balance' => 0,
+            'current_balance' => 5000,
+            'latitude'        => 13.0850,
+            'longitude'       => 80.2750,
+        ]);
+
+        // 1. Opening balance filter lists only customers with non-zero opening_balance
+        $ajaxHeaders = ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
+        $this->actingAs($admin)
+            ->get(route('customers.index', ['filter' => 'opening']), $ajaxHeaders)
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('youllGet', '₹12,500.00')
+            ->assertSee('Customer With Opening')
+            ->assertDontSee('Customer Zero Opening');
+
+        // 2. Route map renders high-zoom satellite layer, full route link toggle, fit bounds, and stop zoom buttons
+        $this->actingAs($admin)
+            ->get(route('reports.today-collections'))
+            ->assertOk()
+            ->assertSee('Satellite (Hybrid)', false)
+            ->assertSee('maxZoom: 22', false)
+            ->assertSee('id="toggleFullRouteBtn"', false)
+            ->assertSee('id="fitRouteBoundsBtn"', false)
+            ->assertSee('route-zoom-btn', false);
     }
 }

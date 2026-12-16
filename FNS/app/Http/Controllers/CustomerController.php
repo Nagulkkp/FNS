@@ -35,8 +35,19 @@ class CustomerController extends Controller
         $showHidden = $request->boolean('show_hidden');
         $hiddenOnly = $request->boolean('hidden_only');
 
+        $driver = DB::connection()->getDriverName();
+        $createdDateSql = $driver === 'pgsql'
+            ? 'CAST(customers.created_at AS DATE)'
+            : 'DATE(customers.created_at)';
+        $firstTxnSql = '(SELECT MIN(t.transaction_date) FROM transactions t INNER JOIN ledgers l ON l.id = t.ledger_id WHERE l.customer_id = customers.id AND t.is_active = true)';
+        $effectiveDateSql = "CASE WHEN customers.pdf_import_id IS NOT NULL THEN COALESCE({$firstTxnSql}, {$createdDateSql}) ELSE {$createdDateSql} END";
+
+        $fromDate = $request->filled('from') ? Carbon::parse($request->from)->toDateString() : null;
+        $toDate   = $request->filled('to')   ? Carbon::parse($request->to)->toDateString()   : null;
+
         $query = Customer::query()
             ->select('customers.*')
+            ->selectRaw("{$firstTxnSql} as first_txn_date")
             ->addSelect([
                 'last_txn_at' => Transaction::selectRaw('MAX(transactions.created_at)')
                     ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
@@ -51,14 +62,15 @@ class CustomerController extends Controller
                 fn ($q) => $q->where('customers.status', 'active'))
             ->when($request->filled('area_id'), fn ($q) => $q->where('customers.area_id', $request->area_id))
             ->when($request->boolean('missing'), fn ($q) => $q->where('customers.has_missing_amount', true))
-            ->when($request->filled('from'), fn ($q) => $q->where('customers.created_at', '>=', Carbon::parse($request->from)->startOfDay()))
-            ->when($request->filled('to'), fn ($q) => $q->where('customers.created_at', '<', Carbon::parse($request->to)->addDay()->startOfDay()));
+            ->when($fromDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) >= ?", [$fromDate]))
+            ->when($toDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) <= ?", [$toDate]));
 
         // Balance filter
         match ($request->input('filter')) {
             'give'    => $query->where('current_balance', '<', 0),
             'get'     => $query->where('current_balance', '>', 0),
             'settled' => $query->whereRaw('ABS(current_balance) < 0.01'),
+            'opening' => $query->whereRaw('ABS(opening_balance) >= 0.01'),
             default   => null,
         };
 
@@ -98,6 +110,7 @@ class CustomerController extends Controller
                 ? collect()
                 : Customer::whereIn('id', $pageIds)
                     ->select('customers.*')
+                    ->selectRaw("{$firstTxnSql} as first_txn_date")
                     ->addSelect([
                         'last_txn_at' => Transaction::selectRaw('MAX(transactions.created_at)')
                             ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
@@ -131,10 +144,10 @@ class CustomerController extends Controller
                 'balance_desc' => $query->orderByDesc('current_balance'),
                 'balance_asc'  => $query->orderBy('current_balance'),
                 'phone'        => $query->orderBy('customers.phone', $sortDir),
-                'newest'       => $query->orderByDesc('customers.created_at')->orderByDesc('customers.id'),
-                'oldest'       => $query->orderBy('customers.created_at')->orderBy('customers.id'),
-                default        => ($request->filled('from') || $request->filled('to'))
-                    ? $query->orderByDesc('customers.created_at')->orderByDesc('customers.id')
+                'newest'       => $query->orderByRaw("({$effectiveDateSql}) DESC")->orderByDesc('customers.id'),
+                'oldest'       => $query->orderByRaw("({$effectiveDateSql}) ASC")->orderBy('customers.id'),
+                default        => ($fromDate || $toDate)
+                    ? $query->orderByRaw("({$effectiveDateSql}) DESC")->orderByDesc('customers.id')
                     : $query->orderByDesc('last_txn_at'),
             };
 
@@ -180,7 +193,7 @@ class CustomerController extends Controller
                     'get_total'  => (float) ($row->get_total ?? 0),
                 ];
             })
-            : (function () use ($hiddenOnly, $showHidden, $request) {
+            : (function () use ($hiddenOnly, $showHidden, $request, $fromDate, $toDate, $effectiveDateSql) {
                 $q = Customer::query()
                     ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
                     ->when(! $hiddenOnly && ! $showHidden, fn ($q) => $q->visible())
@@ -189,14 +202,15 @@ class CustomerController extends Controller
                         fn ($q) => $q->where('status', 'active'))
                     ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
                     ->when($request->boolean('missing'), fn ($q) => $q->where('has_missing_amount', true))
-                    ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->from)->startOfDay()))
-                    ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<', Carbon::parse($request->to)->addDay()->startOfDay()))
+                    ->when($fromDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) >= ?", [$fromDate]))
+                    ->when($toDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) <= ?", [$toDate]))
                     ->search($request->input('search'));
 
                 match ($request->input('filter')) {
                     'give'    => $q->where('current_balance', '<', 0),
                     'get'     => $q->where('current_balance', '>', 0),
                     'settled' => $q->whereRaw('ABS(current_balance) < 0.01'),
+                    'opening' => $q->whereRaw('ABS(opening_balance) >= 0.01'),
                     default   => null,
                 };
 

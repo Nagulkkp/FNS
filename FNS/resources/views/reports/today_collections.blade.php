@@ -123,7 +123,7 @@
                 <span class="fw-semibold">Collection Route Map</span>
                 <span class="text-muted small">({{ $selectedCarbon->format('d M Y') }})</span>
             </div>
-            <div class="d-flex align-items-center gap-3 small flex-wrap">
+            <div class="d-flex align-items-center gap-2 small flex-wrap">
                 <span class="d-inline-flex align-items-center gap-1">
                     <span class="route-legend-dot" style="background:#16a34a"></span> Collected (1, 2, 3…)
                 </span>
@@ -133,6 +133,12 @@
                 <span class="d-inline-flex align-items-center gap-1">
                     <span class="route-legend-dot" style="background:#2563eb"></span> You
                 </span>
+                <button type="button" id="toggleFullRouteBtn" class="btn btn-brand btn-sm py-0 px-2" style="font-size:.72rem" title="Link route from first to last customer">
+                    <i class="bi bi-diagram-3 me-1"></i>Route Link: On
+                </button>
+                <button type="button" id="fitRouteBoundsBtn" class="btn btn-soft btn-sm py-0 px-2" style="font-size:.72rem" title="Zoom to fit all customers">
+                    <i class="bi bi-arrows-fullscreen me-1"></i>Fit All
+                </button>
             </div>
         </div>
         <div class="card-body p-2">
@@ -218,6 +224,14 @@
                             </div>
 
                             <div class="cust-action-bar mt-2">
+                                @if($stop['has_location'])
+                                    <button type="button" class="btn-pill btn-pill--brand route-zoom-btn"
+                                            data-cust-id="{{ $stop['customer_id'] }}"
+                                            data-lat="{{ $stop['latitude'] }}"
+                                            data-lng="{{ $stop['longitude'] }}">
+                                        <x-lucide name="zoom-in" size="14" /> Zoom
+                                    </button>
+                                @endif
                                 @if($stop['tel_url'])
                                     <a href="{{ $stop['tel_url'] }}" rel="external" data-no-pjax class="btn-pill btn-pill--slate">
                                         <x-lucide name="phone" size="14" /> Call
@@ -281,6 +295,17 @@
                                                 </a>
                                             </div>
                                             <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
+                                                @if($stop['has_location'])
+                                                    <button type="button"
+                                                            class="btn-pill btn-pill--brand route-zoom-btn"
+                                                            style="height:24px;padding:0 .5rem;font-size:.66rem"
+                                                            data-cust-id="{{ $stop['customer_id'] }}"
+                                                            data-lat="{{ $stop['latitude'] }}"
+                                                            data-lng="{{ $stop['longitude'] }}"
+                                                            title="Zoom to customer location on map">
+                                                        <x-lucide name="zoom-in" size="12" /> Zoom
+                                                    </button>
+                                                @endif
                                                 @if($stop['navigation_url'])
                                                     <a href="{{ $stop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax
                                                        class="btn-pill btn-pill--blue" style="height:24px;padding:0 .5rem;font-size:.66rem">
@@ -375,6 +400,13 @@
                             <div class="fw-bold text-danger small flex-shrink-0">{{ $pm['balance_formatted'] }}</div>
                         </div>
                         <div class="cust-action-bar mt-2">
+                            <button type="button" class="btn-pill btn-pill--brand route-zoom-btn" style="height:28px;font-size:.7rem"
+                                    data-cust-id="{{ $pm['customer_id'] }}"
+                                    data-lat="{{ $pm['latitude'] }}"
+                                    data-lng="{{ $pm['longitude'] }}"
+                                    title="Zoom to location on map">
+                                <x-lucide name="zoom-in" size="13" /> Zoom
+                            </button>
                             <a href="{{ $pm['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax class="btn-pill btn-pill--blue" style="height:28px;font-size:.7rem">
                                 <x-lucide name="navigation" size="13" /> Navigate
                             </a>
@@ -479,18 +511,28 @@
         var phpFallbackKm  = @json($report['total_distance_km']);
 
         var osmStreet = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
+            maxNativeZoom: 19,
+            maxZoom: 22,
             attribution: '&copy; OpenStreetMap contributors'
         });
 
-        var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', {
-            maxZoom: 19,
+        var googleSat = L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxNativeZoom: 20,
+            maxZoom: 22,
+            attribution: '&copy; Google'
+        });
+
+        var esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxNativeZoom: 18,
+            maxZoom: 22,
             attribution: 'Tiles &copy; Esri'
         });
 
         var map = L.map(mapEl, {
             center: [13.0827, 80.2707],
             zoom: 12,
+            maxZoom: 22,
             dragging: true,
             tap: true,
             layers: [osmStreet]
@@ -498,12 +540,29 @@
 
         L.control.layers({
             'Street Map (OSM)': osmStreet,
-            'Satellite': satellite
+            'Satellite (Hybrid)': googleSat,
+            'Satellite (Esri)': esriSat
         }).addTo(map);
 
         var allLatLngs = [];
         var routeLatLngs = [];
+        var markersByCustomerId = {};
+        var collectedRouteLayer = null;
+        var fullRouteLayer = null;
+        var showFullRoute = true;
         var liveUserDot = null;
+
+        function focusStop(custId, lat, lng) {
+            var targetZoom = Math.max(map.getZoom(), 18);
+            map.flyTo([lat, lng], targetZoom, { duration: 0.65 });
+            var m = markersByCustomerId[String(custId)];
+            if (m) {
+                setTimeout(function () { m.openPopup(); }, 350);
+            }
+            if (window.innerWidth < 1024) {
+                mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
 
         // 1. Plot Green numbered markers for collected customers in chronological order
         collectedStops.forEach(function (stop, idx) {
@@ -536,16 +595,19 @@
                 + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Change Pin</button>'
                 + '</div></div>';
 
-            L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+            var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+            marker.on('click', function () {
+                if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+            });
+            markersByCustomerId[String(stop.customer_id)] = marker;
         });
 
         // 2. Draw polyline connecting collected stops in chronological visit order
         if (routeLatLngs.length >= 2) {
-            L.polyline(routeLatLngs, {
+            collectedRouteLayer = L.polyline(routeLatLngs, {
                 color: '#16a34a',
                 weight: 4,
-                opacity: 0.85,
-                dashArray: '8, 6'
+                opacity: 0.88
             }).addTo(map);
         }
 
@@ -572,7 +634,72 @@
                 + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Change Pin</button>'
                 + '</div></div>';
 
-            L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+            var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+            marker.on('click', function () {
+                if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+            });
+            markersByCustomerId[String(cust.customer_id)] = marker;
+        });
+
+        // 3b. Link first customer -> ... -> last customer along local nearest-neighbor path
+        (function buildFullRouteLink() {
+            var orderedPoints = routeLatLngs.slice();
+            var remaining = pendingMarkers.map(function (c) { return [c.latitude, c.longitude]; });
+            if (orderedPoints.length === 0 && remaining.length > 0) {
+                orderedPoints.push(remaining.shift());
+            }
+            while (remaining.length > 0) {
+                var cur = orderedPoints[orderedPoints.length - 1];
+                var bestIdx = 0;
+                var bestDist = Infinity;
+                for (var i = 0; i < remaining.length; i++) {
+                    var d = haversineKm(cur[0], cur[1], remaining[i][0], remaining[i][1]);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestIdx = i;
+                    }
+                }
+                orderedPoints.push(remaining.splice(bestIdx, 1)[0]);
+            }
+            var pendingStartIdx = Math.max(0, routeLatLngs.length - 1);
+            var linkSlice = orderedPoints.slice(pendingStartIdx);
+            if (linkSlice.length >= 2) {
+                fullRouteLayer = L.polyline(linkSlice, {
+                    color: '#2563eb',
+                    weight: 3,
+                    opacity: 0.72,
+                    dashArray: '6, 6'
+                }).addTo(map);
+            }
+        })();
+
+        var toggleRouteBtn = document.getElementById('toggleFullRouteBtn');
+        toggleRouteBtn && toggleRouteBtn.addEventListener('click', function () {
+            showFullRoute = !showFullRoute;
+            if (fullRouteLayer) {
+                if (showFullRoute) fullRouteLayer.addTo(map);
+                else map.removeLayer(fullRouteLayer);
+            }
+            toggleRouteBtn.innerHTML = '<i class="bi bi-diagram-3 me-1"></i>Route Link: ' + (showFullRoute ? 'On' : 'Off');
+            toggleRouteBtn.classList.toggle('btn-brand', showFullRoute);
+            toggleRouteBtn.classList.toggle('btn-soft', !showFullRoute);
+        });
+
+        var fitRouteBtn = document.getElementById('fitRouteBoundsBtn');
+        fitRouteBtn && fitRouteBtn.addEventListener('click', function () {
+            if (allLatLngs.length > 0) {
+                map.fitBounds(L.latLngBounds(allLatLngs), { padding: [36, 36], maxZoom: 17 });
+            }
+        });
+
+        document.addEventListener('click', function (e) {
+            var zBtn = e.target.closest('.route-zoom-btn');
+            if (!zBtn) return;
+            var lat = parseFloat(zBtn.dataset.lat);
+            var lng = parseFloat(zBtn.dataset.lng);
+            if (!isNaN(lat) && !isNaN(lng)) {
+                focusStop(zBtn.dataset.custId, lat, lng);
+            }
         });
 
         if (allLatLngs.length > 0) {
@@ -639,7 +766,7 @@
                         b.className = 'list-group-item list-group-item-action small text-start';
                         b.textContent = item.display_name;
                         b.addEventListener('click', function () {
-                            map.flyTo([parseFloat(item.lat), parseFloat(item.lon)], 16, { duration: 0.65 });
+                            map.flyTo([parseFloat(item.lat), parseFloat(item.lon)], 18, { duration: 0.65 });
                             sRes.classList.add('d-none');
                         });
                         sRes.appendChild(b);
@@ -714,7 +841,7 @@
                 return s.longitude + ',' + s.latitude;
             }).join(';');
 
-            var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=false';
+            var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=full&geometries=geojson';
 
             fetch(osrmUrl)
                 .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
@@ -723,6 +850,15 @@
                         throw new Error('OSRM returned no route');
                     }
                     var route = data.routes[0];
+                    if (route.geometry && Array.isArray(route.geometry.coordinates)) {
+                        var roadLatLngs = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+                        if (collectedRouteLayer) map.removeLayer(collectedRouteLayer);
+                        collectedRouteLayer = L.polyline(roadLatLngs, {
+                            color: '#16a34a',
+                            weight: 4.5,
+                            opacity: 0.9
+                        }).addTo(map);
+                    }
                     var totalKm = (route.distance / 1000).toFixed(2);
                     setKmDisplays(totalKm + ' km');
                     if (badgeEl) {

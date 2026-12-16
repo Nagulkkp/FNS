@@ -187,21 +187,31 @@
 
         var startLat = hasSaved ? parsedLat : 13.0827;
         var startLng = hasSaved ? parsedLng : 80.2707;
-        var startZoom = hasSaved ? 17 : 12;
+        var startZoom = hasSaved ? 18 : 12;
 
         var osmStreet = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
+            maxNativeZoom: 19,
+            maxZoom: 22,
             attribution: '&copy; OpenStreetMap contributors'
         });
 
-        var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}', {
-            maxZoom: 19,
+        var googleSat = L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxNativeZoom: 20,
+            maxZoom: 22,
+            attribution: '&copy; Google'
+        });
+
+        var esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxNativeZoom: 18,
+            maxZoom: 22,
             attribution: 'Tiles &copy; Esri'
         });
 
         var map = L.map(mapEl, {
             center: [startLat, startLng],
             zoom: startZoom,
+            maxZoom: 22,
             dragging: true,
             tap: true,
             layers: [osmStreet]
@@ -209,7 +219,8 @@
 
         L.control.layers({
             'Street Map (OSM)': osmStreet,
-            'Satellite': satellite
+            'Satellite (Hybrid)': googleSat,
+            'Satellite (Esri)': esriSat
         }).addTo(map);
 
         var marker = L.marker([startLat, startLng], { draggable: true }).addTo(map);
@@ -255,10 +266,8 @@
                     var uLng = pos.coords.longitude;
                     updateLiveDot(uLat, uLng);
                     if (movePin) {
-                        setCoordinates(uLat, uLng, 16);
+                        setCoordinates(uLat, uLng, 18);
                         if (showErrors) window.showToast && window.showToast('GPS location captured.', 'info');
-                    } else {
-                        map.flyTo([uLat, uLng], 15, { duration: 0.65 });
                     }
                 },
                 function (err) {
@@ -331,7 +340,7 @@
                     btn.className = 'list-group-item list-group-item-action small text-start';
                     btn.innerHTML = '<i class="bi bi-geo-alt text-danger me-1"></i> ' + item.display_name;
                     btn.addEventListener('click', function () {
-                        setCoordinates(parseFloat(item.lat), parseFloat(item.lon), 17);
+                        setCoordinates(parseFloat(item.lat), parseFloat(item.lon), 18);
                         resultsBox.classList.add('d-none');
                         searchInp.value = item.display_name;
                     });

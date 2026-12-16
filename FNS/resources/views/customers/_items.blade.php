@@ -77,7 +77,12 @@
             <div class="small text-muted mt-1 d-flex align-items-center gap-1 flex-wrap" style="font-size:.72rem">
                 <span>{{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}</span>
                 @if(request()->filled('from') || request()->filled('to'))
-                    <span class="text-muted">· Added {{ $customer->created_at?->format('d M Y') }}</span>
+                    @php
+                        $effectiveAdded = ($customer->pdf_import_id && ! empty($customer->first_txn_date))
+                            ? \Carbon\Carbon::parse($customer->first_txn_date)->format('d M Y')
+                            : $customer->created_at?->format('d M Y');
+                    @endphp
+                    <span class="text-muted">· Added {{ $effectiveAdded }}</span>
                 @endif
                 @if($pct !== null)
                     <span class="ms-1 fw-semibold cust-pct-inline" style="color:{{ $pct>=70?'#16a34a':($pct>=40?'#d97706':'#dc2626') }}">{{ $pct }}%</span>
@@ -164,6 +169,9 @@
                 </div>
                 <div class="small text-muted" style="font-size:.74rem">
                     {{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}
+                    @if(request()->filled('from') || request()->filled('to'))
+                        · Added {{ $effectiveAdded ?? $customer->created_at?->format('d M Y') }}
+                    @endif
                 </div>
                 {{-- Signal / Given / Collected stats strip --}}
                 <div class="d-flex align-items-center gap-1 mt-1 flex-wrap">
