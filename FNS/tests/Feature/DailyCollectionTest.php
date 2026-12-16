@@ -659,7 +659,8 @@ class DailyCollectionTest extends TestCase
             ->assertSee('id="startGuidedRouteBtn"', false)
             ->assertSee('id="guidedRouteBar"', false)
             ->assertSee('id="fitRouteBoundsBtn"', false)
-            ->assertSee('route-zoom-btn', false);
+            ->assertSee('route-zoom-btn', false)
+            ->assertSee('route-pin-tooltip', false);
 
         // 3. Collection Date route prioritizes entry collector_lat/lng over customer permanent pin
         $area1 = Area::create(['code' => 'R1', 'name' => 'First Area', 'sort_order' => 1]);

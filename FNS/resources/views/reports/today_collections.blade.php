@@ -604,6 +604,18 @@
         background: #f0fdfa !important;
         border-left: 4px solid var(--brand, #0f766e);
     }
+    .leaflet-tooltip.route-pin-tooltip {
+        background: rgba(255, 255, 255, 0.98);
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+        padding: 6px 9px;
+        color: #0f172a;
+        pointer-events: none;
+    }
+    .leaflet-tooltip.route-pin-tooltip::before {
+        border-top-color: #cbd5e1;
+    }
 </style>
 @endpush
 
@@ -817,6 +829,18 @@
         guidedNextBtn && guidedNextBtn.addEventListener('click', function () { goToGuidedStop(guidedIdx + 1); });
         guidedExitBtn && guidedExitBtn.addEventListener('click', exitGuidedRoute);
 
+        function buildMarkerTooltip(item, prefix, metaLine) {
+            var badgeParts = [];
+            if (item.area_code) badgeParts.push(escapeHtml(item.area_code));
+            if (item.customer_code) badgeParts.push(escapeHtml(item.customer_code));
+            return '<div class="route-pin-tooltip-body">'
+                + '<div class="fw-bold text-dark">' + (prefix ? escapeHtml(prefix) + ' · ' : '') + escapeHtml(item.customer_name || '') + '</div>'
+                + (badgeParts.length ? '<div class="text-muted" style="font-size:.7rem">' + badgeParts.join(' · ') + '</div>' : '')
+                + (item.landmark ? '<div class="text-muted text-truncate" style="max-width:210px;font-size:.7rem">' + escapeHtml(item.landmark) + '</div>' : '')
+                + (metaLine ? '<div style="font-size:.72rem;margin-top:2px">' + metaLine + '</div>' : '')
+                + '</div>';
+        }
+
         if (routeMode === 'customer') {
             // ── CUSTOMER WISE ROUTE (1st customer -> ... -> last customer by Area Master) ──
             customerRoute.forEach(function (stop, idx) {
@@ -845,7 +869,13 @@
                     + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Pin</button>'
                     + '</div></div>';
 
-                var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+                var tipStatus = stop.collected_today
+                    ? '<span class="text-success fw-semibold">Visited</span>'
+                    : '<span class="text-primary fw-semibold">Route Stop</span>';
+                var tipHtml = buildMarkerTooltip(stop, '#' + (idx + 1), tipStatus + ' · Bal: <strong>' + escapeHtml(stop.balance_formatted || '') + '</strong>');
+                var marker = L.marker(latLng, { icon: icon }).addTo(map)
+                    .bindPopup(popupHtml)
+                    .bindTooltip(tipHtml, { direction: 'top', offset: [0, -14], opacity: 0.98, className: 'route-pin-tooltip' });
                 marker.on('click', function () {
                     if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
                 });
@@ -898,7 +928,10 @@
                     + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Pin</button>'
                     + '</div></div>';
 
-                var marker = L.marker(latLng, { icon: icon }).addTo(map).bindPopup(popupHtml);
+                var tipHtml = buildMarkerTooltip(stop, '#' + (idx + 1), '<span class="text-success fw-semibold">' + escapeHtml(stop.amount_formatted || '') + '</span>' + (stop.collected_time ? ' · ' + escapeHtml(stop.collected_time) : ''));
+                var marker = L.marker(latLng, { icon: icon }).addTo(map)
+                    .bindPopup(popupHtml)
+                    .bindTooltip(tipHtml, { direction: 'top', offset: [0, -14], opacity: 0.98, className: 'route-pin-tooltip' });
                 marker.on('click', function () {
                     if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
                 });
@@ -940,7 +973,10 @@
                     + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Change Pin</button>'
                     + '</div></div>';
 
-                var marker = L.marker(latLng, { icon: icon }).addTo(pendingLayerGroup).bindPopup(popupHtml);
+                var tipHtml = buildMarkerTooltip(cust, '', '<span class="text-danger fw-semibold">Pending</span> · Due: <strong>' + escapeHtml(cust.balance_formatted || '') + '</strong>');
+                var marker = L.marker(latLng, { icon: icon }).addTo(pendingLayerGroup)
+                    .bindPopup(popupHtml)
+                    .bindTooltip(tipHtml, { direction: 'top', offset: [0, -10], opacity: 0.98, className: 'route-pin-tooltip' });
                 marker.on('click', function () {
                     if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
                 });
