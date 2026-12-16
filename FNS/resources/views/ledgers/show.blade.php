@@ -24,9 +24,10 @@
         $isDesc   = request('order') === 'desc';
     @endphp
 
+    @php $ledgerShowBack = safe_return_url(route('ledgers.index')); @endphp
     <x-page-header title="Ledger Statement" :subtitle="$ledger->ledger_no . ' · ' . ucfirst($ledger->ledger_type) . ($ledger->is_loan ? ' Loan' : ' Ledger')" icon="bi-journal-text">
-        <a href="{{ route('ledgers.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Ledgers
+        <a href="{{ $ledgerShowBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('ledgers.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> {{ request()->query('return_to') ? 'Back' : 'Back to Ledgers' }}
         </a>
         @if($partyRoute)
             <a href="{{ $partyRoute }}" class="btn btn-soft btn-sm">

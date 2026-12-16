@@ -2,14 +2,13 @@
 @section('title', 'New Loan')
 
 @section('content')
+    @php
+        $loanCreateFallback = $presetCustomer ? route('customers.show', $presetCustomer) : route('collections.index');
+        $loanCreateBack = safe_return_url($loanCreateFallback);
+    @endphp
     <x-page-header title="New Loan" subtitle="Disburse a loan to a customer" icon="bi-cash-stack">
-        @if($presetCustomer)
-            <a href="{{ route('customers.show', $presetCustomer) }}" class="btn btn-soft btn-sm">
-                <i class="bi bi-person me-1"></i> Back to Customer
-            </a>
-        @endif
-        <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Collections
+        <a href="{{ $loanCreateBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ $loanCreateFallback }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
 

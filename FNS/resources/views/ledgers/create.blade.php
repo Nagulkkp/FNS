@@ -2,8 +2,9 @@
 @section('title', 'Create Ledger')
 
 @section('content')
+    @php $ledgerCreateBack = safe_return_url(route('ledgers.index')); @endphp
     <x-page-header title="New Ledger" icon="bi-journal-plus">
-        <a href="{{ route('ledgers.index') }}" class="btn btn-soft btn-sm">
+        <a href="{{ $ledgerCreateBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('ledgers.index') }}">
             <i class="bi bi-arrow-left me-1"></i> Back to Ledgers
         </a>
     </x-page-header>

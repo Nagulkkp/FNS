@@ -120,3 +120,21 @@ if (! function_exists('money')) {
         return currency_symbol() . number_format((float) $amount, 2);
     }
 }
+
+if (! function_exists('safe_return_url')) {
+    /**
+     * Resolve a safe relative internal return URL from `return_to` or `redirect_to` query params,
+     * falling back to $fallback. Rejects external hosts and protocol-relative `//` URLs.
+     */
+    function safe_return_url(?string $fallback = null): ?string
+    {
+        foreach (['return_to', 'redirect_to'] as $key) {
+            $raw = request()->query($key);
+            if (is_string($raw) && str_starts_with($raw, '/') && ! str_starts_with($raw, '//')) {
+                return $raw;
+            }
+        }
+
+        return $fallback;
+    }
+}

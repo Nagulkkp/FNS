@@ -8,6 +8,10 @@
     #pjax-progress.running { width: 85%; opacity: 1; transition: width 6s cubic-bezier(.1,.7,.3,1); }
     #pjax-progress.done    { width: 100%; opacity: 0; transition: width .2s ease, opacity .25s ease .1s; }
     #app-content.pjax-loading { opacity: .55; pointer-events: none; transition: opacity .15s ease; }
+    .fns-return-highlight, tr.fns-return-highlight > td {
+        background: #ecfdf5 !important;
+        transition: background 1.4s ease;
+    }
 </style>
 <script>
 /**
@@ -233,6 +237,148 @@
         });
     }
 
+    var NAV_STACK_KEY = 'fns:navStack';
+    var SCROLL_CONTAINERS_SEL = '.collection-scroll-wrap, .khata-customer-list, #khataDetailContent, .table-responsive';
+
+    function getCurrentRelUrl() {
+        return location.pathname + location.search;
+    }
+
+    function readNavStack() {
+        try {
+            var arr = JSON.parse(sessionStorage.getItem(NAV_STACK_KEY) || '[]');
+            return Array.isArray(arr) ? arr : [];
+        } catch (_) { return []; }
+    }
+
+    function writeNavStack(arr) {
+        try {
+            if (arr.length > 40) arr = arr.slice(arr.length - 40);
+            sessionStorage.setItem(NAV_STACK_KEY, JSON.stringify(arr));
+        } catch (_) {}
+    }
+
+    function pushNavUrl(relUrl) {
+        if (!relUrl || typeof relUrl !== 'string' || relUrl.charAt(0) !== '/') return;
+        var stack = readNavStack();
+        if (stack[stack.length - 1] !== relUrl) {
+            stack.push(relUrl);
+            writeNavStack(stack);
+        }
+    }
+
+    function saveUniversalPageState(triggerEl) {
+        try {
+            var cur = getCurrentRelUrl();
+            var containers = [];
+            document.querySelectorAll(SCROLL_CONTAINERS_SEL).forEach(function (el, idx) {
+                if (el.scrollTop > 0 || el.scrollLeft > 0) {
+                    containers.push({ idx: idx, top: el.scrollTop, left: el.scrollLeft });
+                }
+            });
+            var row = triggerEl && triggerEl.closest
+                ? triggerEl.closest('tr[id], tr[data-loan], .khata-customer-item[data-id], [data-cust-id]')
+                : null;
+            var rowHint = null;
+            if (row) {
+                if (row.id) rowHint = '#' + row.id;
+                else if (row.dataset.loan) rowHint = 'tr[data-loan="' + row.dataset.loan + '"]';
+                else if (row.dataset.id) rowHint = '.khata-customer-item[data-id="' + row.dataset.id + '"]';
+            }
+            var linkHref = (triggerEl && triggerEl.getAttribute) ? triggerEl.getAttribute('href') : null;
+            sessionStorage.setItem('fns:pageState:' + cur, JSON.stringify({
+                windowScrollY: window.scrollY || 0,
+                containers: containers,
+                rowHint: rowHint,
+                linkHref: linkHref
+            }));
+        } catch (_) {}
+        if (typeof window.__fnsSaveListState === 'function') {
+            window.__fnsSaveListState(triggerEl);
+        }
+    }
+
+    function restoreUniversalPageState() {
+        var cur = getCurrentRelUrl();
+        var customRestored = (typeof window.__fnsRestoreListState === 'function')
+            ? Boolean(window.__fnsRestoreListState())
+            : false;
+
+        var saved = null;
+        try {
+            var raw = sessionStorage.getItem('fns:pageState:' + cur);
+            if (raw) saved = JSON.parse(raw);
+        } catch (_) {}
+
+        if (!saved) return customRestored;
+
+        var nodes = document.querySelectorAll(SCROLL_CONTAINERS_SEL);
+        var restoredContainerScroll = false;
+        if (Array.isArray(saved.containers)) {
+            saved.containers.forEach(function (c) {
+                var target = nodes[c.idx];
+                if (target) {
+                    target.scrollTop = c.top || 0;
+                    target.scrollLeft = c.left || 0;
+                    if (c.top > 0) restoredContainerScroll = true;
+                }
+            });
+        }
+
+        if (typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
+            window.scrollTo(0, saved.windowScrollY);
+        }
+
+        var highlightEl = null;
+        if (saved.rowHint) {
+            try { highlightEl = document.querySelector(saved.rowHint); } catch (_) {}
+        }
+        if (!highlightEl && saved.linkHref) {
+            try {
+                var anchors = document.querySelectorAll('#app-content a[href]');
+                for (var i = 0; i < anchors.length; i++) {
+                    if (anchors[i].getAttribute('href') === saved.linkHref) {
+                        highlightEl = anchors[i].closest('tr, .card, .list-group-item, .khata-customer-item') || anchors[i];
+                        break;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        if (highlightEl) {
+            if (!(saved.windowScrollY > 0) && !restoredContainerScroll) {
+                highlightEl.scrollIntoView({ block: 'center' });
+            }
+            highlightEl.classList.add('fns-return-highlight');
+            setTimeout(function () { highlightEl.classList.remove('fns-return-highlight'); }, 2200);
+        }
+
+        return customRestored || restoredContainerScroll || (saved.windowScrollY > 0) || Boolean(highlightEl);
+    }
+
+    App.savePageState = saveUniversalPageState;
+    App.goBack = function (fallbackUrl, explicitReturnTo) {
+        var cur = getCurrentRelUrl();
+        var target = null;
+        if (explicitReturnTo && typeof explicitReturnTo === 'string' && explicitReturnTo.charAt(0) === '/' && explicitReturnTo.indexOf('//') !== 0 && explicitReturnTo !== cur) {
+            target = explicitReturnTo;
+        }
+        if (!target) {
+            var stack = readNavStack();
+            while (stack.length && stack[stack.length - 1] === cur) {
+                stack.pop();
+            }
+            if (stack.length) {
+                target = stack.pop();
+            }
+            writeNavStack(stack);
+        }
+        if (!target) {
+            target = fallbackUrl || '/dashboard';
+        }
+        App.navigate(target, { push: true, isBack: true });
+    };
+
     /* ── Interceptors ──────────────────────────────────────────── */
     function onLinkClick(e) {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -248,21 +394,31 @@
         if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
         e.preventDefault();
 
-        if (typeof window.__fnsSaveListState === 'function') {
-            window.__fnsSaveListState(a);
+        if (a.hasAttribute('data-smart-back')) {
+            var attrHref = a.getAttribute('href') || '';
+            var fallback = a.dataset.fallbackUrl || attrHref || '/dashboard';
+            var explicit = (attrHref && (!a.dataset.fallbackUrl || attrHref !== a.dataset.fallbackUrl))
+                ? (url.pathname + url.search)
+                : null;
+            App.goBack(fallback, explicit);
+            return;
         }
 
-        // Preserve exact origin page (with filters/pagination) and tab context when drilling into customer/loan pages
+        saveUniversalPageState(a);
+        pushNavUrl(getCurrentRelUrl());
+
+        // Preserve exact origin page (filters, pagination, scroll) when drilling into inner detail/edit/create pages
         var curPath = location.pathname;
-        var inListPage = curPath === '/collections' || curPath === '/customers';
-        if (inListPage && !a.closest('.sidebar, .bottom-nav, .topbar')) {
-            if (/^\/(customers|loans|ledgers|transactions)\//.test(url.pathname) || url.pathname === '/loans/create') {
-                if (!url.searchParams.has('return_to')) {
-                    url.searchParams.set('return_to', curPath + location.search);
-                }
-                if (curPath === '/collections' && /^\/customers\/\d+/.test(url.pathname) && !url.searchParams.has('from')) {
-                    url.searchParams.set('from', 'collections');
-                }
+        if (!a.closest('.sidebar, .bottom-nav, .topbar') && url.pathname !== curPath) {
+            var isDrillTarget = /^\/(customers|suppliers|loans|ledgers|transactions|reminders|areas|users|import)\//.test(url.pathname)
+                || url.pathname === '/customers/report'
+                || url.pathname === '/profile'
+                || url.pathname === '/settings';
+            if (isDrillTarget && !url.searchParams.has('return_to')) {
+                url.searchParams.set('return_to', getCurrentRelUrl());
+            }
+            if (curPath === '/collections' && /^\/customers\/\d+/.test(url.pathname) && !url.searchParams.has('from')) {
+                url.searchParams.set('from', 'collections');
             }
         }
 
@@ -368,7 +524,15 @@
 
         runScripts(doc.getElementById('app-page-scripts'));
 
-        if (opts.push !== false) history.pushState({ pjax: true }, '', finalUrl);
+        if (opts.push !== false) {
+            history.pushState({ pjax: true }, '', finalUrl);
+            if (!opts.isBack) {
+                try {
+                    var fu = new URL(finalUrl, location.origin);
+                    pushNavUrl(fu.pathname + fu.search);
+                } catch (_) {}
+            }
+        }
 
         updateActiveNav();
         var isDash  = location.pathname === '/dashboard' || location.pathname === '/';
@@ -381,7 +545,7 @@
             drawBtn.classList.toggle('d-lg-inline-flex', !isDash);
         }
         App.initPage();
-        var restored = typeof window.__fnsRestoreListState === 'function' ? window.__fnsRestoreListState() : false;
+        var restored = restoreUniversalPageState();
         if (!restored) window.scrollTo(0, 0);
         hideProgress();
     }
@@ -436,6 +600,8 @@
                 active = true;
             } else if (fromNonCustomers && lp === '/customers') {
                 active = false;
+            } else if (fromNonCustomers && retPath && (retPath === lp || (lp !== '/' && retPath.indexOf(lp + '/') === 0))) {
+                active = true;
             } else if (lp === '/collections' && path.indexOf('/loans/') === 0) {
                 active = true;
             } else {
@@ -448,7 +614,12 @@
     function hardNav(url) { hideProgress(); window.location.assign(url); }
 
     /* ── Boot ──────────────────────────────────────────────────── */
-    function start() { bindOnce(); App.initPage(); }
+    function start() {
+        bindOnce();
+        App.initPage();
+        pushNavUrl(getCurrentRelUrl());
+        restoreUniversalPageState();
+    }
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', start);
     } else {

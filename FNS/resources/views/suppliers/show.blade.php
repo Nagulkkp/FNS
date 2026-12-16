@@ -2,12 +2,13 @@
 @section('title', 'Supplier Profile')
 
 @section('content')
+    @php $suppBackUrl = safe_return_url(route('suppliers.index')); @endphp
     <x-page-header title="Supplier Profile" :subtitle="$supplier->supplier_code" icon="bi-truck">
         <a href="{{ route('suppliers.edit', $supplier) }}" class="btn btn-soft btn-sm">
             <i class="bi bi-pencil me-1"></i> Edit
         </a>
-        <a href="{{ route('suppliers.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Suppliers
+        <a href="{{ $suppBackUrl }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('suppliers.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="row g-3">

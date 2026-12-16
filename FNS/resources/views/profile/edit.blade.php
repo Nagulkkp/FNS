@@ -2,9 +2,10 @@
 @section('title', 'My Profile')
 
 @section('content')
+    @php $profileBack = safe_return_url(route('dashboard')); @endphp
     <x-page-header title="My Profile" subtitle="Update your account details and password" icon="bi-person-circle">
-        <a href="{{ route('dashboard') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Dashboard
+        <a href="{{ $profileBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('dashboard') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="row g-3">

@@ -34,14 +34,14 @@
             <li><a class="nav-link {{ (request()->routeIs('collections.*') || request()->routeIs('loans.*') || $fromCollections) ? 'active' : '' }}" href="{{ route('collections.index') }}"><i class="bi bi-cash-coin"></i> Daily Collection</a></li>
 
             <li class="nav-section">Accounts</li>
-            <li><a class="nav-link {{ request()->routeIs('ledgers.*') ? 'active' : '' }}" href="{{ route('ledgers.index') }}"><i class="bi bi-journals"></i> Ledgers</a></li>
-            <li><a class="nav-link {{ request()->routeIs('transactions.*') ? 'active' : '' }}" href="{{ route('transactions.index') }}"><i class="bi bi-arrow-left-right"></i> Transactions</a></li>
-            <li><a class="nav-link {{ request()->routeIs('reminders.*') ? 'active' : '' }}" href="{{ route('reminders.index') }}"><i class="bi bi-bell"></i> Reminders</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('ledgers.*') || ($fromNonCustomers && str_starts_with($returnPath, '/ledgers'))) ? 'active' : '' }}" href="{{ route('ledgers.index') }}"><i class="bi bi-journals"></i> Ledgers</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('transactions.*') || ($fromNonCustomers && str_starts_with($returnPath, '/transactions'))) ? 'active' : '' }}" href="{{ route('transactions.index') }}"><i class="bi bi-arrow-left-right"></i> Transactions</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('reminders.*') || ($fromNonCustomers && str_starts_with($returnPath, '/reminders'))) ? 'active' : '' }}" href="{{ route('reminders.index') }}"><i class="bi bi-bell"></i> Reminders</a></li>
 
             <li class="nav-section">Insights</li>
-            <li><a class="nav-link {{ request()->routeIs('reports.today-collections') ? 'active' : '' }}" href="{{ route('reports.today-collections') }}"><i class="bi bi-geo-alt"></i> Collection Route</a></li>
-            <li><a class="nav-link {{ request()->routeIs('reports.index') ? 'active' : '' }}" href="{{ route('reports.index') }}"><i class="bi bi-bar-chart"></i> Reports</a></li>
-            <li><a class="nav-link {{ request()->routeIs('customers.report') ? 'active' : '' }}" href="{{ route('customers.report') }}"><i class="bi bi-people-fill"></i> Customer Report</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('reports.today-collections') || ($fromNonCustomers && str_starts_with($returnPath, '/reports/today-collections'))) ? 'active' : '' }}" href="{{ route('reports.today-collections') }}"><i class="bi bi-geo-alt"></i> Collection Route</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('reports.index') || ($fromNonCustomers && $returnPath === '/reports')) ? 'active' : '' }}" href="{{ route('reports.index') }}"><i class="bi bi-bar-chart"></i> Reports</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('customers.report') || ($fromNonCustomers && str_starts_with($returnPath, '/customers/report'))) ? 'active' : '' }}" href="{{ route('customers.report') }}"><i class="bi bi-people-fill"></i> Customer Report</a></li>
 
             @if($isAdmin)
                 <li class="nav-section">Administration</li>

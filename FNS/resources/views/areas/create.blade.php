@@ -2,9 +2,10 @@
 @section('title', 'Add Area')
 
 @section('content')
+    @php $areaCreateBack = safe_return_url(route('areas.index')); @endphp
     <x-page-header title="New Area" icon="bi-geo-alt">
-        <a href="{{ route('areas.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Areas
+        <a href="{{ $areaCreateBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('areas.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="card" style="max-width:700px">

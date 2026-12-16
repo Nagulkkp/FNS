@@ -851,6 +851,41 @@ class DailyCollectionTest extends TestCase
             ->get(route('customers.index'))
             ->assertOk()
             ->assertSee('__fnsRestoreListState', false)
-            ->assertSee('openMobileCustomerShow', false);
+            ->assertSee('openMobileCustomerShow', false)
+            ->assertSee('data-smart-back', false);
+
+        // 6. All main index pages automatically render a Back button while Dashboard does not
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk()->assertDontSee('data-fallback-url="', false);
+        foreach ([
+            route('suppliers.index'),
+            route('ledgers.index'),
+            route('transactions.index'),
+            route('reminders.index'),
+            route('reports.today-collections'),
+            route('reports.index'),
+            route('areas.index'),
+            route('users.index'),
+            route('import.index'),
+        ] as $pageUrl) {
+            $this->actingAs($admin)
+                ->get($pageUrl)
+                ->assertOk()
+                ->assertSee('data-fallback-url="', false);
+        }
+
+        // 7. Inner show/edit/create pages honor return_to cleanly and PJAX renders universal scroll restoration
+        $txnReturn = '/transactions?page=3&type=payment';
+        $this->actingAs($admin)
+            ->get(route('ledgers.show', ['ledger' => $ledger->id, 'return_to' => $txnReturn]))
+            ->assertOk()
+            ->assertSee('data-smart-back', false)
+            ->assertSee('href="' . e($txnReturn) . '"', false)
+            ->assertSee('restoreUniversalPageState', false);
+
+        $this->actingAs($admin)
+            ->get(route('loans.edit', ['loan' => $ledger->id, 'return_to' => $collReturn]))
+            ->assertOk()
+            ->assertSee('data-smart-back', false)
+            ->assertSee('href="' . e($collReturn) . '"', false);
     }
 }

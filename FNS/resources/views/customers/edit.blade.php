@@ -10,7 +10,10 @@
         ], fn ($v) => $v !== null && $v !== '');
     @endphp
     <x-page-header title="Edit Customer" :subtitle="$customer->name" icon="bi-person-gear">
-        <a href="{{ route('customers.show', $profileParams) }}" class="btn btn-soft btn-sm">
+        <a href="{{ route('customers.show', $profileParams) }}"
+           class="btn btn-soft btn-sm"
+           data-smart-back
+           data-fallback-url="{{ route('customers.show', $profileParams) }}">
             <i class="bi bi-arrow-left me-1"></i> Back to Customer
         </a>
     </x-page-header>

@@ -2,9 +2,13 @@
 @section('title', 'Edit Loan — '.$loan->ledger_no)
 
 @section('content')
+    @php
+        $loanEditFallback = route('customers.show', $loan->customer_id);
+        $loanEditBack = safe_return_url($loanEditFallback);
+    @endphp
     <x-page-header title="Edit Loan" :subtitle="$loan->ledger_no" icon="bi-pencil-square">
-        <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Customer
+        <a href="{{ $loanEditBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ $loanEditFallback }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
 

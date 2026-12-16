@@ -2,9 +2,9 @@
 @section('title', 'New Transaction')
 
 @section('content')
-    @php $backUrl = $redirectTo ?: route('transactions.index'); @endphp
+    @php $backUrl = $redirectTo ?: safe_return_url(route('transactions.index')); @endphp
     <x-page-header title="Record Transaction" icon="bi-plus-circle">
-        <a href="{{ $backUrl }}" class="btn btn-soft btn-sm">
+        <a href="{{ $backUrl }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('transactions.index') }}">
             <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>

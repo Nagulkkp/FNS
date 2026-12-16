@@ -30,7 +30,11 @@
         <a href="{{ route('customers.edit', $profileParams) }}" class="btn btn-soft btn-sm">
             <i class="bi bi-pencil me-1"></i> Edit
         </a>
-        <a href="{{ $backUrl }}" id="custProfileBackBtn" class="btn btn-soft btn-sm">
+        <a href="{{ $backUrl }}"
+           id="custProfileBackBtn"
+           data-smart-back
+           data-fallback-url="{{ $fromCollections ? route('collections.index') : route('customers.index') }}"
+           class="btn btn-soft btn-sm">
             <i class="bi bi-arrow-left me-1"></i> {{ $backLabel }}
         </a>
     </x-page-header>

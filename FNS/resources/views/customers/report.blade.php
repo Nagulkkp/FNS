@@ -39,7 +39,8 @@
             </li>
         </ul>
     </div>
-    <a href="{{ route('customers.index') }}" class="btn btn-soft btn-sm">
+    @php $custReportBack = safe_return_url(route('customers.index')); @endphp
+    <a href="{{ $custReportBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('customers.index') }}">
         <i class="bi bi-arrow-left me-1"></i> Back to Customers
     </a>
 </x-page-header>

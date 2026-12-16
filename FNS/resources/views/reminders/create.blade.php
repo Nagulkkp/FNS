@@ -2,9 +2,10 @@
 @section('title', 'New Reminder')
 
 @section('content')
+    @php $remCreateBack = safe_return_url(route('reminders.index')); @endphp
     <x-page-header title="Create Payment Reminder" icon="bi-bell">
-        <a href="{{ route('reminders.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Reminders
+        <a href="{{ $remCreateBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('reminders.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="card">

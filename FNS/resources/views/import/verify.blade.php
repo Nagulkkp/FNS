@@ -2,9 +2,10 @@
 @section('title', 'Verify Import — ' . $pdfImport->original_filename)
 
 @section('content')
+@php $verifyBack = safe_return_url(route('import.index')); @endphp
 <x-page-header title="Verify Import" subtitle="Reconcile imported rows against your database" icon="bi-check2-all">
-    <a href="{{ route('import.index') }}" class="btn btn-soft btn-sm">
-        <i class="bi bi-arrow-left me-1"></i> Back to Import
+    <a href="{{ $verifyBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('import.index') }}">
+        <i class="bi bi-arrow-left me-1"></i> Back
     </a>
 </x-page-header>
 

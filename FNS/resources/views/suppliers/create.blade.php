@@ -2,9 +2,10 @@
 @section('title', 'Add Supplier')
 
 @section('content')
+    @php $suppCreateBack = safe_return_url(route('suppliers.index')); @endphp
     <x-page-header title="New Supplier" icon="bi-truck">
-        <a href="{{ route('suppliers.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Suppliers
+        <a href="{{ $suppCreateBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('suppliers.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="card">

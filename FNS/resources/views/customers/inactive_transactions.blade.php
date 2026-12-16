@@ -2,8 +2,9 @@
 @section('title', 'Inactive Transactions — ' . party_name($customer))
 
 @section('content')
+    @php $inactiveBack = safe_return_url(route('customers.show', $customer)); @endphp
     <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
-        <a href="{{ route('customers.show', $customer) }}" class="btn btn-soft btn-sm">
+        <a href="{{ $inactiveBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('customers.show', $customer) }}">
             <i class="bi bi-arrow-left me-1"></i> Back to Profile
         </a>
         <h6 class="fw-bold mb-0 ms-1">

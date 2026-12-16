@@ -9,7 +9,7 @@
             class="btn btn-light btn-sm btn-tap only-mobile-flex {{ $isDashboard ? 'd-none' : '' }}"
             id="mobileBackBtn"
             aria-label="Go back"
-            onclick="if (window.history.length > 1) { window.history.back(); } else if (window.App) { App.navigate('{{ route('dashboard') }}'); } else { window.location.href = '{{ route('dashboard') }}'; }">
+            onclick="if (window.App && typeof App.goBack === 'function') { App.goBack('{{ route('dashboard') }}'); } else if (window.history.length > 1) { window.history.back(); } else { window.location.href = '{{ route('dashboard') }}'; }">
         <x-lucide name="arrow-left" size="20" />
     </button>
     <h1 class="page-title">@yield('title', 'Dashboard')</h1>

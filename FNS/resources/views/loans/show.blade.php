@@ -36,8 +36,8 @@
     @endphp
 
     <x-page-header title="Loan {{ $loan->ledger_no }}" :subtitle="party_name($loan->customer)" icon="bi-cash-stack">
-        <a href="{{ $loanCollBackUrl }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Collections
+        <a href="{{ $loanCollBackUrl }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('collections.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
         <a href="{{ route('customers.show', array_filter(['customer' => $loan->customer_id, 'from' => $loanReturnUrl && str_starts_with((string) parse_url($loanReturnUrl, PHP_URL_PATH), '/collections') ? 'collections' : null, 'return_to' => $loanReturnUrl])) }}" class="btn btn-soft btn-sm">
             <i class="bi bi-person me-1"></i> Customer

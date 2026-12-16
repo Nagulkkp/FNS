@@ -2,9 +2,10 @@
 @section('title', 'Edit Area')
 
 @section('content')
+    @php $areaEditBack = safe_return_url(route('areas.index')); @endphp
     <x-page-header title="Edit Area" :subtitle="$area->code" icon="bi-geo-alt">
-        <a href="{{ route('areas.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Areas
+        <a href="{{ $areaEditBack }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('areas.index') }}">
+            <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
     <div class="card" style="max-width:700px">

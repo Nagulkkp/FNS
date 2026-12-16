@@ -3,11 +3,11 @@
 
 @section('content')
     @php $party = $transaction->ledger->customer ?? $transaction->ledger->supplier; @endphp
-    @php $backUrl = request('redirect_to') ?: route('transactions.index'); @endphp
+    @php $backUrl = safe_return_url(route('transactions.index')); @endphp
     <x-page-header title="Edit {{ $transaction->transaction_no }}"
                    subtitle="Party: {{ party_name($party) }} ({{ ucfirst($transaction->ledger->ledger_type) }})"
                    icon="bi-pencil-square">
-        <a href="{{ $backUrl }}" class="btn btn-soft btn-sm">
+        <a href="{{ $backUrl }}" class="btn btn-soft btn-sm" data-smart-back data-fallback-url="{{ route('transactions.index') }}">
             <i class="bi bi-arrow-left me-1"></i> Back
         </a>
     </x-page-header>
