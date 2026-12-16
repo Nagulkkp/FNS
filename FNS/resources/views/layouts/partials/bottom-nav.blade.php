@@ -1,6 +1,13 @@
 @php
     $isHome = request()->routeIs('dashboard');
-    $isCust = request()->routeIs('customers.*');
+    $fromSource = request()->query('from');
+    $returnPath = (string) parse_url((string) request()->query('return_to', ''), PHP_URL_PATH);
+    $viewingCustProfile = request()->routeIs('customers.show', 'customers.edit', 'customers.inactive-transactions');
+    $fromNonCustomers = $viewingCustProfile && (
+        ($fromSource && $fromSource !== 'customers')
+        || ($returnPath !== '' && ! str_starts_with($returnPath, '/customers'))
+    );
+    $isCust = request()->routeIs('customers.*') && ! $fromNonCustomers;
     $isMap  = request()->routeIs('reports.today-collections');
 @endphp
 <nav class="bottom-nav" aria-label="Primary mobile navigation">

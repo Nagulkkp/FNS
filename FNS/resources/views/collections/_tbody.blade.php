@@ -34,6 +34,7 @@
         @endphp
         <tr id="loan-row-{{ $loan->id }}"
             data-loan="{{ $loan->id }}"
+            data-customer="{{ $loan->customer_id }}"
             data-area-group="area-{{ $loop->parent->index }}"
             data-today-count="{{ $todayCount }}"
             data-today-amount="{{ $todayAmt }}"
@@ -41,7 +42,10 @@
             class="{{ trim($rowClass) }}">
             <td class="col-sticky coll-cell-cust" data-label="Customer">
                 <div class="d-flex align-items-center gap-1">
-                    <a href="{{ route('customers.show', $loan->customer_id) }}" class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
+                    <a href="{{ route('customers.show', ['customer' => $loan->customer_id, 'from' => 'collections']) }}"
+                       data-cust-id="{{ $loan->customer_id }}"
+                       data-loan-id="{{ $loan->id }}"
+                       class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
                     @if($loan->customer?->latitude && $loan->customer?->longitude)
                         <a href="https://www.google.com/maps/dir/?api=1&destination={{ $loan->customer->latitude }},{{ $loan->customer->longitude }}"
                            target="_blank" rel="external noopener" data-no-pjax

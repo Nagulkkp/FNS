@@ -1,4 +1,14 @@
-@php $isAdmin = auth()->user()?->isAdmin(); @endphp
+@php
+    $isAdmin = auth()->user()?->isAdmin();
+    $fromSource = request()->query('from');
+    $returnPath = (string) parse_url((string) request()->query('return_to', ''), PHP_URL_PATH);
+    $viewingCustProfile = request()->routeIs('customers.show', 'customers.edit', 'customers.inactive-transactions');
+    $fromCollections = $viewingCustProfile && ($fromSource === 'collections' || str_starts_with($returnPath, '/collections'));
+    $fromNonCustomers = $viewingCustProfile && (
+        ($fromSource && $fromSource !== 'customers')
+        || ($returnPath !== '' && ! str_starts_with($returnPath, '/customers'))
+    );
+@endphp
 <aside class="sidebar" id="appSidebar">
     <div class="brand">
         <i class="bi bi-journal-bookmark-fill"></i>
@@ -17,11 +27,11 @@
             <li><a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
 
             <li class="nav-section">Parties</li>
-            <li><a class="nav-link {{ request()->routeIs('customers.*') ? 'active' : '' }}" href="{{ route('customers.index') }}"><i class="bi bi-people"></i> Customers</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('customers.*') && ! $fromCollections && ! $fromNonCustomers) ? 'active' : '' }}" href="{{ route('customers.index') }}"><i class="bi bi-people"></i> Customers</a></li>
             <li><a class="nav-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}" href="{{ route('suppliers.index') }}"><i class="bi bi-truck"></i> Suppliers</a></li>
 
             <li class="nav-section">Collections</li>
-            <li><a class="nav-link {{ request()->routeIs('collections.*') || request()->routeIs('loans.*') ? 'active' : '' }}" href="{{ route('collections.index') }}"><i class="bi bi-cash-coin"></i> Daily Collection</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('collections.*') || request()->routeIs('loans.*') || $fromCollections) ? 'active' : '' }}" href="{{ route('collections.index') }}"><i class="bi bi-cash-coin"></i> Daily Collection</a></li>
 
             <li class="nav-section">Accounts</li>
             <li><a class="nav-link {{ request()->routeIs('ledgers.*') ? 'active' : '' }}" href="{{ route('ledgers.index') }}"><i class="bi bi-journals"></i> Ledgers</a></li>

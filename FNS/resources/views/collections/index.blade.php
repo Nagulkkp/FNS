@@ -237,6 +237,10 @@
         max-height: calc(100svh - 360px);
         min-height: 280px;
     }
+    .coll-row-highlight > td {
+        background: #ecfdf5 !important;
+        transition: background 1.4s ease;
+    }
 
     /* ── Sticky header ───────────────────────────────────────────── */
     .collection-table thead th,
@@ -1435,6 +1439,63 @@
 
         var collUrl = '{{ route('collections.index') }}';
         var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        var lastCollLoanId = '';
+        var lastCollCustId = '';
+
+        function saveCollectionListState(triggerEl) {
+            try {
+                var row = triggerEl && triggerEl.closest ? triggerEl.closest('tr[data-loan]') : null;
+                var lid = (row && row.dataset.loan) || (triggerEl && triggerEl.dataset && triggerEl.dataset.loanId) || lastCollLoanId || '';
+                var cid = (row && row.dataset.customer) || (triggerEl && triggerEl.dataset && triggerEl.dataset.custId) || lastCollCustId || '';
+                var wrap = document.querySelector('.collection-scroll-wrap');
+                sessionStorage.setItem('fns:collState:' + (location.pathname + location.search), JSON.stringify({
+                    loanId: String(lid),
+                    customerId: String(cid),
+                    scrollTop: wrap ? wrap.scrollTop : 0,
+                    windowScrollY: window.scrollY || 0
+                }));
+            } catch (_) {}
+        }
+
+        function restoreCollectionListState() {
+            var saved = null;
+            try {
+                var raw = sessionStorage.getItem('fns:collState:' + (location.pathname + location.search));
+                if (raw) saved = JSON.parse(raw);
+            } catch (_) {}
+            if (!saved) return false;
+
+            var targetRow = saved.loanId
+                ? document.getElementById('loan-row-' + saved.loanId)
+                : (saved.customerId ? document.querySelector('tr[data-customer="' + saved.customerId + '"]') : null);
+
+            if (targetRow) {
+                var areaGrp = targetRow.dataset.areaGroup;
+                if (areaGrp && targetRow.classList.contains('area-row-hidden')) {
+                    var toggleRow = document.querySelector('.collection-area-toggle[data-area-toggle="' + areaGrp + '"]');
+                    toggleRow && toggleRow.click();
+                }
+            }
+
+            var wrap = document.querySelector('.collection-scroll-wrap');
+            if (wrap && typeof saved.scrollTop === 'number' && saved.scrollTop > 0) {
+                wrap.scrollTop = saved.scrollTop;
+            }
+            if (typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
+                window.scrollTo(0, saved.windowScrollY);
+            }
+            if (targetRow) {
+                if (!(saved.scrollTop > 0) && !(saved.windowScrollY > 0)) {
+                    targetRow.scrollIntoView({ block: 'center' });
+                }
+                targetRow.classList.add('coll-row-highlight');
+                setTimeout(function () { targetRow.classList.remove('coll-row-highlight'); }, 2200);
+            }
+            return Boolean(saved.scrollTop > 0 || saved.windowScrollY > 0 || targetRow);
+        }
+
+        window.__fnsSaveListState = saveCollectionListState;
+        window.__fnsRestoreListState = restoreCollectionListState;
 
         function closeMenu() { menu.style.display = 'none'; }
 
@@ -1473,6 +1534,8 @@
                 if (!menu.contains(e.target)) closeMenu();
                 return;
             }
+            lastCollLoanId = btn.dataset.loanId || '';
+            lastCollCustId = btn.dataset.custId || '';
             e.preventDefault();
             e.stopPropagation();
             menu.innerHTML = buildHtml(btn.dataset);
@@ -1486,6 +1549,7 @@
         });
         window.addEventListener('resize', closeMenu);
         document.addEventListener('scroll', closeMenu, true);
+        restoreCollectionListState();
     })();
 })();
 </script>

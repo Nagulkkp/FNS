@@ -538,7 +538,17 @@ class CustomerController extends Controller
             $customer->save();
         });
 
-        return redirect()->route('customers.show', $customer)
+        $rawReturn = $request->input('return_to');
+        $safeReturn = (is_string($rawReturn) && str_starts_with($rawReturn, '/') && ! str_starts_with($rawReturn, '//'))
+            ? $rawReturn
+            : null;
+        $redirectParams = array_filter([
+            'customer'  => $customer->id,
+            'from'      => $request->input('from'),
+            'return_to' => $safeReturn,
+        ], fn ($v) => $v !== null && $v !== '');
+
+        return redirect()->route('customers.show', $redirectParams)
             ->with('success', 'Customer updated successfully.');
     }
 

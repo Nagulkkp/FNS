@@ -764,7 +764,32 @@ var activeItem = null;
     // which re-renders this page (filters live in the URL) on history changes.
 })();
 
-function loadCustomerPanel(el) {
+function saveCustomerListState(overrideCustId) {
+    try {
+        var key = 'fns:custState:' + (location.pathname + location.search);
+        var listEl = document.getElementById('khataCustomerList');
+        var panelEl = document.getElementById('khataDetailContent');
+        var cid = overrideCustId || (activeItem ? activeItem.dataset.id : '');
+        sessionStorage.setItem(key, JSON.stringify({
+            customerId: cid ? String(cid) : '',
+            listScrollTop: listEl ? listEl.scrollTop : 0,
+            detailScrollTop: panelEl ? panelEl.scrollTop : 0,
+            windowScrollY: window.scrollY || 0
+        }));
+    } catch (_) {}
+}
+
+window.__fnsSaveListState = function () { saveCustomerListState(); };
+
+function openMobileCustomerShow(custId, baseHref) {
+    saveCustomerListState(custId);
+    var targetUrl = baseHref + (baseHref.indexOf('?') >= 0 ? '&' : '?')
+        + 'return_to=' + encodeURIComponent(location.pathname + location.search);
+    if (window.App) App.navigate(targetUrl, { push: true });
+    else window.location.href = targetUrl;
+}
+
+function loadCustomerPanel(el, restoreOpts) {
     var url = el.dataset.url;
     var split = document.querySelector('.khata-split-view');
     var panel = document.getElementById('khataDetailContent');
@@ -778,6 +803,7 @@ function loadCustomerPanel(el) {
     if (activeItem) activeItem.classList.remove('active');
     el.classList.add('active');
     activeItem = el;
+    saveCustomerListState(el.dataset.id);
 
     // Show loading state
     placeholder.style.display = 'none';
@@ -790,7 +816,12 @@ function loadCustomerPanel(el) {
 
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(function(r) { return r.text(); })
-        .then(function(html) { panel.innerHTML = html; })
+        .then(function(html) {
+            panel.innerHTML = html;
+            if (restoreOpts && typeof restoreOpts.detailScrollTop === 'number' && restoreOpts.detailScrollTop > 0) {
+                panel.scrollTop = restoreOpts.detailScrollTop;
+            }
+        })
         .catch(function() {
             panel.innerHTML = '<div class="text-center text-muted py-5"><i class="bi bi-exclamation-circle fs-3"></i><p class="mt-2 small">Failed to load customer details.</p></div>';
         });
@@ -895,15 +926,51 @@ function toggleExpandList() {
     });
 })();
 
-// Auto-load if customer_id param present
-(function() {
+// Restore selected customer + scroll position (from customer_id param or saved session state)
+function restoreCustomerListState() {
     var params = new URLSearchParams(window.location.search);
-    var cid = params.get('customer_id');
-    if (cid) {
-        var el = document.querySelector('.khata-customer-item[data-id="' + cid + '"]');
-        if (el) loadCustomerPanel(el);
+    var urlCid = params.get('customer_id');
+    var saved = null;
+    try {
+        var raw = sessionStorage.getItem('fns:custState:' + (location.pathname + location.search));
+        if (raw) saved = JSON.parse(raw);
+    } catch (_) {}
+
+    var cid = urlCid || (saved && saved.customerId) || '';
+    var listEl = document.getElementById('khataCustomerList');
+    if (saved && listEl && typeof saved.listScrollTop === 'number' && saved.listScrollTop > 0) {
+        listEl.scrollTop = saved.listScrollTop;
     }
-})();
+
+    var hadSaved = Boolean(saved && (saved.customerId || saved.listScrollTop > 0 || saved.windowScrollY > 0));
+
+    if (cid) {
+        var desktopEl = document.querySelector('.khata-customer-item.d-none.d-lg-flex[data-id="' + cid + '"]');
+        var mobileEl  = document.querySelector('.khata-customer-item.d-lg-none[data-id="' + cid + '"]');
+        if (window.innerWidth >= 992 && desktopEl) {
+            loadCustomerPanel(desktopEl, { detailScrollTop: saved ? saved.detailScrollTop : 0 });
+            if (!(saved && saved.listScrollTop > 0)) {
+                desktopEl.scrollIntoView({ block: 'nearest' });
+            }
+        } else if (window.innerWidth < 992 && mobileEl) {
+            mobileEl.classList.add('active');
+            if (saved && typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
+                window.scrollTo(0, saved.windowScrollY);
+            } else {
+                mobileEl.scrollIntoView({ block: 'center' });
+            }
+            return true;
+        }
+    }
+
+    if (saved && typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
+        window.scrollTo(0, saved.windowScrollY);
+        return true;
+    }
+    return hadSaved;
+}
+window.__fnsRestoreListState = restoreCustomerListState;
+restoreCustomerListState();
 
 // ── Bulk selection ───────────────────────────────────────
 function custSelectChanged(chk) {

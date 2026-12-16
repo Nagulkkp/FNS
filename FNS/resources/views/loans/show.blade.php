@@ -26,13 +26,20 @@
         $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
         $waPhone  = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
         $waText   = rawurlencode("Hello " . ($cust?->name ?? '') . ", your loan {$loan->ledger_no} remaining balance is " . money($loan->remaining) . ". Thank you — " . app_setting('company_name', 'FNS'));
+        $rawLoanReturn = request()->query('return_to');
+        $loanReturnUrl = (is_string($rawLoanReturn) && str_starts_with($rawLoanReturn, '/') && ! str_starts_with($rawLoanReturn, '//'))
+            ? $rawLoanReturn
+            : null;
+        $loanCollBackUrl = ($loanReturnUrl && str_starts_with((string) parse_url($loanReturnUrl, PHP_URL_PATH), '/collections'))
+            ? $loanReturnUrl
+            : route('collections.index');
     @endphp
 
     <x-page-header title="Loan {{ $loan->ledger_no }}" :subtitle="party_name($loan->customer)" icon="bi-cash-stack">
-        <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
+        <a href="{{ $loanCollBackUrl }}" class="btn btn-soft btn-sm">
             <i class="bi bi-arrow-left me-1"></i> Collections
         </a>
-        <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft btn-sm">
+        <a href="{{ route('customers.show', array_filter(['customer' => $loan->customer_id, 'from' => $loanReturnUrl && str_starts_with((string) parse_url($loanReturnUrl, PHP_URL_PATH), '/collections') ? 'collections' : null, 'return_to' => $loanReturnUrl])) }}" class="btn btn-soft btn-sm">
             <i class="bi bi-person me-1"></i> Customer
         </a>
         <a href="{{ route('ledgers.show', $loan) }}" class="btn btn-soft btn-sm">

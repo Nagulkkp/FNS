@@ -153,8 +153,10 @@
     </div>
 
     {{-- Mobile: navigates to full show page --}}
-    <div class="khata-customer-item d-flex d-lg-none flex-column align-items-stretch gap-2" style="cursor:pointer"
-         onclick="window.App ? App.navigate('{{ route('customers.show', $customer) }}') : (window.location.href='{{ route('customers.show', $customer) }}')">
+    <div class="khata-customer-item d-flex d-lg-none flex-column align-items-stretch gap-2"
+         data-id="{{ $customer->id }}"
+         style="cursor:pointer"
+         onclick="if (typeof openMobileCustomerShow === 'function') { openMobileCustomerShow({{ $customer->id }}, '{{ route('customers.show', $customer) }}'); } else { window.location.href='{{ route('customers.show', $customer) }}'; }">
         <div class="d-flex align-items-center w-100">
             <span class="avatar avatar-sm" style="flex-shrink:0;background:{{ $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280') }}">
                 {{ strtoupper(substr(party_name($customer), 0, 1)) }}

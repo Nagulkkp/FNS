@@ -2,6 +2,23 @@
 @section('title', 'Customer Profile')
 
 @section('content')
+    @php
+        $fromParam = request()->query('from');
+        $rawReturn = request()->query('return_to');
+        $returnUrl = (is_string($rawReturn) && str_starts_with($rawReturn, '/') && ! str_starts_with($rawReturn, '//'))
+            ? $rawReturn
+            : null;
+        $fromCollections = $fromParam === 'collections'
+            || ($returnUrl !== null && str_starts_with((string) parse_url($returnUrl, PHP_URL_PATH), '/collections'));
+        $backUrl = $returnUrl ?: ($fromCollections ? route('collections.index') : route('customers.index'));
+        $backLabel = $fromCollections ? 'Back to Daily Collection' : 'Back to Customers';
+        $profileParams = array_filter([
+            'customer'  => $customer->id,
+            'from'      => $fromParam,
+            'return_to' => $returnUrl,
+        ], fn ($v) => $v !== null && $v !== '');
+        $profileSelfUrl = route('customers.show', $profileParams);
+    @endphp
     <x-page-header title="Customer Profile" :subtitle="$customer->customer_code" icon="bi-person-circle">
         @if($customer->latitude && $customer->longitude)
             <a href="https://www.google.com/maps/dir/?api=1&destination={{ $customer->latitude }},{{ $customer->longitude }}"
@@ -10,11 +27,11 @@
                 <i class="bi bi-cursor-fill me-1"></i> Navigate
             </a>
         @endif
-        <a href="{{ route('customers.edit', $customer) }}" class="btn btn-soft btn-sm">
+        <a href="{{ route('customers.edit', $profileParams) }}" class="btn btn-soft btn-sm">
             <i class="bi bi-pencil me-1"></i> Edit
         </a>
-        <a href="{{ route('customers.index') }}" class="btn btn-soft btn-sm">
-            <i class="bi bi-arrow-left me-1"></i> Back to Customers
+        <a href="{{ $backUrl }}" id="custProfileBackBtn" class="btn btn-soft btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> {{ $backLabel }}
         </a>
     </x-page-header>
     <div class="row g-3">
@@ -159,13 +176,13 @@
                         <i class="bi bi-whatsapp"></i> Share Statement / Receipt on WhatsApp
                     </a>
                     <div class="d-flex flex-wrap gap-2 justify-content-center">
-                        <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id, 'redirect_to' => route('customers.show', $customer)]) }}"
+                        <a href="{{ route('transactions.create', ['type' => 'credit', 'customer_id' => $customer->id, 'redirect_to' => $profileSelfUrl]) }}"
                            class="btn btn-outline-danger btn-sm p-0 d-flex align-items-center justify-content-center"
                            style="width:2.25rem;height:2.25rem;border-radius:.5rem"
                            data-bs-toggle="tooltip" title="Add Credit (You Gave)">
                             <i class="bi bi-arrow-up-circle"></i>
                         </a>
-                        <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $customer->id, 'ledger_id' => $singleActiveLoan?->id, 'redirect_to' => route('customers.show', $customer)]) }}"
+                        <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $customer->id, 'ledger_id' => $singleActiveLoan?->id, 'redirect_to' => $profileSelfUrl]) }}"
                            class="btn btn-outline-success btn-sm p-0 d-flex align-items-center justify-content-center"
                            style="width:2.25rem;height:2.25rem;border-radius:.5rem"
                            data-bs-toggle="tooltip" title="Record Payment (You Got)">
@@ -371,14 +388,14 @@
                         $newEntryBaseUrl = route('transactions.create', [
                             'type'        => 'payment',
                             'customer_id' => $customer->id,
-                            'redirect_to' => route('customers.show', $customer),
+                            'redirect_to' => $profileSelfUrl,
                         ]);
                         $defaultNewEntryUrl = $defaultLoanId !== 'all'
                             ? route('transactions.create', [
                                 'type'        => 'payment',
                                 'customer_id' => $customer->id,
                                 'ledger_id'   => $defaultLoanId,
-                                'redirect_to' => route('customers.show', $customer),
+                                'redirect_to' => $profileSelfUrl,
                             ])
                             : $newEntryBaseUrl;
                     @endphp
@@ -456,14 +473,14 @@
                                             </div>
                                         </div>
                                         <div class="d-flex align-items-center justify-content-end gap-1 mt-2 pt-2 border-top border-light">
-                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
+                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => $profileSelfUrl]) }}"
                                                class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
                                                 <x-lucide name="pencil" size="14" />
                                             </a>
                                             <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
                                                   onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
                                                 @csrf @method('PATCH')
-                                                <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
                                                 <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
                                                     <x-lucide name="pause" size="14" />
                                                 </button>
@@ -471,7 +488,7 @@
                                             <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                   onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                 @csrf @method('DELETE')
-                                                <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
                                                 <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
                                                     <x-lucide name="trash-2" size="14" />
                                                 </button>
@@ -556,14 +573,14 @@
                                                 </td>
                                                 <td class="text-end">
                                                     <div class="d-flex gap-1 justify-content-end">
-                                                        <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => route('customers.show', $customer)]) }}"
+                                                        <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => $profileSelfUrl]) }}"
                                                            class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
                                                             <x-lucide name="pencil" size="15" />
                                                         </a>
                                                         <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
                                                               onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
                                                             @csrf @method('PATCH')
-                                                            <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                            <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
                                                             <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
                                                                 <x-lucide name="pause" size="15" />
                                                             </button>
@@ -571,7 +588,7 @@
                                                         <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
                                                               onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
                                                             @csrf @method('DELETE')
-                                                            <input type="hidden" name="redirect_to" value="{{ route('customers.show', $customer) }}">
+                                                            <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
                                                             <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
                                                                 <x-lucide name="trash-2" size="15" />
                                                             </button>

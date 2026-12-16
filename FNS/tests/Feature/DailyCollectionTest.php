@@ -797,4 +797,60 @@ class DailyCollectionTest extends TestCase
 
         $this->assertNull($customer->fresh()->area_id);
     }
+
+    public function test_customer_profile_from_collections_keeps_collection_nav_active_and_preserves_exact_back_state(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $customer = Customer::factory()->create(['name' => 'Bharathi Test']);
+        $ledger = Ledger::factory()->create([
+            'ledger_type' => 'customer',
+            'customer_id' => $customer->id,
+            'is_loan'     => true,
+            'status'      => 'active',
+        ]);
+
+        // 1. Daily Collection links to customer profile with from=collections & includes state restoration hooks
+        $this->actingAs($admin)
+            ->get(route('collections.index'))
+            ->assertOk()
+            ->assertSee('from=collections', false)
+            ->assertSee('__fnsRestoreListState', false);
+
+        // 2. Opening Customer Profile from Daily Collection does NOT activate Customers tab; activates Daily Collection & sets smart Back URL
+        $collReturn = '/collections?status=active&customer=Bharathi';
+        $fromCollHtml = $this->actingAs($admin)
+            ->get(route('customers.show', ['customer' => $customer->id, 'from' => 'collections', 'return_to' => $collReturn]))
+            ->assertOk()
+            ->assertSee('Back to Daily Collection')
+            ->assertSee('href="' . e($collReturn) . '"', false)
+            ->getContent();
+
+        $this->assertDoesNotMatchRegularExpression('/class="nav-link active"[^>]*href="[^"]*\/customers"/', $fromCollHtml);
+        $this->assertMatchesRegularExpression('/class="nav-link active"[^>]*href="[^"]*\/collections"/', $fromCollHtml);
+
+        // 3. Opening Customer Profile from Customers filtered page keeps exact Customers URL on Back button
+        $custReturn = '/customers?page=2&search=Bharathi';
+        $fromCustHtml = $this->actingAs($admin)
+            ->get(route('customers.show', ['customer' => $customer->id, 'return_to' => $custReturn]))
+            ->assertOk()
+            ->assertSee('Back to Customers')
+            ->assertSee('href="' . e($custReturn) . '"', false)
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/class="nav-link active"[^>]*href="[^"]*\/customers"/', $fromCustHtml);
+
+        // 4. Open-redirect / external return_to values are rejected cleanly
+        $this->actingAs($admin)
+            ->get(route('customers.show', ['customer' => $customer->id, 'from' => 'collections', 'return_to' => 'https://evil.example/phish']))
+            ->assertOk()
+            ->assertSee('Back to Daily Collection')
+            ->assertDontSee('evil.example');
+
+        // 5. Customers index includes customer selection state restoration helpers
+        $this->actingAs($admin)
+            ->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee('__fnsRestoreListState', false)
+            ->assertSee('openMobileCustomerShow', false);
+    }
 }
