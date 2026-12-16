@@ -417,20 +417,25 @@ class CustomerController extends Controller
         $currentBalance = round((float) $customer->opening_balance + $credits - $debits - $payments, 2);
         $refDays        = !empty($rating['per_loan']) ? max(array_column($rating['per_loan'], 'period_days')) : 100;
 
-        // Compute chronological running balance after each active transaction
-        $running = (float) $customer->opening_balance;
-        $runningBalMap = [];
+        // Compute chronological running balance after each active transaction:
+        //  • $runningBalMap       — customer-wide (seeded with opening_balance) for "All History"
+        //  • $ledgerRunningBalMap — per-ledger (seeded at 0) for individual loan tabs
+        $running             = (float) $customer->opening_balance;
+        $runningBalMap       = [];
+        $ledgerRunning       = [];
+        $ledgerRunningBalMap = [];
         foreach ($transactions->reverse() as $txn) {
             $ledger = $ledgerMap->get($txn->ledger_id);
+            $amt    = (float) $txn->amount;
+            $delta  = $txn->transaction_type === 'credit' ? $amt : -$amt;
+
             if (! ($ledger && $ledger->status === 'inactive')) {
-                $amt = (float) $txn->amount;
-                if ($txn->transaction_type === 'credit') {
-                    $running += $amt;
-                } else {
-                    $running -= $amt;
-                }
+                $running += $delta;
             }
             $runningBalMap[$txn->id] = round($running, 2);
+
+            $ledgerRunning[$txn->ledger_id] = ($ledgerRunning[$txn->ledger_id] ?? 0.0) + $delta;
+            $ledgerRunningBalMap[$txn->id] = round($ledgerRunning[$txn->ledger_id], 2);
         }
 
         $totalLent        = $loans->sum(fn ($l) => (float) ($l->principal_amount > 0 ? $l->principal_amount : $l->total_amount * 0.8));
@@ -444,7 +449,7 @@ class CustomerController extends Controller
             'profit'            => $totalCollected - $totalLent,
         ];
 
-        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'refDays', 'loanSummary'));
+        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'ledgerRunningBalMap', 'refDays', 'loanSummary'));
     }
 
     /**

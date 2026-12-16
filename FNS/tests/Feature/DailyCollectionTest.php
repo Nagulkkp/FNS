@@ -414,4 +414,29 @@ class DailyCollectionTest extends TestCase
         $this->assertSame(11875.0, (float) $zeroLoan->balance_amount);
         $this->assertSame(11875.0, (float) $cust->fresh()->current_balance);
     }
+
+    public function test_customer_profile_ledger_history_shows_per_loan_running_balance_and_all_history_balance(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cust  = Customer::factory()->create(['opening_balance' => 12500]);
+
+        $loan = app(\App\Services\LoanService::class)->create($cust, [
+            'amount'          => 12500,
+            'collection_type' => 'daily',
+            'period_days'     => 100,
+            'start_date'      => now()->toDateString(),
+        ]);
+
+        $txn = Transaction::where('ledger_id', $loan->id)
+            ->where('transaction_type', 'credit')
+            ->firstOrFail();
+
+        $res = $this->actingAs($admin)->get(route('customers.show', $cust));
+        $res->assertOk()
+            ->assertViewHas('runningBalMap', fn ($m) => ($m[$txn->id] ?? null) === 25000.0)
+            ->assertViewHas('ledgerRunningBalMap', fn ($m) => ($m[$txn->id] ?? null) === 12500.0)
+            ->assertSee('data-bal-ledger="₹12,500.00"', false)
+            ->assertSee('data-bal-all="₹25,000.00"', false)
+            ->assertSee('data-loan-id="all-opening"', false);
+    }
 }

@@ -386,7 +386,9 @@
                                         $typeLabel = $txn->transaction_type === 'payment' ? 'Collected (IN)' : ($txn->transaction_type === 'credit' ? 'Given (OUT)' : 'Adjustment');
                                         $typePillCls = $txn->transaction_type === 'payment' ? 'badge-soft--success' : ($txn->transaction_type === 'credit' ? 'badge-soft--danger' : 'badge-soft--warning');
                                         $amtCls = $txn->transaction_type === 'payment' ? 'text-credit' : ($txn->transaction_type === 'credit' ? 'text-debit' : 'text-warning');
-                                        $entryBal = $runningBalMap[$txn->id] ?? 0;
+                                        $allBal = $runningBalMap[$txn->id] ?? 0;
+                                        $ledgerBal = $ledgerRunningBalMap[$txn->id] ?? $allBal;
+                                        $entryBal = $defaultLoanId === 'all' ? $allBal : $ledgerBal;
                                     @endphp
                                     <div class="passbook-entry {{ $entryMod }} txn-row" data-loan-id="{{ $txn->ledger_id }}">
                                         <div class="d-flex align-items-start justify-content-between gap-2">
@@ -410,7 +412,13 @@
                                                 <div class="fw-bold fs-6 tabular-nums {{ $amtCls }}">
                                                     {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
                                                 </div>
-                                                <div class="text-muted tabular-nums" style="font-size:.7rem;">
+                                                <div class="text-muted tabular-nums running-bal-cell"
+                                                     style="font-size:.7rem;"
+                                                     data-bal-prefix="Bal: "
+                                                     data-bal-all="{{ money($allBal) }}"
+                                                     data-bal-ledger="{{ money($ledgerBal) }}"
+                                                     data-bal-all-num="{{ $allBal }}"
+                                                     data-bal-ledger-num="{{ $ledgerBal }}">
                                                     Bal: {{ money($entryBal) }}
                                                 </div>
                                             </div>
@@ -441,6 +449,19 @@
                                 @empty
                                     <x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." />
                                 @endforelse
+                                @if((float) $customer->opening_balance != 0.0)
+                                    <div class="passbook-entry passbook-entry--adj txn-row" data-loan-id="all-opening" style="display:none">
+                                        <div class="d-flex align-items-center justify-content-between gap-2">
+                                            <div>
+                                                <span class="badge-soft badge-soft--muted">Opening Balance</span>
+                                                <div class="small text-muted mt-1">Carried forward balance</div>
+                                            </div>
+                                            <div class="text-end fw-bold tabular-nums {{ $customer->opening_balance > 0 ? 'text-credit' : 'text-debit' }}">
+                                                {{ money($customer->opening_balance) }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
                             </div>
                             <div class="text-center mt-2" id="show-more-mobile-wrap" style="display:none">
                                 <button class="btn btn-sm btn-outline-secondary" id="show-more-mobile-btn">
@@ -470,7 +491,9 @@
                                                 $typePillCls = $txn->transaction_type === 'payment' ? 'badge-soft--success' : ($txn->transaction_type === 'credit' ? 'badge-soft--danger' : 'badge-soft--warning');
                                                 $typeLabel   = $txn->transaction_type === 'payment' ? 'Collected (IN)' : ($txn->transaction_type === 'credit' ? 'Given (OUT)' : 'Adjustment');
                                                 $amtCls      = $txn->transaction_type === 'payment' ? 'text-credit' : ($txn->transaction_type === 'credit' ? 'text-debit' : 'text-warning');
-                                                $entryBal    = $runningBalMap[$txn->id] ?? 0;
+                                                $allBal      = $runningBalMap[$txn->id] ?? 0;
+                                                $ledgerBal   = $ledgerRunningBalMap[$txn->id] ?? $allBal;
+                                                $entryBal    = $defaultLoanId === 'all' ? $allBal : $ledgerBal;
                                             @endphp
                                             <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}">
                                                 <td class="small tabular-nums" data-sort-val="{{ ($txn->collected_at ?? $txn->created_at)->timestamp }}">
@@ -491,7 +514,12 @@
                                                 <td class="text-end fw-bold tabular-nums text-nowrap {{ $amtCls }}" data-sort-val="{{ $txn->amount }}">
                                                     {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
                                                 </td>
-                                                <td class="text-end small fw-semibold tabular-nums text-nowrap {{ $entryBal > 0 ? 'text-credit' : ($entryBal < 0 ? 'text-debit' : 'text-muted') }}" data-sort-val="{{ $entryBal }}">
+                                                <td class="text-end small fw-semibold tabular-nums text-nowrap running-bal-cell {{ $entryBal > 0 ? 'text-credit' : ($entryBal < 0 ? 'text-debit' : 'text-muted') }}"
+                                                    data-sort-val="{{ $entryBal }}"
+                                                    data-bal-all="{{ money($allBal) }}"
+                                                    data-bal-ledger="{{ money($ledgerBal) }}"
+                                                    data-bal-all-num="{{ $allBal }}"
+                                                    data-bal-ledger-num="{{ $ledgerBal }}">
                                                     {{ money($entryBal) }}
                                                 </td>
                                                 <td class="text-end">
@@ -522,6 +550,19 @@
                                         @empty
                                             <tr><td colspan="7" class="p-0"><x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." /></td></tr>
                                         @endforelse
+                                        @if((float) $customer->opening_balance != 0.0)
+                                            <tr class="txn-row table-light" data-loan-id="all-opening" style="display:none">
+                                                <td class="small text-muted">—</td>
+                                                <td class="small text-muted">—</td>
+                                                <td><span class="badge-soft badge-soft--muted">Opening Balance</span></td>
+                                                <td class="small text-muted">Carried forward balance</td>
+                                                <td class="text-end small text-muted">—</td>
+                                                <td class="text-end small fw-semibold tabular-nums text-nowrap {{ $customer->opening_balance > 0 ? 'text-credit' : 'text-debit' }}">
+                                                    {{ money($customer->opening_balance) }}
+                                                </td>
+                                                <td></td>
+                                            </tr>
+                                        @endif
                                     </tbody>
                                 </table>
                             </div>
@@ -551,10 +592,24 @@
                     const container = document.getElementById(containerId);
                     if (!container) return;
                     const rows = container.querySelectorAll('.txn-row');
+                    const isAll = loanId === 'all';
                     let visible = 0, hidden = 0;
                     rows.forEach(function (row) {
-                        const match = loanId === 'all' || row.dataset.loanId === loanId;
+                        const rowLoan = row.dataset.loanId;
+                        const match = isAll ? true : rowLoan === loanId;
                         if (match) {
+                            const balCell = row.querySelector('.running-bal-cell');
+                            if (balCell) {
+                                const prefix = balCell.dataset.balPrefix || '';
+                                const txt    = isAll ? balCell.dataset.balAll : balCell.dataset.balLedger;
+                                const num    = parseFloat(isAll ? balCell.dataset.balAllNum : balCell.dataset.balLedgerNum) || 0;
+                                balCell.textContent = prefix + txt;
+                                if (!prefix) {
+                                    balCell.classList.remove('text-credit', 'text-debit', 'text-muted');
+                                    balCell.classList.add(num > 0 ? 'text-credit' : (num < 0 ? 'text-debit' : 'text-muted'));
+                                }
+                                balCell.setAttribute('data-sort-val', String(num));
+                            }
                             if (expanded || visible < LIMIT) {
                                 row.style.display = '';
                                 visible++;
