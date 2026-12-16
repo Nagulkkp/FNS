@@ -18,13 +18,42 @@
         request()->boolean('show_inactive') ? '1' : null,
     ])->filter(fn ($v) => $v !== null && $v !== '')->count();
     $mobileFilterCount = $activeSecondaryCount + (request()->filled('type') ? 1 : 0);
-    $pgTxns = collect($transactions->items());
-    $pgCashCount = $pgTxns->where('payment_method', 'cash')->count();
-    $pgUpiCount  = $pgTxns->where('payment_method', 'upi')->count();
+    $hasActiveFilters = request()->hasAny(['search','area_id','type','method','from','to','show_inactive'])
+        && collect(request()->only(['search','area_id','type','method','from','to','show_inactive']))->filter(fn ($v) => $v !== null && $v !== '' && $v !== false)->isNotEmpty();
     $txnTodayStr = now()->toDateString();
+    $selectedAreaObj = request()->filled('area_id') ? $areas->firstWhere('id', (int) request('area_id')) : null;
+    $typeLabels = ['credit' => 'Given (Credit)', 'debit' => 'Debit (Adj.)', 'payment' => 'Collected (Payment)'];
 @endphp
 
-{{-- ── Single-Row Compact Search & Collapsible Alpine Filter Bar ───────── --}}
+{{-- ── Header-level Totals (reflect full filtered result set) ───────── --}}
+<div class="summary-grid summary-grid--sm mb-3">
+    <x-summary-tile
+        :value="money($summary['total_given'])"
+        label="Total Given"
+        tone="danger"
+        icon="bi-arrow-up-circle"
+        :hint="$hasActiveFilters ? 'Filtered outgoing' : 'All outgoing'" />
+    <x-summary-tile
+        :value="money($summary['total_collected'])"
+        label="Total Collected"
+        tone="success"
+        icon="bi-arrow-down-circle"
+        :hint="$hasActiveFilters ? 'Filtered incoming' : 'Payments & adj.'" />
+    <x-summary-tile
+        :value="money(abs($summary['net']))"
+        :label="$summary['net'] >= 0 ? 'Net Pending' : 'Net Surplus'"
+        :tone="$summary['net'] >= 0 ? 'warning' : 'brand'"
+        icon="bi-calculator"
+        :hint="$summary['net'] >= 0 ? 'Given − Collected' : 'Collected − Given'" />
+    <x-summary-tile
+        :value="$summary['total_count']"
+        label="Matching Entries"
+        tone="blue"
+        icon="bi-receipt"
+        :hint="'Cash ' . $summary['cash_count'] . ' · UPI ' . $summary['upi_count']" />
+</div>
+
+{{-- ── Single-Row Compact Search & Header Filters ───────────────────── --}}
 <form method="GET" action="{{ route('transactions.index') }}" id="txnFilterForm"
       x-data="{ open: false, isMobile: window.innerWidth < 768 }"
       @resize.window="isMobile = window.innerWidth < 768"
@@ -32,23 +61,15 @@
       class="khata-filter-area mb-3 compact-filter-popover">
 
     <div class="d-flex align-items-center gap-2 flex-nowrap flex-lg-wrap">
-        <div class="input-group input-group-sm flex-grow-1" style="min-width:0;max-width:420px">
+        <div class="input-group input-group-sm flex-grow-1" style="min-width:0;max-width:380px">
             <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
                 <i class="bi bi-search text-muted"></i>
             </span>
             <input type="text" name="search" value="{{ request('search') }}"
                    class="form-control border-start-0 ps-0"
                    style="border-radius:0 .5rem .5rem 0;height:40px"
-                   placeholder="Search party name…">
+                   placeholder="Search party name or txn no…">
         </div>
-
-        {{-- Primary filter inline on desktop --}}
-        <select name="type" x-bind:disabled="isMobile" class="form-select form-select-sm d-none d-md-block flex-shrink-0" style="width:140px;height:40px" onchange="this.form.requestSubmit()">
-            <option value="">All Types</option>
-            <option value="credit"  @selected(request('type')==='credit')>Credit (Given)</option>
-            <option value="debit"   @selected(request('type')==='debit')>Debit (Adj.)</option>
-            <option value="payment" @selected(request('type')==='payment')>Payment (Got)</option>
-        </select>
 
         <button type="submit" class="btn btn-brand btn-sm flex-shrink-0" style="height:40px" title="Search">
             <i class="bi bi-search"></i>
@@ -56,19 +77,16 @@
 
         <button type="button"
                 @click="open = !open"
-                class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
+                class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex d-md-none align-items-center gap-1"
                 style="height:40px">
             <i class="bi bi-sliders"></i>
-            <span class="d-none d-sm-inline">Filters</span>
-            @if($activeSecondaryCount > 0)
-                <span class="badge rounded-pill bg-success d-none d-md-inline-block">{{ $activeSecondaryCount }}</span>
-            @endif
+            <span>Filters</span>
             @if($mobileFilterCount > 0)
-                <span class="badge rounded-pill bg-success d-md-none">{{ $mobileFilterCount }}</span>
+                <span class="badge rounded-pill bg-success">{{ $mobileFilterCount }}</span>
             @endif
         </button>
 
-        @if(request()->hasAny(['search','area_id','type','method','from','to','show_inactive']))
+        @if($hasActiveFilters)
             <a href="{{ route('transactions.index') }}" class="btn btn-soft btn-sm flex-shrink-0" style="height:40px" title="Clear filters">
                 <i class="bi bi-x-lg"></i>
             </a>
@@ -87,15 +105,97 @@
                    class="preset-pill {{ request('method') === 'upi' ? 'is-active' : '' }}">UPI</a>
             </div>
             <span class="period-summary-pill tabular-nums">
-                {{ $transactions->total() }} total · Cash {{ $pgCashCount }} · UPI {{ $pgUpiCount }}
+                {{ $summary['total_count'] }} total · Cash {{ $summary['cash_count'] }} · UPI {{ $summary['upi_count'] }}
             </span>
         </div>
     </div>
 
+    {{-- Desktop Header Filter Row (always visible so filter values stay in header) --}}
+    <div class="khata-filter-inline mt-2 d-none d-md-flex">
+        <select name="type" x-bind:disabled="isMobile" class="form-select" onchange="this.form.requestSubmit()">
+            <option value="">All Types</option>
+            <option value="credit"  @selected(request('type')==='credit')>Credit (Given)</option>
+            <option value="debit"   @selected(request('type')==='debit')>Debit (Adj.)</option>
+            <option value="payment" @selected(request('type')==='payment')>Payment (Got)</option>
+        </select>
+
+        <select name="area_id" x-bind:disabled="isMobile" class="form-select" onchange="this.form.requestSubmit()">
+            <option value="">All Areas</option>
+            @foreach($areas as $area)
+                <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
+                    {{ $area->code }}{{ $area->name ? ' — '.$area->name : '' }}
+                </option>
+            @endforeach
+        </select>
+
+        <select name="method" x-bind:disabled="isMobile" class="form-select" onchange="this.form.requestSubmit()">
+            <option value="">All Methods</option>
+            <option value="cash"   @selected(request('method')==='cash')>Cash</option>
+            <option value="upi"    @selected(request('method')==='upi')>UPI</option>
+            <option value="bank"   @selected(request('method')==='bank')>Bank</option>
+            <option value="card"   @selected(request('method')==='card')>Card</option>
+            <option value="cheque" @selected(request('method')==='cheque')>Cheque</option>
+        </select>
+
+        <input type="date" name="from" value="{{ request('from') }}" x-bind:disabled="isMobile"
+               class="form-control" style="max-width:140px" title="From Date" onchange="this.form.requestSubmit()">
+        <input type="date" name="to" value="{{ request('to') }}" x-bind:disabled="isMobile"
+               class="form-control" style="max-width:140px" title="To Date" onchange="this.form.requestSubmit()">
+
+        <label class="form-check d-flex align-items-center gap-1 mb-0 ms-1" style="white-space:nowrap">
+            <input type="checkbox" class="form-check-input mt-0" name="show_inactive" value="1"
+                   x-bind:disabled="isMobile" @checked(request()->boolean('show_inactive'))
+                   onchange="this.form.requestSubmit()">
+            <span class="small text-muted">Inactive only</span>
+        </label>
+    </div>
+
+    {{-- Active Filter Value Chips (visible on both desktop & mobile when filtered) --}}
+    @if($hasActiveFilters)
+        <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top border-light">
+            <span class="small text-muted me-1">Active filters:</span>
+            @if(request()->filled('search'))
+                <a href="{{ request()->fullUrlWithQuery(['search' => null]) }}" class="badge-soft badge-soft--brand text-decoration-none">
+                    Search: "{{ request('search') }}" <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+            @if(request()->filled('type'))
+                <a href="{{ request()->fullUrlWithQuery(['type' => null]) }}" class="badge-soft badge-soft--brand text-decoration-none">
+                    Type: {{ $typeLabels[request('type')] ?? ucfirst(request('type')) }} <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+            @if($selectedAreaObj)
+                <a href="{{ request()->fullUrlWithQuery(['area_id' => null]) }}" class="badge-soft badge-soft--brand text-decoration-none">
+                    Area: {{ $selectedAreaObj->code }}{{ $selectedAreaObj->name ? ' — '.$selectedAreaObj->name : '' }} <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+            @if(request()->filled('method'))
+                <a href="{{ request()->fullUrlWithQuery(['method' => null]) }}" class="badge-soft badge-soft--brand text-decoration-none">
+                    Method: {{ strtoupper(request('method')) }} <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+            @if(request()->filled('from'))
+                <a href="{{ request()->fullUrlWithQuery(['from' => null]) }}" class="badge-soft badge-soft--brand text-decoration-none">
+                    From: {{ \Carbon\Carbon::parse(request('from'))->format('d M Y') }} <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+            @if(request()->filled('to'))
+                <a href="{{ request()->fullUrlWithQuery(['to' => null]) }}" class="badge-soft badge-soft--brand text-decoration-none">
+                    To: {{ \Carbon\Carbon::parse(request('to'))->format('d M Y') }} <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+            @if(request()->boolean('show_inactive'))
+                <a href="{{ request()->fullUrlWithQuery(['show_inactive' => null]) }}" class="badge-soft badge-soft--warning text-decoration-none">
+                    Inactive only <i class="bi bi-x ms-1"></i>
+                </a>
+            @endif
+        </div>
+    @endif
+
     {{-- Mobile Backdrop for Filter Bottom Sheet --}}
     <div class="compact-filter-backdrop d-md-none" x-show="open" x-cloak @click="open = false"></div>
 
-    {{-- Collapsible Secondary Filters (Desktop Popover / Mobile Bottom Sheet) --}}
+    {{-- Collapsible Mobile Filters (Bottom Sheet) --}}
     <div class="compact-filter-panel" x-show="open" x-cloak @click.outside="open = false">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="fw-bold small"><i class="bi bi-funnel text-brand me-1"></i> Filter Transactions</span>
@@ -114,7 +214,7 @@
             </div>
             <div class="col-6">
                 <label class="form-label small text-muted mb-1">Area</label>
-                <select name="area_id" class="form-select form-select-sm">
+                <select name="area_id" class="form-select form-select-sm" x-bind:disabled="!isMobile">
                     <option value="">All Areas</option>
                     @foreach($areas as $area)
                         <option value="{{ $area->id }}" @selected(request('area_id') == $area->id)>
@@ -125,7 +225,7 @@
             </div>
             <div class="col-6">
                 <label class="form-label small text-muted mb-1">Payment Method</label>
-                <select name="method" class="form-select form-select-sm">
+                <select name="method" class="form-select form-select-sm" x-bind:disabled="!isMobile">
                     <option value="">All Methods</option>
                     <option value="cash"   @selected(request('method')==='cash')>Cash</option>
                     <option value="upi"    @selected(request('method')==='upi')>UPI</option>
@@ -136,15 +236,16 @@
             </div>
             <div class="col-6">
                 <label class="form-label small text-muted mb-1">From Date</label>
-                <input type="date" name="from" value="{{ request('from') }}" class="form-control form-control-sm">
+                <input type="date" name="from" value="{{ request('from') }}" class="form-control form-control-sm" x-bind:disabled="!isMobile">
             </div>
             <div class="col-6">
                 <label class="form-label small text-muted mb-1">To Date</label>
-                <input type="date" name="to" value="{{ request('to') }}" class="form-control form-control-sm">
+                <input type="date" name="to" value="{{ request('to') }}" class="form-control form-control-sm" x-bind:disabled="!isMobile">
             </div>
             <div class="col-12">
                 <label class="form-check d-flex align-items-center gap-2 mt-1 mb-0">
                     <input type="checkbox" class="form-check-input mt-0" name="show_inactive" value="1"
+                           x-bind:disabled="!isMobile"
                            @checked(request()->boolean('show_inactive'))>
                     <span class="small text-muted">Show inactive entries only</span>
                 </label>

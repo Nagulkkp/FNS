@@ -473,4 +473,80 @@ class DailyCollectionTest extends TestCase
         $this->assertSame($yesterday, $txn->collected_at->toDateString());
         $this->assertSame(-5000.0, (float) $supplier->fresh()->current_balance);
     }
+
+    public function test_transactions_page_displays_header_totals_for_all_and_filtered_results(): void
+    {
+        $admin    = User::factory()->admin()->create();
+        $area     = Area::create(['code' => 'T9', 'name' => 'Market', 'sort_order' => 1]);
+        $cust     = Customer::factory()->create(['name' => 'Arun Kumar', 'area_id' => $area->id]);
+        $supplier = \App\Models\Supplier::factory()->create(['name' => 'Muthu Supplier']);
+        $txnSvc   = app(TransactionService::class);
+
+        $today     = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+
+        $txnSvc->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $cust->id,
+            'transaction_type' => 'credit',
+            'amount'           => 10000,
+            'payment_method'   => 'cash',
+            'transaction_date' => $yesterday,
+        ]);
+        $txnSvc->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $cust->id,
+            'transaction_type' => 'payment',
+            'amount'           => 1500,
+            'payment_method'   => 'upi',
+            'transaction_date' => $today,
+        ]);
+        $txnSvc->record([
+            'ledger_type'      => 'supplier',
+            'supplier_id'      => $supplier->id,
+            'transaction_type' => 'credit',
+            'amount'           => 2500,
+            'payment_method'   => 'cash',
+            'transaction_date' => $today,
+        ]);
+
+        // 1. Unfiltered header totals
+        $this->actingAs($admin)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertViewHas('summary', fn ($s) =>
+                $s['total_count'] === 3
+                && $s['total_given'] === 12500.0
+                && $s['total_collected'] === 1500.0
+                && $s['net'] === 11000.0
+                && $s['cash_count'] === 2
+                && $s['upi_count'] === 1
+            )
+            ->assertSee('Total Given')
+            ->assertSee('Total Collected')
+            ->assertSee('Matching Entries');
+
+        // 2. Filtered by date=today & method=cash -> only supplier ₹2,500 credit matches
+        $this->actingAs($admin)
+            ->get(route('transactions.index', ['from' => $today, 'to' => $today, 'method' => 'cash']))
+            ->assertOk()
+            ->assertViewHas('summary', fn ($s) =>
+                $s['total_count'] === 1
+                && $s['total_given'] === 2500.0
+                && $s['total_collected'] === 0.0
+                && $s['net'] === 2500.0
+            )
+            ->assertSee('Method: CASH')
+            ->assertSee('Active filters:');
+
+        // 3. Search matches supplier name case-insensitively
+        $this->actingAs($admin)
+            ->get(route('transactions.index', ['search' => 'muthu']))
+            ->assertOk()
+            ->assertViewHas('summary', fn ($s) =>
+                $s['total_count'] === 1
+                && $s['total_given'] === 2500.0
+            )
+            ->assertSee('Muthu Supplier');
+    }
 }

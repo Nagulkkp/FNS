@@ -22,7 +22,7 @@ class TransactionController extends Controller
 
     public function index(Request $request)
     {
-        $transactions = Transaction::with('ledger.customer', 'ledger.supplier')
+        $baseQuery = Transaction::query()
             ->excludeHidden()
             ->when(! $request->boolean('show_inactive'), fn ($q) => $q->where('transactions.is_active', true))
             ->when($request->boolean('show_inactive'), fn ($q) => $q->where('transactions.is_active', false))
@@ -31,7 +31,36 @@ class TransactionController extends Controller
             ->when($request->filled('from'), fn ($q) => $q->where('transaction_date', '>=', $request->from))
             ->when($request->filled('to'), fn ($q) => $q->where('transaction_date', '<', \Carbon\Carbon::parse($request->to)->addDay()->toDateString()))
             ->when($request->filled('area_id'), fn ($q) => $q->whereHas('ledger.customer', fn ($c) => $c->where('area_id', $request->area_id)))
-            ->when($request->filled('search'), fn ($q) => $q->whereHas('ledger.customer', fn ($c) => $c->whereLike('name', '%' . trim($request->search) . '%')))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $term = '%' . trim($request->search) . '%';
+                $q->where(function ($w) use ($term) {
+                    $w->whereLike('transaction_no', $term)
+                        ->orWhereHas('ledger.customer', fn ($c) => $c->whereLike('name', $term))
+                        ->orWhereHas('ledger.supplier', fn ($s) => $s->whereLike('name', $term));
+                });
+            });
+
+        $agg = (clone $baseQuery)
+            ->selectRaw('COUNT(*) as total_count')
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as total_given")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type IN ('payment', 'debit') THEN amount ELSE 0 END), 0) as total_collected")
+            ->selectRaw("SUM(CASE WHEN payment_method = 'cash' THEN 1 ELSE 0 END) as cash_count")
+            ->selectRaw("SUM(CASE WHEN payment_method = 'upi' THEN 1 ELSE 0 END) as upi_count")
+            ->first();
+
+        $totalGiven     = round((float) ($agg->total_given ?? 0), 2);
+        $totalCollected = round((float) ($agg->total_collected ?? 0), 2);
+        $summary = [
+            'total_count'     => (int) ($agg->total_count ?? 0),
+            'total_given'     => $totalGiven,
+            'total_collected' => $totalCollected,
+            'net'             => round($totalGiven - $totalCollected, 2),
+            'cash_count'      => (int) ($agg->cash_count ?? 0),
+            'upi_count'       => (int) ($agg->upi_count ?? 0),
+        ];
+
+        $transactions = (clone $baseQuery)
+            ->with('ledger.customer', 'ledger.supplier')
             ->latest('transaction_date')
             ->latest('id')
             ->paginate(per_page())
@@ -51,7 +80,7 @@ class TransactionController extends Controller
         $loanBalanceMap = $this->ledgerService->entryBalanceMap($transactions->items());
         Transaction::preloadPunctuality($transactions->items());
 
-        return view('transactions.index', compact('transactions', 'areas', 'loanBalanceMap'));
+        return view('transactions.index', compact('transactions', 'areas', 'loanBalanceMap', 'summary'));
     }
 
     public function create(Request $request)
