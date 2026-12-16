@@ -549,4 +549,50 @@ class DailyCollectionTest extends TestCase
             )
             ->assertSee('Muthu Supplier');
     }
+
+    public function test_customers_list_can_be_filtered_by_added_date_range(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $oldCust = Customer::factory()->create([
+            'name'            => 'Old Added Customer',
+            'current_balance' => 1000,
+        ]);
+        $oldCust->forceFill(['created_at' => now()->subDays(3)])->saveQuietly();
+
+        $todayCust = Customer::factory()->create([
+            'name'            => 'Today Added Customer',
+            'current_balance' => 2500,
+        ]);
+
+        $today = now()->toDateString();
+        $oldDate = now()->subDays(3)->toDateString();
+
+        // 1. Page renders added-date filter controls
+        $this->actingAs($admin)
+            ->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee('id="custFromDate"', false)
+            ->assertSee('id="custToDate"', false)
+            ->assertSee('id="custAddedTodayBtn"', false);
+
+        // 2. Filter added today via AJAX -> returns only Today Added Customer + filtered totals
+        $ajaxHeaders = ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
+        $this->actingAs($admin)
+            ->get(route('customers.index', ['from' => $today, 'to' => $today]), $ajaxHeaders)
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('youllGet', '₹2,500.00')
+            ->assertSee('Today Added Customer')
+            ->assertDontSee('Old Added Customer');
+
+        // 3. Filter added 3 days ago -> returns only Old Added Customer
+        $this->actingAs($admin)
+            ->get(route('customers.index', ['from' => $oldDate, 'to' => $oldDate]), $ajaxHeaders)
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('youllGet', '₹1,000.00')
+            ->assertSee('Old Added Customer')
+            ->assertDontSee('Today Added Customer');
+    }
 }

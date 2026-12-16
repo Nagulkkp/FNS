@@ -74,8 +74,11 @@
                     <x-lucide name="map-pin" size="12" />
                 </button>
             </div>
-            <div class="small text-muted mt-1 d-flex align-items-center gap-1" style="font-size:.72rem">
+            <div class="small text-muted mt-1 d-flex align-items-center gap-1 flex-wrap" style="font-size:.72rem">
                 <span>{{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}</span>
+                @if(request()->filled('from') || request()->filled('to'))
+                    <span class="text-muted">· Added {{ $customer->created_at?->format('d M Y') }}</span>
+                @endif
                 @if($pct !== null)
                     <span class="ms-1 fw-semibold cust-pct-inline" style="color:{{ $pct>=70?'#16a34a':($pct>=40?'#d97706':'#dc2626') }}">{{ $pct }}%</span>
                 @endif

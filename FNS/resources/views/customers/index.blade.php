@@ -47,7 +47,9 @@
                 <i class="bi bi-arrow-up-right text-success" style="font-size:.8rem"></i>
             </div>
             <div class="d-none d-xl-flex align-items-center gap-1 ms-2 preset-pills">
-                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request()->boolean('missing') ? 'is-active' : '' }}">All</a>
+                @php $custTodayStr = now()->toDateString(); @endphp
+                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request()->boolean('missing') && !request()->filled('from') && !request()->filled('to') ? 'is-active' : '' }}">All</a>
+                <a href="{{ route('customers.index', ['from' => $custTodayStr, 'to' => $custTodayStr]) }}" class="preset-pill {{ request('from') === $custTodayStr && request('to') === $custTodayStr ? 'is-active' : '' }}">Added Today</a>
                 <a href="{{ route('customers.index', ['filter' => 'get']) }}" class="preset-pill {{ request('filter') === 'get' ? 'is-active' : '' }}">You'll Get</a>
                 <a href="{{ route('customers.index', ['filter' => 'give']) }}" class="preset-pill {{ request('filter') === 'give' ? 'is-active' : '' }}">You'll Give</a>
                 <a href="{{ route('customers.index', ['filter' => 'settled']) }}" class="preset-pill {{ request('filter') === 'settled' ? 'is-active' : '' }}">Settled</a>
@@ -63,6 +65,8 @@
             $custFilterCount = collect([
                 request('area_id'),
                 request('filter'),
+                request('from'),
+                request('to'),
                 $sortBy ?: null,
                 request()->boolean('missing') ? '1' : null,
                 $showHidden ? '1' : null,
@@ -105,6 +109,27 @@
                 </a>
             </div>
 
+            {{-- Added-date range row (visible directly in header bar on web & mobile) --}}
+            <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
+                <span class="small text-muted fw-medium d-flex align-items-center gap-1" style="font-size:.75rem;white-space:nowrap">
+                    <i class="bi bi-calendar-plus text-brand"></i> Added Date:
+                </span>
+                <input type="date" name="from" id="custFromDate" value="{{ request('from') }}"
+                       max="{{ now()->toDateString() }}"
+                       class="form-control form-control-sm" style="max-width:142px;flex:1 1 125px"
+                       title="Added from date">
+                <span class="small text-muted">–</span>
+                <input type="date" name="to" id="custToDate" value="{{ request('to') }}"
+                       max="{{ now()->toDateString() }}"
+                       class="form-control form-control-sm" style="max-width:142px;flex:1 1 125px"
+                       title="Added to date">
+                <button type="button" id="custAddedTodayBtn"
+                        class="btn btn-sm {{ request('from') === now()->toDateString() && request('to') === now()->toDateString() ? 'btn-brand' : 'btn-soft' }}"
+                        style="white-space:nowrap">
+                    Today
+                </button>
+            </div>
+
             <div class="compact-filter-backdrop d-md-none" x-show="open" x-cloak @click="open = false"></div>
 
             <div class="compact-filter-panel" style="left:0;right:auto;width:min(360px,95vw)" x-show="open" x-cloak @click.outside="open = false">
@@ -137,6 +162,8 @@
                         <label class="form-label small text-muted mb-1">Sort By</label>
                         <select name="sort_by" id="custSortSelect" class="form-select form-select-sm">
                             <option value=""             @selected($sortBy==='')>Most Recent</option>
+                            <option value="newest"       @selected($sortBy==='newest')>Newest Added</option>
+                            <option value="oldest"       @selected($sortBy==='oldest')>Oldest Added</option>
                             <option value="nearest"      @selected($sortBy==='nearest')>Nearest First (GPS)</option>
                             <option value="name"         @selected($sortBy==='name')>Name A–Z</option>
                             <option value="balance_desc" @selected($sortBy==='balance_desc')>Amount ↓</option>
@@ -623,10 +650,40 @@ var activeItem = null;
         load(baseUrl + (qs ? '?' + qs : ''), true);
     }
 
-    // Selects + checkboxes apply immediately
-    form.querySelectorAll('select, input[type=checkbox]').forEach(function (el) {
-        el.addEventListener('change', applyFilters);
+    // Selects + checkboxes + date range inputs apply immediately
+    form.querySelectorAll('select, input[type=checkbox], input[type=date]').forEach(function (el) {
+        el.addEventListener('change', function () {
+            syncAddedTodayBtn();
+            applyFilters();
+        });
     });
+
+    var custTodayIso = @json(now()->toDateString());
+    var custFromInp  = document.getElementById('custFromDate');
+    var custToInp    = document.getElementById('custToDate');
+    var addedTodayBtn = document.getElementById('custAddedTodayBtn');
+
+    function syncAddedTodayBtn() {
+        if (!addedTodayBtn || !custFromInp || !custToInp) return;
+        var isToday = custFromInp.value === custTodayIso && custToInp.value === custTodayIso;
+        addedTodayBtn.classList.toggle('btn-brand', isToday);
+        addedTodayBtn.classList.toggle('btn-soft', !isToday);
+    }
+
+    if (addedTodayBtn) {
+        addedTodayBtn.addEventListener('click', function () {
+            var alreadyToday = custFromInp && custToInp && custFromInp.value === custTodayIso && custToInp.value === custTodayIso;
+            if (alreadyToday) {
+                custFromInp.value = '';
+                custToInp.value = '';
+            } else {
+                if (custFromInp) custFromInp.value = custTodayIso;
+                if (custToInp) custToInp.value = custTodayIso;
+            }
+            syncAddedTodayBtn();
+            applyFilters();
+        });
+    }
 
     // Search button (form submit)
     form.addEventListener('submit', function (e) { e.preventDefault(); applyFilters(); });
@@ -646,11 +703,12 @@ var activeItem = null;
     if (clearBtn) {
         clearBtn.addEventListener('click', function (e) {
             e.preventDefault();
-            form.querySelectorAll('input[type=text], input[name=search]').forEach(function (i) { i.value = ''; });
-            form.querySelectorAll('select').forEach(function (s) { s.selectedIndex = 0; });
+            form.querySelectorAll('input[type=text], input[type=date], input[name=search]').forEach(function (i) { i.value = ''; });
+            form.querySelectorAll('select').forEach(function (s) { s.value = s.options[0] ? s.options[0].value : ''; });
             form.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = false; });
             var nBtn = document.getElementById('nearestFirstBtn');
             if (nBtn) { nBtn.classList.remove('btn-brand'); nBtn.classList.add('btn-soft'); }
+            syncAddedTodayBtn();
             load(baseUrl, true);
         });
     }

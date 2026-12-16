@@ -50,7 +50,9 @@ class CustomerController extends Controller
             ->when(! $request->filled('status') && ! $request->boolean('show_inactive'),
                 fn ($q) => $q->where('customers.status', 'active'))
             ->when($request->filled('area_id'), fn ($q) => $q->where('customers.area_id', $request->area_id))
-            ->when($request->boolean('missing'), fn ($q) => $q->where('customers.has_missing_amount', true));
+            ->when($request->boolean('missing'), fn ($q) => $q->where('customers.has_missing_amount', true))
+            ->when($request->filled('from'), fn ($q) => $q->where('customers.created_at', '>=', Carbon::parse($request->from)->startOfDay()))
+            ->when($request->filled('to'), fn ($q) => $q->where('customers.created_at', '<', Carbon::parse($request->to)->addDay()->startOfDay()));
 
         // Balance filter
         match ($request->input('filter')) {
@@ -129,7 +131,11 @@ class CustomerController extends Controller
                 'balance_desc' => $query->orderByDesc('current_balance'),
                 'balance_asc'  => $query->orderBy('current_balance'),
                 'phone'        => $query->orderBy('customers.phone', $sortDir),
-                default        => $query->orderByDesc('last_txn_at'),
+                'newest'       => $query->orderByDesc('customers.created_at')->orderByDesc('customers.id'),
+                'oldest'       => $query->orderBy('customers.created_at')->orderBy('customers.id'),
+                default        => ($request->filled('from') || $request->filled('to'))
+                    ? $query->orderByDesc('customers.created_at')->orderByDesc('customers.id')
+                    : $query->orderByDesc('last_txn_at'),
             };
 
             $customers = $query->paginate(per_page())->withQueryString();
@@ -157,6 +163,8 @@ class CustomerController extends Controller
         $isUnfiltered = ! $hiddenOnly && ! $showHidden
             && ! $request->filled('status') && ! $request->boolean('show_inactive')
             && ! $request->filled('area_id') && ! $request->boolean('missing')
+            && ! $request->filled('filter')
+            && ! $request->filled('from') && ! $request->filled('to')
             && ! $request->filled('search');
 
         $totalsAgg = $isUnfiltered
@@ -173,7 +181,7 @@ class CustomerController extends Controller
                 ];
             })
             : (function () use ($hiddenOnly, $showHidden, $request) {
-                $row = Customer::query()
+                $q = Customer::query()
                     ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
                     ->when(! $hiddenOnly && ! $showHidden, fn ($q) => $q->visible())
                     ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
@@ -181,8 +189,18 @@ class CustomerController extends Controller
                         fn ($q) => $q->where('status', 'active'))
                     ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
                     ->when($request->boolean('missing'), fn ($q) => $q->where('has_missing_amount', true))
-                    ->search($request->input('search'))
-                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
+                    ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->from)->startOfDay()))
+                    ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<', Carbon::parse($request->to)->addDay()->startOfDay()))
+                    ->search($request->input('search'));
+
+                match ($request->input('filter')) {
+                    'give'    => $q->where('current_balance', '<', 0),
+                    'get'     => $q->where('current_balance', '>', 0),
+                    'settled' => $q->whereRaw('ABS(current_balance) < 0.01'),
+                    default   => null,
+                };
+
+                $row = $q->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
                     ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
                     ->first();
 
