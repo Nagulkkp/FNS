@@ -709,6 +709,34 @@ class DailyCollectionTest extends TestCase
             ->assertOk()
             ->assertSee('Customer Wise Route')
             ->assertSee('Area One Customer')
-            ->assertSee('Entry GPS Customer');
+            ->assertSee('Entry GPS Customer')
+            ->assertSee('fetchOsrmRoadRoute', false)
+            ->assertSee('pendingRouteStops', false);
+
+        // 5. Pending markers in collection_date mode carry pending_order and follow Area Master order
+        $cPending1 = Customer::factory()->create([
+            'name'            => 'Pending R1',
+            'area_id'         => $area1->id,
+            'current_balance' => 1000,
+            'latitude'        => 13.09500000,
+            'longitude'       => 80.29500000,
+        ]);
+        $cPending2 = Customer::factory()->create([
+            'name'            => 'Pending R2',
+            'area_id'         => $area2->id,
+            'current_balance' => 1000,
+            'latitude'        => 13.01500000,
+            'longitude'       => 80.20500000,
+        ]);
+        \App\Support\AppCache::bump();
+
+        $reportWithPending = app(\App\Services\TodayCollectionReportService::class)->generate(now()->toDateString());
+        $pendingIds = array_column($reportWithPending['pending_markers'], 'customer_id');
+        $posP1 = array_search($cPending1->id, $pendingIds, true);
+        $posP2 = array_search($cPending2->id, $pendingIds, true);
+        $this->assertNotFalse($posP1);
+        $this->assertNotFalse($posP2);
+        $this->assertLessThan($posP2, $posP1);
+        $this->assertSame(1, $reportWithPending['pending_markers'][0]['pending_order']);
     }
 }

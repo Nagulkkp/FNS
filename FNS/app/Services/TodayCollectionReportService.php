@@ -19,7 +19,7 @@ class TodayCollectionReportService
     {
         $selectedDate = $date ? Carbon::parse($date)->toDateString() : today()->toDateString();
 
-        return AppCache::remember("route_report:v2:{$selectedDate}:" . ($areaId ?? 'all'), 60, function () use ($selectedDate, $areaId) {
+        return AppCache::remember("route_report:v3:{$selectedDate}:" . ($areaId ?? 'all'), 60, function () use ($selectedDate, $areaId) {
             return $this->buildReport($selectedDate, $areaId);
         });
     }
@@ -158,20 +158,34 @@ class TodayCollectionReportService
             ->orderBy('name')
             ->get();
 
-        $pendingMarkers = $pendingCustomers->map(fn (Customer $c) => [
-            'customer_id'       => $c->id,
-            'customer_name'     => party_name($c),
-            'customer_code'     => $c->customer_code,
-            'phone'             => $c->phone,
-            'area_code'         => $c->area?->code,
-            'landmark'          => $c->landmark,
-            'latitude'          => (float) $c->latitude,
-            'longitude'         => (float) $c->longitude,
-            'balance'           => (float) $c->current_balance,
-            'balance_formatted' => money($c->current_balance),
-            'navigation_url'    => $c->navigation_url,
-            'profile_url'       => route('customers.show', $c),
-        ])->values()->all();
+        $lastMapped = ! empty($mappedStops) ? end($mappedStops) : null;
+        $pendingOrdered = $this->orderCustomersGeographically(
+            $pendingCustomers,
+            $lastMapped['latitude'] ?? null,
+            $lastMapped['longitude'] ?? null
+        );
+
+        $pendingMarkers = array_map(function (array $entry) {
+            /** @var Customer $c */
+            $c = $entry['customer'];
+
+            return [
+                'pending_order'         => $entry['order'],
+                'customer_id'           => $c->id,
+                'customer_name'         => party_name($c),
+                'customer_code'         => $c->customer_code,
+                'phone'                 => $c->phone,
+                'area_code'             => $c->area?->code,
+                'landmark'              => $c->landmark,
+                'latitude'              => $entry['latitude'],
+                'longitude'             => $entry['longitude'],
+                'balance'               => (float) $c->current_balance,
+                'balance_formatted'     => money($c->current_balance),
+                'distance_from_prev_km' => $entry['distance_from_prev_km'],
+                'navigation_url'        => $c->navigation_url,
+                'profile_url'           => route('customers.show', $c),
+            ];
+        }, $pendingOrdered);
 
         // Customer-wise route ordered by Area Master sequence (sort_order, code) and
         // local nearest-neighbor within each area from first customer to last customer.
@@ -197,12 +211,6 @@ class TodayCollectionReportService
      */
     private function buildCustomerRoute(?int $areaId, array $collectedCustomerIds): array
     {
-        $areasOrdered = Area::allOrdered();
-        $areaSortMap = [];
-        foreach ($areasOrdered as $idx => $a) {
-            $areaSortMap[$a->id] = $idx;
-        }
-
         $customers = Customer::query()
             ->with('area')
             ->active()
@@ -217,13 +225,61 @@ class TodayCollectionReportService
             return [];
         }
 
+        $orderedGeo = $this->orderCustomersGeographically($customers);
+
+        return array_map(function (array $entry) use ($collectedCustomerIds) {
+            /** @var Customer $picked */
+            $picked = $entry['customer'];
+            $rawPhone = preg_replace('/\D+/', '', (string) $picked->phone);
+            $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
+
+            return [
+                'route_order'           => $entry['order'],
+                'customer_id'           => $picked->id,
+                'customer_name'         => party_name($picked),
+                'customer_code'         => $picked->customer_code,
+                'phone'                 => $picked->phone,
+                'tel_url'               => $hasPhone ? ('tel:' . $rawPhone) : null,
+                'area_code'             => $picked->area?->code,
+                'area_name'             => $picked->area?->name,
+                'landmark'              => $picked->landmark,
+                'latitude'              => $entry['latitude'],
+                'longitude'             => $entry['longitude'],
+                'balance'               => (float) $picked->current_balance,
+                'balance_formatted'     => money($picked->current_balance),
+                'collected_today'       => in_array($picked->id, $collectedCustomerIds, true),
+                'distance_from_prev_km' => $entry['distance_from_prev_km'],
+                'navigation_url'        => $picked->navigation_url,
+                'profile_url'           => route('customers.show', $picked),
+            ];
+        }, $orderedGeo);
+    }
+
+    /**
+     * Order mapped customers by Area Master sequence and nearest-neighbor chains.
+     *
+     * @param  \Illuminate\Support\Collection<int, Customer>  $customers
+     * @return array<int, array{order:int,customer:Customer,latitude:float,longitude:float,distance_from_prev_km:?float}>
+     */
+    private function orderCustomersGeographically($customers, ?float $startLat = null, ?float $startLng = null): array
+    {
+        if ($customers->isEmpty()) {
+            return [];
+        }
+
+        $areasOrdered = Area::allOrdered();
+        $areaSortMap = [];
+        foreach ($areasOrdered as $idx => $a) {
+            $areaSortMap[$a->id] = $idx;
+        }
+
         // Group by area sort order so route starts in first Area Master area and ends in last.
         $grouped = $customers->groupBy(fn (Customer $c) => $c->area_id ? ($areaSortMap[$c->area_id] ?? 99999) : 999999)
             ->sortKeys();
 
         $ordered = [];
-        $prevLat = null;
-        $prevLng = null;
+        $prevLat = $startLat;
+        $prevLng = $startLng;
 
         foreach ($grouped as $group) {
             $remaining = $group->values()->all();
@@ -247,27 +303,12 @@ class TodayCollectionReportService
                     ? self::haversineKm($prevLat, $prevLng, $lat, $lng)
                     : null;
 
-                $rawPhone = preg_replace('/\D+/', '', (string) $picked->phone);
-                $hasPhone = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
-
                 $ordered[] = [
-                    'route_order'           => count($ordered) + 1,
-                    'customer_id'           => $picked->id,
-                    'customer_name'         => party_name($picked),
-                    'customer_code'         => $picked->customer_code,
-                    'phone'                 => $picked->phone,
-                    'tel_url'               => $hasPhone ? ('tel:' . $rawPhone) : null,
-                    'area_code'             => $picked->area?->code,
-                    'area_name'             => $picked->area?->name,
-                    'landmark'              => $picked->landmark,
+                    'order'                 => count($ordered) + 1,
+                    'customer'              => $picked,
                     'latitude'              => $lat,
                     'longitude'             => $lng,
-                    'balance'               => (float) $picked->current_balance,
-                    'balance_formatted'     => money($picked->current_balance),
-                    'collected_today'       => in_array($picked->id, $collectedCustomerIds, true),
                     'distance_from_prev_km' => $distFromPrev,
-                    'navigation_url'        => $picked->navigation_url,
-                    'profile_url'           => route('customers.show', $picked),
                 ];
 
                 $prevLat = $lat;

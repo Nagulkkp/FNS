@@ -112,7 +112,7 @@
             <div class="summary-tile__label">Kilometers Travelled</div>
             <div class="summary-tile__hint">
                 <span id="distanceSourceBadge" class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.62rem">
-                    {{ count($report['mapped_stops']) >= 2 ? 'Calculating OSRM route…' : 'Haversine (need 2+ mapped stops)' }}
+                    {{ (count($report['mapped_stops']) + ($routeMode === 'collection_date' ? count($report['pending_markers']) : count($report['customer_route']))) >= 2 ? 'Linking OSRM road route…' : 'Need 2+ mapped stops' }}
                 </span>
             </div>
         </div>
@@ -592,8 +592,9 @@
     }
     .route-pin--pending {
         background: #dc2626;
-        width: 16px;
-        height: 16px;
+        font-size: 9px;
+        width: 22px;
+        height: 22px;
     }
     .route-pin--active {
         transform: scale(1.28);
@@ -800,11 +801,23 @@
             }
             if (guidedIdx > 0) {
                 var prev = activeRouteStops[guidedIdx - 1];
+                var legReqIdx = guidedIdx;
                 activeLegLayer = L.polyline([[prev.latitude, prev.longitude], [st.latitude, st.longitude]], {
                     color: '#0f766e',
                     weight: 5,
                     opacity: 0.95
                 }).addTo(map);
+                if (typeof fetchOsrmRoadRoute === 'function') {
+                    fetchOsrmRoadRoute([prev, st]).then(function (legRes) {
+                        if (guidedIdx !== legReqIdx || !legRes || !legRes.coords || legRes.coords.length < 2) return;
+                        if (activeLegLayer) map.removeLayer(activeLegLayer);
+                        activeLegLayer = L.polyline(legRes.coords, {
+                            color: '#0f766e',
+                            weight: 5,
+                            opacity: 0.95
+                        }).addTo(map);
+                    });
+                }
             }
 
             highlightActiveMarker(guidedIdx);
@@ -840,6 +853,9 @@
                 + (metaLine ? '<div style="font-size:.72rem;margin-top:2px">' + metaLine + '</div>' : '')
                 + '</div>';
         }
+
+        var pendingLineLayer = null;
+        var pendingRouteStops = [];
 
         if (routeMode === 'customer') {
             // ── CUSTOMER WISE ROUTE (1st customer -> ... -> last customer by Area Master) ──
@@ -948,38 +964,56 @@
                 }).addTo(map);
             }
 
-            // Plot Pending markers as dots (NOT linked by line, toggleable)
-            pendingMarkers.forEach(function (cust) {
-                var latLng = [cust.latitude, cust.longitude];
-                if (routeLatLngs.length === 0) {
-                    allLatLngs.push(latLng);
-                }
+            // Plot Pending markers chronologically/geographically (linked road-wise in pendingLayerGroup)
+            pendingRouteStops = (collectedStops.length > 0)
+                ? [collectedStops[collectedStops.length - 1]].concat(pendingMarkers)
+                : pendingMarkers.slice();
+            var pendingLatLngs = pendingRouteStops.map(function (s) {
+                return [s.latitude, s.longitude];
+            });
+            if (pendingLatLngs.length >= 2) {
+                pendingLineLayer = L.polyline(pendingLatLngs, {
+                    color: '#dc2626',
+                    weight: 3.5,
+                    opacity: 0.72,
+                    dashArray: '6, 6'
+                }).addTo(pendingLayerGroup);
+            }
 
+            pendingMarkers.forEach(function (cust, pIdx) {
+                var latLng = [cust.latitude, cust.longitude];
+                allLatLngs.push(latLng);
+                var routeIdx = activeRouteStops.length;
+                activeRouteStops.push(cust);
+
+                var pinNum = cust.pending_order || (pIdx + 1);
                 var icon = L.divIcon({
                     className: '',
-                    html: '<div class="route-pin route-pin--pending"></div>',
-                    iconSize: [16, 16],
-                    iconAnchor: [8, 8],
-                    popupAnchor: [0, -10]
+                    html: '<div class="route-pin route-pin--pending">' + pinNum + '</div>',
+                    iconSize: [22, 22],
+                    iconAnchor: [11, 11],
+                    popupAnchor: [0, -12]
                 });
 
                 var popupHtml = '<div style="min-width:215px">'
-                    + '<div class="fw-bold mb-1"><a href="' + escapeHtml(cust.profile_url) + '" class="text-decoration-none">' + escapeHtml(cust.customer_name) + '</a></div>'
-                    + '<div class="mb-1"><span class="badge bg-danger">Pending Today</span></div>'
+                    + '<div class="fw-bold mb-1">Pending #' + pinNum + ' · <a href="' + escapeHtml(cust.profile_url) + '" class="text-decoration-none">' + escapeHtml(cust.customer_name) + '</a></div>'
+                    + '<div class="mb-1"><span class="badge bg-danger">Pending Today</span>' + (cust.area_code ? ' <span class="badge bg-secondary">' + escapeHtml(cust.area_code) + '</span>' : '') + '</div>'
                     + (cust.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(cust.landmark) + '</div>' : '')
                     + '<div class="small">Balance Due: <strong class="text-danger">' + escapeHtml(cust.balance_formatted) + '</strong></div>'
                     + '<div class="d-flex gap-1 mt-2">'
+                    + '<button type="button" class="btn btn-brand btn-sm py-1 route-step-btn" data-route-index="' + routeIdx + '" data-cust-id="' + cust.customer_id + '" data-lat="' + cust.latitude + '" data-lng="' + cust.longitude + '">Focus</button>'
                     + '<a href="' + escapeHtml(cust.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
-                    + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Change Pin</button>'
+                    + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Pin</button>'
                     + '</div></div>';
 
-                var tipHtml = buildMarkerTooltip(cust, '', '<span class="text-danger fw-semibold">Pending</span> · Due: <strong>' + escapeHtml(cust.balance_formatted || '') + '</strong>');
+                var tipHtml = buildMarkerTooltip(cust, 'P' + pinNum, '<span class="text-danger fw-semibold">Pending</span> · Due: <strong>' + escapeHtml(cust.balance_formatted || '') + '</strong>');
                 var marker = L.marker(latLng, { icon: icon }).addTo(pendingLayerGroup)
                     .bindPopup(popupHtml)
-                    .bindTooltip(tipHtml, { direction: 'top', offset: [0, -10], opacity: 0.98, className: 'route-pin-tooltip' });
+                    .bindTooltip(tipHtml, { direction: 'top', offset: [0, -12], opacity: 0.98, className: 'route-pin-tooltip' });
                 marker.on('click', function () {
                     if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
                 });
+                activeMarkers.push(marker);
                 if (!markersByCustomerId[String(cust.customer_id)]) {
                     markersByCustomerId[String(cust.customer_id)] = marker;
                 }
@@ -1142,7 +1176,7 @@
             }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
         });
 
-        // 7. Draw road-following route via OSRM (chunked so 100+ stops trace real roads)
+        // 7. Draw road-following route via OSRM (smaller chunks + per-chunk resilience)
         var kmEl       = document.getElementById('totalKmValue');
         var mobileKmEl = document.getElementById('mobileTotalKmValue');
         var badgeEl    = document.getElementById('distanceSourceBadge');
@@ -1152,92 +1186,182 @@
             if (mobileKmEl) mobileKmEl.textContent = kmText;
         }
 
-        if (activeRouteStops.length >= 2) {
-            var CHUNK_SIZE = 75;
+        function isValidCoordStop(s) {
+            var lat = parseFloat(s && s.latitude);
+            var lng = parseFloat(s && s.longitude);
+            return isFinite(lat) && isFinite(lng)
+                && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+                && !(Math.abs(lat) < 0.001 && Math.abs(lng) < 0.001);
+        }
+
+        function fetchOsrmRoadRoute(stops, onChunkLegs) {
+            var valid = (stops || []).filter(isValidCoordStop);
+            if (valid.length < 2) {
+                return Promise.resolve({ coords: [], meters: 0, osrmOk: false });
+            }
+
+            var CHUNK_SIZE = 25;
             var chunks = [];
-            for (var start = 0; start < activeRouteStops.length - 1; start += (CHUNK_SIZE - 1)) {
-                var slice = activeRouteStops.slice(start, start + CHUNK_SIZE);
+            for (var start = 0; start < valid.length - 1; start += (CHUNK_SIZE - 1)) {
+                var slice = valid.slice(start, start + CHUNK_SIZE);
                 if (slice.length >= 2) chunks.push({ offset: start, stops: slice });
             }
 
-            if (badgeEl) {
-                badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
-                badgeEl.textContent = 'Calculating OSRM road route…';
-            }
+            var combinedCoords = [];
+            var totalMeters = 0;
+            var osrmChunks = 0;
 
-            Promise.all(chunks.map(function (chunk) {
-                var coordsParam = chunk.stops.map(function (s) {
-                    return s.longitude + ',' + s.latitude;
-                }).join(';');
-                var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=full&geometries=geojson';
-                return fetch(osrmUrl)
-                    .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
-                    .then(function (data) {
-                        if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) {
-                            throw new Error('OSRM returned no route');
-                        }
-                        return { offset: chunk.offset, route: data.routes[0] };
+            return chunks.reduce(function (chain, chunk) {
+                return chain.then(function () {
+                    var distinct = {};
+                    chunk.stops.forEach(function (s) {
+                        distinct[Number(s.latitude).toFixed(5) + ',' + Number(s.longitude).toFixed(5)] = true;
                     });
-            }))
-            .then(function (results) {
-                var combinedRoadCoords = [];
-                var totalMeters = 0;
-
-                results.forEach(function (res) {
-                    var route = res.route;
-                    totalMeters += (route.distance || 0);
-                    if (route.geometry && Array.isArray(route.geometry.coordinates)) {
-                        var pts = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-                        if (combinedRoadCoords.length > 0 && pts.length > 0) pts.shift();
-                        combinedRoadCoords = combinedRoadCoords.concat(pts);
+                    if (Object.keys(distinct).length < 2) {
+                        var singlePts = chunk.stops.map(function (s) { return [Number(s.latitude), Number(s.longitude)]; });
+                        if (combinedCoords.length > 0 && singlePts.length > 0) singlePts.shift();
+                        combinedCoords = combinedCoords.concat(singlePts);
+                        return;
                     }
-                    if (routeMode === 'collection_date' && Array.isArray(route.legs)) {
-                        route.legs.forEach(function (leg, legIdx) {
-                            var globalLegIdx = res.offset + legIdx;
-                            var legKm = (leg.distance / 1000).toFixed(2);
-                            var cell = document.querySelector('[data-leg-cell="' + globalLegIdx + '"]');
-                            if (cell) {
-                                cell.dataset.sortVal = legKm;
-                                cell.innerHTML = '<span class="fw-semibold">' + legKm + ' km</span>';
+
+                    var coordsParam = chunk.stops.map(function (s) {
+                        return Number(s.longitude) + ',' + Number(s.latitude);
+                    }).join(';');
+                    var osrmUrl = 'https://router.project-osrm.org/route/v1/driving/' + coordsParam + '?overview=full&geometries=geojson';
+
+                    return fetch(osrmUrl)
+                        .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+                        .then(function (data) {
+                            if (!data || data.code !== 'Ok' || !data.routes || !data.routes.length) {
+                                throw new Error('OSRM returned no route');
                             }
-                            var mCell = document.querySelector('[data-leg-mobile-cell="' + globalLegIdx + '"]');
-                            if (mCell) {
-                                mCell.innerHTML = '<strong>' + legKm + ' km</strong> from prev';
+                            var route = data.routes[0];
+                            osrmChunks++;
+                            totalMeters += (route.distance || 0);
+                            if (route.geometry && Array.isArray(route.geometry.coordinates)) {
+                                var pts = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+                                if (combinedCoords.length > 0 && pts.length > 0) pts.shift();
+                                combinedCoords = combinedCoords.concat(pts);
                             }
+                            if (typeof onChunkLegs === 'function' && Array.isArray(route.legs)) {
+                                onChunkLegs(chunk.offset, route.legs);
+                            }
+                        })
+                        .catch(function () {
+                            var fallbackPts = chunk.stops.map(function (s) { return [Number(s.latitude), Number(s.longitude)]; });
+                            for (var i = 1; i < chunk.stops.length; i++) {
+                                totalMeters += haversineKm(
+                                    chunk.stops[i - 1].latitude,
+                                    chunk.stops[i - 1].longitude,
+                                    chunk.stops[i].latitude,
+                                    chunk.stops[i].longitude
+                                ) * 1000;
+                            }
+                            if (combinedCoords.length > 0 && fallbackPts.length > 0) fallbackPts.shift();
+                            combinedCoords = combinedCoords.concat(fallbackPts);
                         });
+                });
+            }, Promise.resolve()).then(function () {
+                return { coords: combinedCoords, meters: totalMeters, osrmOk: osrmChunks > 0 };
+            });
+        }
+
+        if (routeMode === 'customer') {
+            if (customerRoute.filter(isValidCoordStop).length >= 2) {
+                if (badgeEl) {
+                    badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                    badgeEl.textContent = 'Calculating OSRM road route…';
+                }
+                fetchOsrmRoadRoute(customerRoute).then(function (res) {
+                    if (res.coords.length >= 2) {
+                        if (routeLineLayer) map.removeLayer(routeLineLayer);
+                        routeLineLayer = L.polyline(res.coords, {
+                            color: '#2563eb',
+                            weight: 4.5,
+                            opacity: 0.9
+                        }).addTo(map);
+                    }
+                    setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
+                    if (badgeEl) {
+                        badgeEl.className = res.osrmOk
+                            ? 'badge bg-success-subtle text-success-emphasis border border-success-subtle'
+                            : 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                        badgeEl.textContent = res.osrmOk ? 'OSRM Road Route' : 'Haversine Fallback';
                     }
                 });
+            }
+        } else {
+            var hasVisitedRoute = collectedStops.filter(isValidCoordStop).length >= 2;
+            var hasPendingRoute = pendingRouteStops.filter(isValidCoordStop).length >= 2;
 
-                if (combinedRoadCoords.length >= 2) {
-                    if (routeLineLayer) map.removeLayer(routeLineLayer);
-                    routeLineLayer = L.polyline(combinedRoadCoords, {
-                        color: routeMode === 'customer' ? '#2563eb' : '#16a34a',
-                        weight: 4.5,
-                        opacity: 0.9
-                    }).addTo(map);
+            if (hasVisitedRoute || hasPendingRoute) {
+                if (badgeEl) {
+                    badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                    badgeEl.textContent = 'Linking OSRM road route…';
                 }
+            }
 
-                setKmDisplays((totalMeters / 1000).toFixed(2) + ' km');
-                if (badgeEl) {
-                    badgeEl.className = 'badge bg-success-subtle text-success-emphasis border border-success-subtle';
-                    badgeEl.textContent = 'OSRM Road Route';
-                }
-            })
-            .catch(function () {
-                var fallback = 0;
-                for (var i = 1; i < activeRouteStops.length; i++) {
-                    fallback += haversineKm(
-                        activeRouteStops[i - 1].latitude,
-                        activeRouteStops[i - 1].longitude,
-                        activeRouteStops[i].latitude,
-                        activeRouteStops[i].longitude
-                    );
-                }
-                var finalKm = (isNaN(fallback) ? phpFallbackKm : fallback).toFixed(2);
-                setKmDisplays(finalKm + ' km');
-                if (badgeEl) {
-                    badgeEl.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-                    badgeEl.textContent = 'Haversine Fallback';
+            var visitedPromise = hasVisitedRoute
+                ? fetchOsrmRoadRoute(collectedStops, function (offset, legs) {
+                    legs.forEach(function (leg, legIdx) {
+                        var globalLegIdx = offset + legIdx;
+                        var legKm = (leg.distance / 1000).toFixed(2);
+                        var cell = document.querySelector('[data-leg-cell="' + globalLegIdx + '"]');
+                        if (cell) {
+                            cell.dataset.sortVal = legKm;
+                            cell.innerHTML = '<span class="fw-semibold">' + legKm + ' km</span>';
+                        }
+                        var mCell = document.querySelector('[data-leg-mobile-cell="' + globalLegIdx + '"]');
+                        if (mCell) {
+                            mCell.innerHTML = '<strong>' + legKm + ' km</strong> from prev';
+                        }
+                    });
+                }).then(function (res) {
+                    if (res.coords.length >= 2) {
+                        if (routeLineLayer) map.removeLayer(routeLineLayer);
+                        routeLineLayer = L.polyline(res.coords, {
+                            color: '#16a34a',
+                            weight: 4.5,
+                            opacity: 0.92
+                        }).addTo(map);
+                    }
+                    setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
+                    return res;
+                })
+                : Promise.resolve(null);
+
+            var pendingPromise = hasPendingRoute
+                ? fetchOsrmRoadRoute(pendingRouteStops).then(function (res) {
+                    if (res.coords.length >= 2) {
+                        if (pendingLineLayer) pendingLayerGroup.removeLayer(pendingLineLayer);
+                        pendingLineLayer = L.polyline(res.coords, {
+                            color: '#dc2626',
+                            weight: 3.5,
+                            opacity: 0.8
+                        }).addTo(pendingLayerGroup);
+                    }
+                    return res;
+                })
+                : Promise.resolve(null);
+
+            Promise.all([visitedPromise, pendingPromise]).then(function (pair) {
+                var vRes = pair[0];
+                var pRes = pair[1];
+                if (!badgeEl) return;
+
+                if (vRes) {
+                    badgeEl.className = vRes.osrmOk
+                        ? 'badge bg-success-subtle text-success-emphasis border border-success-subtle'
+                        : 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    badgeEl.textContent = vRes.osrmOk ? 'OSRM Road Route' : 'Haversine Fallback';
+                } else if (pRes) {
+                    var aheadKm = (pRes.meters / 1000).toFixed(2);
+                    badgeEl.className = pRes.osrmOk
+                        ? 'badge bg-success-subtle text-success-emphasis border border-success-subtle'
+                        : 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    badgeEl.textContent = pRes.osrmOk
+                        ? ('OSRM Route (' + aheadKm + ' km ahead)')
+                        : ('Pending Route (' + aheadKm + ' km ahead)');
                 }
             });
         }
