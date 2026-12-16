@@ -41,16 +41,78 @@
         </div>
 
         <div class="col-lg-8">
+            @can('manage-transactions')
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h6 class="fw-bold mb-2"><i class="bi bi-plus-circle text-brand me-1"></i> Add Entry</h6>
+                        <form action="{{ route('transactions.store') }}" method="POST" class="row g-2 align-items-end">
+                            @csrf
+                            <input type="hidden" name="ledger_type" value="supplier">
+                            <input type="hidden" name="supplier_id" value="{{ $supplier->id }}">
+                            <input type="hidden" name="redirect_to" value="{{ route('suppliers.show', $supplier) }}">
+
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="form-label small mb-1">Type <span class="text-danger">*</span></label>
+                                <select name="transaction_type" class="form-select form-select-sm" required>
+                                    <option value="credit"  @selected(old('transaction_type', 'credit') === 'credit')>You Gave / Paid Back (OUT)</option>
+                                    <option value="payment" @selected(old('transaction_type') === 'payment')>You Got / Received (IN)</option>
+                                    <option value="debit"   @selected(old('transaction_type') === 'debit')>Adjustment</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-sm-3 col-md-2">
+                                <label class="form-label small mb-1">Amount <span class="text-danger">*</span></label>
+                                <input type="number" step="0.01" min="0.01" name="amount" value="{{ old('amount') }}"
+                                       class="form-control form-control-sm @error('amount') is-invalid @enderror"
+                                       placeholder="0.00" required>
+                            </div>
+                            <div class="col-6 col-sm-3 col-md-3">
+                                <label class="form-label small mb-1">Date <span class="text-danger">*</span></label>
+                                <input type="date" name="transaction_date"
+                                       value="{{ old('transaction_date', now()->toDateString()) }}"
+                                       max="{{ now()->toDateString() }}"
+                                       class="form-control form-control-sm @error('transaction_date') is-invalid @enderror" required>
+                            </div>
+                            <div class="col-6 col-sm-4 col-md-3">
+                                <label class="form-label small mb-1">Method <span class="text-danger">*</span></label>
+                                <select name="payment_method" class="form-select form-select-sm" required>
+                                    @foreach(['cash','upi','bank','card','cheque'] as $m)
+                                        <option value="{{ $m }}" @selected(old('payment_method', 'cash') === $m)>{{ ucfirst($m) }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-8 col-md-9">
+                                <label class="form-label small mb-1">Note</label>
+                                <input type="text" name="note" value="{{ old('note') }}"
+                                       class="form-control form-control-sm" placeholder="Optional note">
+                            </div>
+                            <div class="col-12 col-md-3 d-grid">
+                                <button type="submit" class="btn btn-brand btn-sm" style="min-height:34px">
+                                    <i class="bi bi-check-lg me-1"></i> Add Entry
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            @endcan
+
             <div class="card">
                 <div class="card-body">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                         <h6 class="fw-bold mb-0">Ledger History</h6>
-                        @if(($inactiveCount ?? 0) > 0)
-                            <a href="{{ request()->fullUrlWithQuery(['show_inactive' => $showInactive ? null : 1]) }}"
-                               class="btn btn-sm {{ $showInactive ? 'btn-warning' : 'btn-soft' }}">
-                                <i class="bi bi-archive me-1"></i>{{ $showInactive ? 'Hide Inactive' : "Show Inactive ({$inactiveCount})" }}
-                            </a>
-                        @endif
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            @if(($inactiveCount ?? 0) > 0)
+                                <a href="{{ request()->fullUrlWithQuery(['show_inactive' => $showInactive ? null : 1]) }}"
+                                   class="btn btn-sm {{ $showInactive ? 'btn-warning' : 'btn-soft' }}">
+                                    <i class="bi bi-archive me-1"></i>{{ $showInactive ? 'Hide Inactive' : "Show Inactive ({$inactiveCount})" }}
+                                </a>
+                            @endif
+                            @can('manage-transactions')
+                                <a href="{{ route('transactions.create', ['type' => 'credit', 'supplier_id' => $supplier->id, 'redirect_to' => route('suppliers.show', $supplier)]) }}"
+                                   class="btn btn-brand btn-sm">
+                                    <i class="bi bi-plus-lg me-1"></i> New Entry
+                                </a>
+                            @endcan
+                        </div>
                     </div>
 
                     @php $backHere = request()->fullUrl(); @endphp

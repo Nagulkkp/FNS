@@ -441,4 +441,36 @@ class DailyCollectionTest extends TestCase
             ->assertSee('id="customerNewEntryBtn"', false)
             ->assertSee('New Loan');
     }
+
+    public function test_supplier_profile_has_add_entry_form_with_date_and_records_transaction(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $supplier = \App\Models\Supplier::factory()->create(['opening_balance' => 0]);
+        $yesterday = now()->subDay()->toDateString();
+
+        $this->actingAs($admin)
+            ->get(route('suppliers.show', $supplier))
+            ->assertOk()
+            ->assertSee('Add Entry')
+            ->assertSee('name="transaction_date"', false)
+            ->assertSee('New Entry');
+
+        $this->actingAs($admin)
+            ->post(route('transactions.store'), [
+                'ledger_type'      => 'supplier',
+                'supplier_id'      => $supplier->id,
+                'transaction_type' => 'payment',
+                'amount'           => 5000,
+                'payment_method'   => 'cash',
+                'transaction_date' => $yesterday,
+                'note'             => 'Supplier receipt',
+                'redirect_to'      => route('suppliers.show', $supplier),
+            ])
+            ->assertRedirect(route('suppliers.show', $supplier));
+
+        $txn = Transaction::latest('id')->firstOrFail();
+        $this->assertSame($yesterday, $txn->transaction_date->toDateString());
+        $this->assertSame($yesterday, $txn->collected_at->toDateString());
+        $this->assertSame(-5000.0, (float) $supplier->fresh()->current_balance);
+    }
 }

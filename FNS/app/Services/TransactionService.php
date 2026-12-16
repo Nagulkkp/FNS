@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Ledger;
 use App\Models\Transaction;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class TransactionService
@@ -30,6 +31,14 @@ class TransactionService
     {
         return DB::transaction(function () use ($data) {
             $ledger = $this->resolveLedger($data);
+            $txnDate = ! empty($data['transaction_date'])
+                ? Carbon::parse($data['transaction_date'])->toDateString()
+                : now()->toDateString();
+            $collectedAt = $data['collected_at'] ?? (
+                $txnDate === now()->toDateString()
+                    ? now()
+                    : Carbon::parse($txnDate)->setTimeFrom(now())
+            );
 
             $transaction = Transaction::create([
                 'transaction_no' => $this->generateTransactionNo(),
@@ -37,8 +46,8 @@ class TransactionService
                 'transaction_type' => $data['transaction_type'],
                 'amount' => $data['amount'],
                 'payment_method' => $data['payment_method'] ?? 'cash',
-                'transaction_date' => $data['transaction_date'] ?? now()->toDateString(),
-                'collected_at' => $data['collected_at'] ?? now(),
+                'transaction_date' => $txnDate,
+                'collected_at' => $collectedAt,
                 'collector_lat' => $data['collector_lat'] ?? null,
                 'collector_lng' => $data['collector_lng'] ?? null,
                 'note' => $data['note'] ?? null,
