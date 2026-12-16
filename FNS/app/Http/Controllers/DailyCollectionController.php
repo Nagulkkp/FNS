@@ -112,7 +112,8 @@ class DailyCollectionController extends Controller
         $todayCollections = [];
         $todayDisbursals  = [];
         $disbursalTxnIds  = [];
-        $loanIds = $loans->pluck('id')->all();
+        $loansById = $loans->keyBy('id');
+        $loanIds   = $loansById->keys()->all();
         if (! empty($loanIds)) {
             DB::table('transactions')
                 ->selectRaw('ledger_id, transaction_type, COUNT(*) as entry_count, SUM(amount) as amt')
@@ -123,14 +124,17 @@ class DailyCollectionController extends Controller
                 ->whereIn('ledger_id', $loanIds)
                 ->groupBy('ledger_id', 'transaction_type')
                 ->get()
-                ->each(function ($row) use (&$todayCollections, &$todayDisbursals) {
+                ->each(function ($row) use (&$todayCollections, &$todayDisbursals, $loansById, $todayStr) {
                     if ($row->transaction_type === 'payment') {
                         $todayCollections[$row->ledger_id] = [
                             'count'  => (int) $row->entry_count,
                             'amount' => (float) $row->amt,
                         ];
                     } else {
-                        $todayDisbursals[$row->ledger_id] = (float) $row->amt;
+                        $loanRow = $loansById->get((int) $row->ledger_id);
+                        if ($loanRow && $loanRow->start_date && $loanRow->start_date->toDateString() === $todayStr) {
+                            $todayDisbursals[$row->ledger_id] = (float) $row->amt;
+                        }
                     }
                 });
 

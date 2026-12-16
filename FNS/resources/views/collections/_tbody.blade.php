@@ -22,7 +22,8 @@
                 : ($loan->status === 'inactive' ? 'muted' : 'blue'));
             $todayCount = $todayCollections[$loan->id]['count']  ?? 0;
             $todayAmt   = $todayCollections[$loan->id]['amount'] ?? 0;
-            $todayGiven = $todayDisbursals[$loan->id] ?? 0;
+            $isStartedToday = $loan->start_date && $loan->start_date->toDateString() === today()->toDateString();
+            $todayGiven = $isStartedToday ? ($todayDisbursals[$loan->id] ?? 0) : 0;
             $installment = $loan->suggestedCollectionAmount();
             $placeholderInst = $installment > 0
                 ? (fmod($installment, 1.0) == 0.0 ? number_format($installment, 0, '.', '') : number_format($installment, 2, '.', ''))

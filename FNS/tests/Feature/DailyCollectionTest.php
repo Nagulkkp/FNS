@@ -887,5 +887,49 @@ class DailyCollectionTest extends TestCase
             ->assertOk()
             ->assertSee('data-smart-back', false)
             ->assertSee('href="' . e($collReturn) . '"', false);
+
+        // 8. Ongoing loan (start_date < today) does NOT display 'New loan today' even if a credit txn is dated today,
+        //    whereas a loan started today DOES display 'New loan today' with the exact disbursal amount.
+        $pastLoan = app(\App\Services\LoanService::class)->create($customer, [
+            'amount'          => 10000,
+            'collection_type' => 'weekly',
+            'period_days'     => 100,
+            'start_date'      => now()->subDays(10)->toDateString(),
+            'payment_method'  => 'cash',
+        ]);
+        app(TransactionService::class)->record([
+            'ledger_id'        => $pastLoan->id,
+            'transaction_type' => 'credit',
+            'amount'           => 2500,
+            'transaction_date' => now()->toDateString(),
+        ]);
+        $todayLoan = app(\App\Services\LoanService::class)->create($customer, [
+            'amount'          => 5000,
+            'collection_type' => 'daily',
+            'period_days'     => 100,
+            'start_date'      => now()->toDateString(),
+            'payment_method'  => 'cash',
+        ]);
+
+        $collHtml = $this->actingAs($admin)->get(route('collections.index'))->assertOk()->getContent();
+        $pastPos = strpos($collHtml, 'id="loan-row-' . $pastLoan->id . '"');
+        $pastEnd = strpos($collHtml, '</tr>', $pastPos);
+        $this->assertNotFalse($pastPos);
+        $this->assertStringNotContainsString('New loan today', substr($collHtml, $pastPos, $pastEnd - $pastPos));
+
+        $todayPos = strpos($collHtml, 'id="loan-row-' . $todayLoan->id . '"');
+        $todayEnd = strpos($collHtml, '</tr>', $todayPos);
+        $this->assertNotFalse($todayPos);
+        $todayRowHtml = substr($collHtml, $todayPos, $todayEnd - $todayPos);
+        $this->assertStringContainsString('New loan today', $todayRowHtml);
+        $this->assertStringContainsString('5,000.00', $todayRowHtml);
+
+        // 9. Route Map includes Google Blue casing and current-location nearest ordering helpers
+        $this->actingAs($admin)
+            ->get(route('reports.today-collections'))
+            ->assertOk()
+            ->assertSee('createGoogleBlueRouteLayer', false)
+            ->assertSee('orderStopsNearestFrom', false)
+            ->assertSee('Your Current Location', false);
     }
 }
