@@ -584,6 +584,35 @@ class CustomerController extends Controller
         return back()->with('success', 'Customer location updated.');
     }
 
+    /**
+     * Quick-update a customer's assigned Area / Route (AJAX or form).
+     */
+    public function updateArea(Request $request, Customer $customer): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'area_id' => ['nullable', 'integer', 'exists:areas,id'],
+        ]);
+
+        $areaId = $data['area_id'] ?? null;
+        $customer->update(['area_id' => $areaId]);
+        AppCache::bump();
+
+        $area = $areaId ? Area::allOrdered()->firstWhere('id', (int) $areaId) : null;
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok'            => true,
+                'customer_id'   => $customer->id,
+                'customer_name' => party_name($customer),
+                'area_id'       => $customer->area_id,
+                'area_code'     => $area?->code,
+                'area_name'     => $area?->name,
+            ]);
+        }
+
+        return back()->with('success', 'Customer area updated.');
+    }
+
     public function transactionsPanel(Customer $customer)
     {
         $customer->setRelation('area', $customer->area_id ? Area::allOrdered()->firstWhere('id', $customer->area_id) : null);
@@ -604,8 +633,8 @@ class CustomerController extends Controller
                 'transactions.note',
                 'transactions.created_at',
             ])
-            ->orderBy('transaction_date')
-            ->orderBy('id')
+            ->orderBy('transactions.transaction_date')
+            ->orderBy('transactions.id')
             ->get();
 
         $ledgerIds = $allTxns->pluck('ledger_id')->unique()->all();

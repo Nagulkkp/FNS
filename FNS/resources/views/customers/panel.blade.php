@@ -20,9 +20,14 @@
         <div class="flex-grow-1 min-w-0">
             <div class="d-flex align-items-center gap-1 flex-wrap">
                 <h6 class="fw-bold mb-0 text-truncate" style="font-size:.96rem">{{ party_name($customer) }}</h6>
-                @if($customer->area)
-                    <span class="area-badge" style="font-size:.62rem">{{ $customer->area->code }}</span>
-                @endif
+                <button type="button"
+                        class="area-badge border-0 {{ $customer->area ? '' : 'opacity-75' }}"
+                        style="font-size:.62rem;cursor:pointer"
+                        data-change-area
+                        data-cust-id="{{ $customer->id }}"
+                        data-cust-name="{{ party_name($customer) }}"
+                        data-cust-area-id="{{ $customer->area_id ?? '' }}"
+                        title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
                 @if($customer->has_missing_amount)
                     <span class="badge bg-warning text-dark" style="font-size:.62rem"><i class="bi bi-exclamation-triangle-fill"></i> Nill</span>
                 @endif

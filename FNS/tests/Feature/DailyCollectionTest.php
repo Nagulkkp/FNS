@@ -739,4 +739,62 @@ class DailyCollectionTest extends TestCase
         $this->assertLessThan($posP2, $posP1);
         $this->assertSame(1, $reportWithPending['pending_markers'][0]['pending_order']);
     }
+
+    public function test_clicking_customer_area_can_change_area_inline_via_ajax(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $areaOld = Area::create(['code' => 'OTHERS', 'name' => 'Others', 'sort_order' => 1]);
+        $areaNew = Area::create(['code' => 'SPT1', 'name' => 'SPT Route 1', 'sort_order' => 2]);
+
+        $customer = Customer::factory()->create([
+            'name'    => 'Marakatham Test',
+            'area_id' => $areaOld->id,
+        ]);
+
+        // List, panel & profile render clickable data-change-area badge & Change Area modal
+        $this->actingAs($admin)
+            ->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee('id="changeCustomerAreaModal"', false)
+            ->assertSee('data-change-area', false)
+            ->assertSee('OTHERS');
+
+        $this->actingAs($admin)
+            ->get(route('customers.panel', $customer))
+            ->assertOk()
+            ->assertSee('data-change-area', false)
+            ->assertSee('OTHERS');
+
+        $this->actingAs($admin)
+            ->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('data-change-area', false);
+
+        // PATCH updates customer area via AJAX
+        $ajaxHeaders = ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
+        $this->actingAs($admin)
+            ->patch(route('customers.update-area', $customer), ['area_id' => $areaNew->id], $ajaxHeaders)
+            ->assertOk()
+            ->assertJson([
+                'ok'          => true,
+                'customer_id' => $customer->id,
+                'area_id'     => $areaNew->id,
+                'area_code'   => 'SPT1',
+                'area_name'   => 'SPT Route 1',
+            ]);
+
+        $this->assertSame($areaNew->id, $customer->fresh()->area_id);
+
+        // Clearing area to null also works cleanly
+        $this->actingAs($admin)
+            ->patch(route('customers.update-area', $customer), ['area_id' => null], $ajaxHeaders)
+            ->assertOk()
+            ->assertJson([
+                'ok'        => true,
+                'area_id'   => null,
+                'area_code' => null,
+            ]);
+
+        $this->assertNull($customer->fresh()->area_id);
+    }
 }

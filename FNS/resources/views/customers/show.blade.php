@@ -25,9 +25,15 @@
                     <h5 class="fw-bold mb-0">{{ party_name($customer) }}</h5>
                     <p class="text-muted small mb-2">{{ $customer->customer_code }}</p>
                     <div class="d-flex justify-content-center gap-2 flex-wrap mb-1">
-                        @if($customer->area)
-                            <span class="badge-soft badge-soft--blue"><i class="bi bi-map"></i> {{ $customer->area->code }}{{ $customer->area->name ? ' — '.$customer->area->name : '' }}</span>
-                        @endif
+                        <button type="button"
+                                class="badge-soft badge-soft--blue border-0"
+                                style="cursor:pointer"
+                                data-change-area
+                                data-area-variant="profile"
+                                data-cust-id="{{ $customer->id }}"
+                                data-cust-name="{{ party_name($customer) }}"
+                                data-cust-area-id="{{ $customer->area_id ?? '' }}"
+                                title="Click to change area"><i class="bi bi-map"></i> {{ $customer->area ? ($customer->area->code . ($customer->area->name ? ' — '.$customer->area->name : '')) : 'Set Area' }}</button>
                         @if($customer->has_missing_amount)
                             <span class="badge-soft badge-soft--warning"><i class="bi bi-exclamation-triangle-fill"></i> Nill / Missing Amount</span>
                         @endif

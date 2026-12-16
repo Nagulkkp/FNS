@@ -30,9 +30,14 @@
         {{-- Name + date (always visible) --}}
         <div class="cust-col-info min-w-0 px-2">
             <div class="d-flex align-items-center gap-1 flex-wrap">
-                @if($customer->area)
-                    <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $customer->area->code }}</span>
-                @endif
+                <button type="button"
+                        class="area-badge border-0 {{ $customer->area ? '' : 'opacity-75' }}"
+                        style="font-size:.6rem;padding:.1rem .35rem;cursor:pointer"
+                        data-change-area
+                        data-cust-id="{{ $customer->id }}"
+                        data-cust-name="{{ party_name($customer) }}"
+                        data-cust-area-id="{{ $customer->area_id ?? '' }}"
+                        title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
                 @if($customer->has_missing_amount)
                     <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
                 @endif
@@ -94,11 +99,14 @@
         </div>
         {{-- Area / Route column (list-expanded only) --}}
         <div class="cust-col-extra min-w-0">
-            @if($customer->area)
-                <span class="area-badge" style="font-size:.62rem;padding:.1rem .38rem;align-self:flex-start">{{ $customer->area->code }}</span>
-            @else
-                <span class="small text-muted">—</span>
-            @endif
+            <button type="button"
+                    class="area-badge border-0 {{ $customer->area ? '' : 'opacity-75' }}"
+                    style="font-size:.62rem;padding:.1rem .38rem;align-self:flex-start;cursor:pointer"
+                    data-change-area
+                    data-cust-id="{{ $customer->id }}"
+                    data-cust-name="{{ party_name($customer) }}"
+                    data-cust-area-id="{{ $customer->area_id ?? '' }}"
+                    title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
             @if($customer->landmark)
                 <div class="small text-muted text-truncate mt-1" style="font-size:.68rem" title="{{ $customer->landmark }}">{{ $customer->landmark }}</div>
             @endif
@@ -153,9 +161,14 @@
             </span>
             <div class="flex-grow-1 min-w-0 px-2">
                 <div class="d-flex align-items-center gap-1 flex-wrap">
-                    @if($customer->area)
-                        <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $customer->area->code }}</span>
-                    @endif
+                    <button type="button"
+                            class="area-badge border-0 {{ $customer->area ? '' : 'opacity-75' }}"
+                            style="font-size:.6rem;padding:.1rem .35rem;cursor:pointer"
+                            data-change-area
+                            data-cust-id="{{ $customer->id }}"
+                            data-cust-name="{{ party_name($customer) }}"
+                            data-cust-area-id="{{ $customer->area_id ?? '' }}"
+                            title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
                     @if($customer->has_missing_amount)
                         <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
                     @endif

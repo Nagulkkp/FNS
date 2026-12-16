@@ -73,6 +73,9 @@
     {{-- Interactive Pin-Drop Customer Location modal --}}
     @include('layouts.partials.pin-location-modal')
 
+    {{-- Quick Customer Area Change modal --}}
+    @include('layouts.partials.change-area-modal')
+
     {{-- Global floating toast notifications (top-right desktop / top-center mobile pill) --}}
     <div id="fnsToastContainer" class="fns-toast-container" aria-live="polite" aria-atomic="true"></div>
 
@@ -621,6 +624,101 @@
         })
         .catch(function () {
             alert('Failed to update customer location.');
+        })
+        .finally(function () {
+            saveBtn.disabled = false;
+        });
+    });
+})();
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Global Quick Customer Area Switcher Modal Handler
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+    var modalEl    = document.getElementById('changeCustomerAreaModal');
+    if (!modalEl) return;
+
+    var formEl     = document.getElementById('changeCustomerAreaForm');
+    var custIdInp  = document.getElementById('changeAreaCustomerId');
+    var custNameEl = document.getElementById('changeAreaCustName');
+    var areaSel    = document.getElementById('changeAreaSelect');
+    var saveBtn    = document.getElementById('changeAreaSaveBtn');
+    var csrfToken  = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+    window.openChangeAreaModal = function (opts) {
+        if (!opts || !opts.id) return;
+        custIdInp.value = opts.id;
+        custNameEl.textContent = opts.name || 'Customer';
+        areaSel.value = opts.areaId ? String(opts.areaId) : '';
+        var bsModal = window.bootstrap && bootstrap.Modal.getOrCreateInstance(modalEl);
+        bsModal && bsModal.show();
+    };
+
+    document.addEventListener('click', function (e) {
+        var trigger = e.target.closest('[data-change-area]');
+        if (!trigger) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.openChangeAreaModal({
+            id: trigger.dataset.custId,
+            name: trigger.dataset.custName,
+            areaId: trigger.dataset.custAreaId || '',
+        });
+    });
+
+    formEl && formEl.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var cid = custIdInp.value;
+        if (!cid) return;
+        saveBtn.disabled = true;
+
+        fetch('/customers/' + cid + '/area', {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                _method: 'PATCH',
+                area_id: areaSel.value ? parseInt(areaSel.value, 10) : null
+            })
+        })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+        .then(function (data) {
+            var bsModal = window.bootstrap && bootstrap.Modal.getInstance(modalEl);
+            bsModal && bsModal.hide();
+
+            var newAreaId = data.area_id ? String(data.area_id) : '';
+            var newCode   = data.area_code || '';
+            var newName   = data.area_name || '';
+
+            document.querySelectorAll('[data-change-area][data-cust-id="' + cid + '"]').forEach(function (el) {
+                el.dataset.custAreaId = newAreaId;
+                var variant = el.dataset.areaVariant || 'badge';
+                if (variant === 'profile') {
+                    var label = newCode ? (newCode + (newName ? ' — ' + newName : '')) : 'Set Area';
+                    el.innerHTML = '<i class="bi bi-map"></i> ' + label.replace(/[&<>"']/g, function (c) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                    });
+                } else {
+                    el.textContent = newCode || '+ Area';
+                    el.classList.toggle('opacity-75', !newCode);
+                }
+            });
+
+            if (window.showToast) {
+                window.showToast(newCode ? ('Area changed to ' + newCode + '.') : 'Customer area cleared.', 'success');
+            }
+
+            if (new URLSearchParams(window.location.search).get('area_id')) {
+                if (window.App) window.App.navigate(window.location.href, { push: false });
+                else window.location.reload();
+            }
+        })
+        .catch(function () {
+            alert('Failed to update customer area.');
         })
         .finally(function () {
             saveBtn.disabled = false;
