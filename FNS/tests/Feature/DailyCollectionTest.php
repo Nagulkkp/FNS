@@ -437,6 +437,8 @@ class DailyCollectionTest extends TestCase
             ->assertViewHas('ledgerRunningBalMap', fn ($m) => ($m[$txn->id] ?? null) === 12500.0)
             ->assertSee('data-bal-ledger="₹12,500.00"', false)
             ->assertSee('data-bal-all="₹25,000.00"', false)
-            ->assertSee('data-loan-id="all-opening"', false);
+            ->assertSee('data-loan-id="all-opening"', false)
+            ->assertSee('id="customerNewEntryBtn"', false)
+            ->assertSee('New Loan');
     }
 }

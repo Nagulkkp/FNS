@@ -246,7 +246,12 @@
             {{-- Loan accounts with repayment performance --}}
             <div class="card mb-3">
                 <div class="card-body">
-                    <h6 class="fw-bold mb-2"><i class="bi bi-cash-stack me-1"></i> Loans</h6>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-cash-stack me-1"></i> Loans</h6>
+                        <a href="{{ route('loans.create', ['customer_id' => $customer->id]) }}" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-plus-lg me-1"></i> New Loan
+                        </a>
+                    </div>
                     @if($loans->isNotEmpty())
                     <div class="summary-grid summary-grid--sm mb-3">
                         <x-summary-tile
@@ -356,6 +361,21 @@
             <div class="card">
                 <div class="card-body">
                     {{-- ── Ledger history header + loan filter tabs ── --}}
+                    @php
+                        $newEntryBaseUrl = route('transactions.create', [
+                            'type'        => 'payment',
+                            'customer_id' => $customer->id,
+                            'redirect_to' => route('customers.show', $customer),
+                        ]);
+                        $defaultNewEntryUrl = $defaultLoanId !== 'all'
+                            ? route('transactions.create', [
+                                'type'        => 'payment',
+                                'customer_id' => $customer->id,
+                                'ledger_id'   => $defaultLoanId,
+                                'redirect_to' => route('customers.show', $customer),
+                            ])
+                            : $newEntryBaseUrl;
+                    @endphp
                     <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
                         <h6 class="fw-bold mb-0 me-1">Ledger History</h6>
                         @if($loans->isNotEmpty())
@@ -375,6 +395,12 @@
                                 >All History</button>
                             </div>
                         @endif
+                        <a href="{{ $defaultNewEntryUrl }}"
+                           id="customerNewEntryBtn"
+                           data-base-url="{{ $newEntryBaseUrl }}"
+                           class="btn btn-brand btn-sm ms-auto">
+                            <i class="bi bi-plus-lg me-1"></i> New Entry
+                        </a>
                     </div>
 
                         {{-- Mobile App Passbook Timeline (< 768px, unconditional) --}}
@@ -656,6 +682,13 @@
                     mobileExpanded = mobExp;
                     applyToList('txn-table-body', 'card-list-mobile', loanId, tblExp, mobExp);
                     setActiveTabs(loanId);
+                    const newEntryBtn = document.getElementById('customerNewEntryBtn');
+                    if (newEntryBtn && newEntryBtn.dataset.baseUrl) {
+                        const base = newEntryBtn.dataset.baseUrl;
+                        newEntryBtn.href = (loanId && loanId !== 'all')
+                            ? base + (base.includes('?') ? '&' : '?') + 'ledger_id=' + encodeURIComponent(loanId)
+                            : base;
+                    }
                 }
 
                 // Tab clicks
