@@ -12,8 +12,9 @@ class UserController extends Controller
     public function index(Request $request)
     {
         $users = User::when($request->filled('search'), function ($q) use ($request) {
-            $q->where('name', 'like', "%{$request->search}%")
-                ->orWhere('email', 'like', "%{$request->search}%");
+            $search = trim($request->search);
+            $q->whereLike('name', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%");
         })->latest()->paginate(per_page())->withQueryString();
 
         return view('users.index', compact('users'));

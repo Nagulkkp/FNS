@@ -60,19 +60,31 @@
             </td>
             <td data-collect-cell class="coll-cell-collect" data-label="Collect Today">
                 @if($loan->status === 'active')
-                    <form class="collect-form d-flex gap-1" data-action="{{ route('collections.collect', $loan) }}">
+                    <form class="collect-form" data-action="{{ route('collections.collect', $loan) }}">
                         @csrf
-                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="{{ $placeholderInst }}">
-                        <button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>
+                        <div class="d-flex gap-1 align-items-center">
+                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="{{ $placeholderInst }}">
+                            <button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>
+                        </div>
+                        <div class="collect-subrow d-flex align-items-center justify-content-between gap-2 mt-1">
+                            @if($installment > 0)
+                                <button type="button" class="btn btn-link p-0 text-decoration-none text-muted quick-inst-btn"
+                                        style="font-size:.68rem"
+                                        data-amount="{{ number_format($installment, 2, '.', '') }}"
+                                        title="Tap to fill installment">
+                                    <i class="bi bi-lightning-charge text-warning"></i> Inst: {{ money($installment) }}
+                                </button>
+                            @else
+                                <span></span>
+                            @endif
+                            <input type="date" name="transaction_date"
+                                   value="{{ today()->toDateString() }}"
+                                   max="{{ today()->toDateString() }}"
+                                   class="form-control form-control-sm collect-date-input"
+                                   aria-label="Collection date"
+                                   title="Collection entry date">
+                        </div>
                     </form>
-                    @if($installment > 0)
-                        <button type="button" class="btn btn-link p-0 text-decoration-none text-muted quick-inst-btn"
-                                style="font-size:.68rem"
-                                data-amount="{{ number_format($installment, 2, '.', '') }}"
-                                title="Tap to fill installment">
-                            <i class="bi bi-lightning-charge text-warning"></i> Inst: {{ money($installment) }}
-                        </button>
-                    @endif
                 @else
                     <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $loan->customer_id, 'ledger_id' => $loan->id, 'redirect_to' => route('collections.index')]) }}"
                        class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:.7rem" title="Add extra entry on this loan">

@@ -99,6 +99,18 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-semibold mb-1" for="qcDateInput">3. Date</label>
+                        <div class="d-flex gap-2 align-items-center">
+                            <input type="date" name="transaction_date" id="qcDateInput"
+                                   value="{{ now()->toDateString() }}"
+                                   max="{{ now()->toDateString() }}"
+                                   class="form-control flex-grow-1" style="min-height:44px" required>
+                            <button type="button" id="qcTodayBtn" class="btn btn-brand btn-sm px-3" style="min-height:44px">Today</button>
+                            <button type="button" id="qcYesterdayBtn" class="btn btn-soft btn-sm px-3" style="min-height:44px">Yesterday</button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-semibold mb-1">Method</label>
                         <div class="d-flex gap-2">
                             @foreach(['cash' => 'Cash', 'upi' => 'UPI', 'bank' => 'Bank'] as $val => $lbl)

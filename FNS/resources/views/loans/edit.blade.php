@@ -14,7 +14,7 @@
             {{-- Read-only summary row --}}
             <div class="summary-grid summary-grid--sm mb-4">
                 <x-summary-tile :value="$loan->customer->name ?? '—'" label="Customer" tone="muted" icon="bi-person" />
-                <x-summary-tile :value="money($loan->total_amount)"  label="Loan Amount" tone="blue"    icon="bi-cash-stack" hint="Cannot be changed" />
+                <x-summary-tile :value="money($loan->total_amount)"  label="Loan Amount" tone="blue"    icon="bi-cash-stack" />
                 <x-summary-tile :value="money($loan->paid_amount)"   label="Collected"   tone="success" icon="bi-cash-coin" />
                 <x-summary-tile :value="money($loan->balance_amount)" label="Outstanding" :tone="$loan->balance_amount > 0.009 ? 'danger' : 'muted'" icon="bi-wallet2" />
             </div>
@@ -23,6 +23,20 @@
                 @csrf
                 @method('PUT')
                 <div class="row g-3">
+
+                    {{-- Loan amount --}}
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Loan Amount <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text">₹</span>
+                            <input type="number" step="0.01" min="0.01" name="loan_amount"
+                                   value="{{ old('loan_amount', $loan->total_amount > 0 ? number_format($loan->total_amount, 2, '.', '') : '') }}"
+                                   class="form-control @error('loan_amount') is-invalid @enderror"
+                                   placeholder="Enter loan amount" required>
+                        </div>
+                        @error('loan_amount') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                        <div class="form-text">Updating this recalculates outstanding balance &amp; status.</div>
+                    </div>
 
                     {{-- Principal amount --}}
                     <div class="col-md-4">

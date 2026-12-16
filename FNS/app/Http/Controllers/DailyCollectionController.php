@@ -40,25 +40,20 @@ class DailyCollectionController extends Controller
         $missingFilter    = in_array('missing', $selectedStatuses);
         $selectedStatuses = array_values(array_filter($selectedStatuses, fn ($s) => $s !== 'missing'));
 
-        // When searching by name/mobile/txn_no, always show all loan statuses so the
-        // customer is found regardless of whether their loans are active/completed/inactive.
         $hasNameSearch = $request->filled('customer')
             || $request->filled('mobile')
             || $request->filled('txn_no');
 
-        // Unless the user explicitly picks a status (or searches by name), restrict
-        // the grid to active in-progress loans. This keeps completed loans out of
-        // the way — they only clutter the daily collection workflow. Loans that
-        // received a collection *today* stay visible even if they just completed,
-        // so the collector can still see/verify (or undo) today's entry.
-        $explicitStatus = ! empty($selectedStatuses);
-        $defaultActive  = false;
+        // Default to active in-progress loans when no status parameter is sent
+        // (including initial load or direct search without a status filter).
+        // When the user explicitly selects a status (e.g. Active, Completed,
+        // Inactive, Missing, or "All Statuses" which sends status[]=), respect
+        // that selection even when searching.
+        $defaultActive = false;
 
-        if ($hasNameSearch) {
-            $selectedStatuses = [];
-        } elseif (! $explicitStatus) {
+        if (! $request->has('status')) {
             $selectedStatuses = ['active'];
-            $defaultActive    = true;
+            $defaultActive    = ! $hasNameSearch;
         }
 
         $todayStr    = today()->toDateString();
@@ -85,14 +80,14 @@ class DailyCollectionController extends Controller
             ->when($request->filled('from'), fn ($q) => $q->where('start_date', '>=', $request->from))
             ->when($request->filled('to'), fn ($q) => $q->where('start_date', '<', Carbon::parse($request->to)->addDay()->toDateString()))
             ->when($request->filled('due_date'), fn ($q) => $q->where('due_date', '>=', $request->due_date)->where('due_date', '<', Carbon::parse($request->due_date)->addDay()->toDateString()))
-            ->when($request->filled('txn_no'), fn ($q) => $q->where('ledger_no', 'like', '%' . $request->txn_no . '%'))
+            ->when($request->filled('txn_no'), fn ($q) => $q->whereLike('ledger_no', '%' . trim($request->txn_no) . '%'))
             ->when($request->filled('loan_min'), fn ($q) => $q->where('total_amount', '>=', $request->loan_min))
             ->when($request->filled('loan_max'), fn ($q) => $q->where('total_amount', '<=', $request->loan_max))
             ->when($request->filled('remaining_min'), fn ($q) => $q->where('balance_amount', '>=', $request->remaining_min))
             ->when($request->filled('remaining_max'), fn ($q) => $q->where('balance_amount', '<=', $request->remaining_max))
             ->when(! empty($selectedAreaIds), fn ($q) => $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $selectedAreaIds)))
-            ->when($request->filled('customer'), fn ($q) => $q->whereHas('customer', fn ($c) => $c->where('name', 'like', '%' . $request->customer . '%')))
-            ->when($request->filled('mobile'), fn ($q) => $q->whereHas('customer', fn ($c) => $c->where('phone', 'like', '%' . $request->mobile . '%')))
+            ->when($request->filled('customer'), fn ($q) => $q->whereHas('customer', fn ($c) => $c->whereLike('name', '%' . trim($request->customer) . '%')))
+            ->when($request->filled('mobile'), fn ($q) => $q->whereHas('customer', fn ($c) => $c->whereLike('phone', '%' . trim($request->mobile) . '%')))
             ->when($request->filled('collection_date'), fn ($q) => $q->whereHas('transactions', fn ($t) =>
                 $t->where('is_active', true)->where('transaction_type', 'payment')
                     ->where('transaction_date', '>=', $request->collection_date)
@@ -225,8 +220,11 @@ class DailyCollectionController extends Controller
             'collector_lng'    => ['nullable', 'numeric', 'min:-180', 'max:180'],
         ]);
 
-        $this->loanService->recordCollection($loan, $data);
+        $txn = $this->loanService->recordCollection($loan, $data);
         $loan->refresh();
+
+        $txnDate = $txn->transaction_date ? $txn->transaction_date->toDateString() : today()->toDateString();
+        $isToday = $txnDate === today()->toDateString();
 
         $rating = $this->ratingService->for($loan->customer);
 
@@ -239,9 +237,12 @@ class DailyCollectionController extends Controller
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
-                'ok'     => true,
-                'amount' => round((float) $data['amount'], 2),
-                'loan'   => [
+                'ok'               => true,
+                'amount'           => round((float) $data['amount'], 2),
+                'transaction_date' => $txnDate,
+                'date_label'       => Carbon::parse($txnDate)->format('d M Y'),
+                'is_today'         => $isToday,
+                'loan'             => [
                     'id'           => $loan->id,
                     'paid'         => (float) $loan->paid_amount,
                     'remaining'    => (float) $loan->balance_amount,
@@ -278,13 +279,14 @@ class DailyCollectionController extends Controller
             ->where('transaction_type', 'payment')
             ->whereDate('transaction_date', today())
             ->orderBy('id')
-            ->get(['id', 'amount', 'transaction_no', 'payment_method', 'created_at']);
+            ->get(['id', 'amount', 'transaction_no', 'transaction_date', 'payment_method', 'created_at']);
 
         return response()->json([
             'entries' => $entries->map(fn ($t) => [
                 'id'       => $t->id,
                 'amount'   => (float) $t->amount,
                 'no'       => $t->transaction_no,
+                'date'     => $t->transaction_date ? $t->transaction_date->toDateString() : today()->toDateString(),
                 'method'   => $t->payment_method,
                 'time'     => $t->created_at->format('h:i A'),
                 'edit_url' => route('transactions.edit', [
@@ -306,15 +308,25 @@ class DailyCollectionController extends Controller
         abort_unless($transaction->transaction_type === 'payment', 404);
 
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:99999999'],
+            'amount'           => ['required', 'numeric', 'min:0.01', 'max:99999999'],
+            'transaction_date' => ['nullable', 'date', 'before_or_equal:today'],
         ]);
+
+        $txnDate = ! empty($data['transaction_date'])
+            ? Carbon::parse($data['transaction_date'])->toDateString()
+            : $transaction->transaction_date->toDateString();
+
+        $collectedAt = $txnDate === $transaction->transaction_date->toDateString()
+            ? $transaction->collected_at
+            : ($txnDate === today()->toDateString() ? now() : Carbon::parse($txnDate)->setTimeFrom($transaction->collected_at ?? now()));
 
         $this->transactionService->update($transaction, [
             'ledger_id'        => $transaction->ledger_id,
             'transaction_type' => 'payment',
             'amount'           => $data['amount'],
             'payment_method'   => $transaction->payment_method ?? 'cash',
-            'transaction_date' => $transaction->transaction_date->toDateString(),
+            'transaction_date' => $txnDate,
+            'collected_at'     => $collectedAt,
             'note'             => $transaction->note,
         ]);
 
@@ -502,6 +514,7 @@ class DailyCollectionController extends Controller
             'transaction_type' => ['nullable', Rule::in(['payment', 'credit'])],
             'amount'           => ['required', 'numeric', 'min:0.01', 'max:99999999'],
             'payment_method'   => ['nullable', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
+            'transaction_date' => ['nullable', 'date', 'before_or_equal:today'],
             'note'             => ['nullable', 'string', 'max:500'],
             'collector_lat'    => ['nullable', 'numeric', 'min:-90', 'max:90'],
             'collector_lng'    => ['nullable', 'numeric', 'min:-180', 'max:180'],
@@ -509,6 +522,12 @@ class DailyCollectionController extends Controller
 
         $txnType  = $data['transaction_type'] ?? 'payment';
         $customer = Customer::findOrFail($data['customer_id']);
+        $txnDate  = ! empty($data['transaction_date'])
+            ? Carbon::parse($data['transaction_date'])->toDateString()
+            : now()->toDateString();
+        $collectedAt = $txnDate === now()->toDateString()
+            ? now()
+            : Carbon::parse($txnDate)->setTimeFrom(now());
 
         if ($txnType === 'credit') {
             $ledger = $this->ledgerService->primaryLedgerFor('customer', $customer->id);
@@ -517,8 +536,8 @@ class DailyCollectionController extends Controller
                 'transaction_type' => 'credit',
                 'amount'           => $data['amount'],
                 'payment_method'   => $data['payment_method'] ?? 'cash',
-                'transaction_date' => now()->toDateString(),
-                'collected_at'     => now(),
+                'transaction_date' => $txnDate,
+                'collected_at'     => $collectedAt,
                 'collector_lat'    => $data['collector_lat'] ?? null,
                 'collector_lng'    => $data['collector_lng'] ?? null,
                 'note'             => $data['note'] ?? null,
@@ -532,11 +551,13 @@ class DailyCollectionController extends Controller
 
             if ($activeLoan) {
                 $txn = $this->loanService->recordCollection($activeLoan, [
-                    'amount'         => $data['amount'],
-                    'payment_method' => $data['payment_method'] ?? 'cash',
-                    'note'           => $data['note'] ?? null,
-                    'collector_lat'  => $data['collector_lat'] ?? null,
-                    'collector_lng'  => $data['collector_lng'] ?? null,
+                    'amount'           => $data['amount'],
+                    'payment_method'   => $data['payment_method'] ?? 'cash',
+                    'transaction_date' => $txnDate,
+                    'collected_at'     => $collectedAt,
+                    'note'             => $data['note'] ?? null,
+                    'collector_lat'    => $data['collector_lat'] ?? null,
+                    'collector_lng'    => $data['collector_lng'] ?? null,
                 ]);
             } else {
                 $ledger = $this->ledgerService->primaryLedgerFor('customer', $customer->id);
@@ -545,8 +566,8 @@ class DailyCollectionController extends Controller
                     'transaction_type' => 'payment',
                     'amount'           => $data['amount'],
                     'payment_method'   => $data['payment_method'] ?? 'cash',
-                    'transaction_date' => now()->toDateString(),
-                    'collected_at'     => now(),
+                    'transaction_date' => $txnDate,
+                    'collected_at'     => $collectedAt,
                     'collector_lat'    => $data['collector_lat'] ?? null,
                     'collector_lng'    => $data['collector_lng'] ?? null,
                     'note'             => $data['note'] ?? null,

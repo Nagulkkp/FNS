@@ -68,6 +68,7 @@
             });
         }
         initSortableTables();
+        if (App.initSearchableSelects) App.initSearchableSelects();
         document.querySelectorAll('[data-toast-msg]:not([data-toast-shown])').forEach(function (el) {
             el.dataset.toastShown = '1';
             if (window.showToast) window.showToast(el.dataset.toastMsg, el.dataset.toastType || 'success');

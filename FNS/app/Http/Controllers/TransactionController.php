@@ -31,7 +31,7 @@ class TransactionController extends Controller
             ->when($request->filled('from'), fn ($q) => $q->where('transaction_date', '>=', $request->from))
             ->when($request->filled('to'), fn ($q) => $q->where('transaction_date', '<', \Carbon\Carbon::parse($request->to)->addDay()->toDateString()))
             ->when($request->filled('area_id'), fn ($q) => $q->whereHas('ledger.customer', fn ($c) => $c->where('area_id', $request->area_id)))
-            ->when($request->filled('search'), fn ($q) => $q->whereHas('ledger.customer', fn ($c) => $c->where('name', 'like', '%' . $request->search . '%')))
+            ->when($request->filled('search'), fn ($q) => $q->whereHas('ledger.customer', fn ($c) => $c->whereLike('name', '%' . trim($request->search) . '%')))
             ->latest('transaction_date')
             ->latest('id')
             ->paginate(per_page())

@@ -103,6 +103,7 @@
 {{-- Page scripts — re-executed by the PJAX layer after each swap. --}}
 <div id="app-page-scripts">@stack('scripts')</div>
 
+@include('layouts.partials.searchable-select')
 @include('layouts.partials.pjax')
 
 <script>
@@ -188,6 +189,11 @@
     var qcSelectedMeta = document.getElementById('qcSelectedMeta');
     var qcChangeCustBtn= document.getElementById('qcChangeCustBtn');
     var qcAmountInput  = document.getElementById('qcAmountInput');
+    var qcDateInput    = document.getElementById('qcDateInput');
+    var qcTodayBtn     = document.getElementById('qcTodayBtn');
+    var qcYesterdayBtn = document.getElementById('qcYesterdayBtn');
+    var qcTodayIso     = @json(now()->toDateString());
+    var qcYesterdayIso = @json(now()->subDay()->toDateString());
     var qcUseSuggested = document.getElementById('qcUseSuggestedBtn');
     var qcSubmitBtn    = document.getElementById('qcSubmitBtn');
     var qcLat          = document.getElementById('qcLat');
@@ -220,11 +226,31 @@
         });
     });
 
+    function updateQcDateButtons() {
+        if (!qcDateInput) return;
+        var v = qcDateInput.value || qcTodayIso;
+        if (qcTodayBtn)     qcTodayBtn.className     = 'btn btn-sm px-3 ' + (v === qcTodayIso ? 'btn-brand' : 'btn-soft');
+        if (qcYesterdayBtn) qcYesterdayBtn.className = 'btn btn-sm px-3 ' + (v === qcYesterdayIso ? 'btn-brand' : 'btn-soft');
+    }
+
+    qcDateInput && qcDateInput.addEventListener('change', function () {
+        if (!qcDateInput.value || qcDateInput.value > qcTodayIso) qcDateInput.value = qcTodayIso;
+        updateQcDateButtons();
+    });
+    qcTodayBtn && qcTodayBtn.addEventListener('click', function () {
+        if (qcDateInput) { qcDateInput.value = qcTodayIso; updateQcDateButtons(); }
+    });
+    qcYesterdayBtn && qcYesterdayBtn.addEventListener('click', function () {
+        if (qcDateInput) { qcDateInput.value = qcYesterdayIso; updateQcDateButtons(); }
+    });
+
     function resetQuickCollect() {
         qcForm.classList.remove('d-none');
         qcSuccessView.classList.add('d-none');
         qcCustomerId.value = '';
         qcAmountInput.value = '';
+        if (qcDateInput) qcDateInput.value = qcTodayIso;
+        updateQcDateButtons();
         qcSelectedBadge.classList.add('d-none');
         qcCustomerList.classList.remove('d-none');
         qcUseSuggested.classList.add('d-none');

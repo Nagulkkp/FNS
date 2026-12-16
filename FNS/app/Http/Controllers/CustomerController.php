@@ -750,13 +750,13 @@ class CustomerController extends Controller
             ]);
 
         if ($request->filled('name')) {
-            $query->where('name', 'like', '%' . $request->name . '%');
+            $query->whereLike('name', '%' . trim($request->name) . '%');
         }
         if ($request->filled('mobile')) {
-            $query->where('phone', 'like', '%' . $request->mobile . '%');
+            $query->whereLike('phone', '%' . trim($request->mobile) . '%');
         }
         if ($request->filled('referred_by')) {
-            $query->where('referred_by', 'like', '%' . $request->referred_by . '%');
+            $query->whereLike('referred_by', '%' . trim($request->referred_by) . '%');
         }
         if ($request->filled('area_id')) {
             $query->where('area_id', $request->area_id);

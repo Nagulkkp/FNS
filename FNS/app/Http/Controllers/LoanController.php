@@ -91,6 +91,7 @@ class LoanController extends Controller
         abort_unless($loan->is_loan, 404);
 
         $data = $request->validate([
+            'loan_amount'      => ['required', 'numeric', 'min:0.01', 'max:99999999'],
             'principal_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'start_date'       => ['required', 'date'],
             'period_days'      => ['required', 'integer', 'min:1', 'max:1000'],
@@ -98,17 +99,7 @@ class LoanController extends Controller
             'remarks'          => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $start   = Carbon::parse($data['start_date']);
-        $dueDate = $start->copy()->addDays((int) $data['period_days']);
-
-        $loan->update([
-            'principal_amount' => $data['principal_amount'] ?: null,
-            'start_date'       => $start->toDateString(),
-            'due_date'         => $dueDate->toDateString(),
-            'period_days'      => (int) $data['period_days'],
-            'collection_type'  => $data['collection_type'],
-            'remarks'          => $data['remarks'] ?? $loan->remarks,
-        ]);
+        $this->loanService->updateDetails($loan, $data);
 
         return redirect()->route('customers.show', $loan->customer_id)
             ->with('success', "Loan {$loan->ledger_no} updated.");

@@ -152,4 +152,266 @@ class DailyCollectionTest extends TestCase
             ->assertSee('placeholder="625"', false)
             ->assertSee('placeholder="1875"', false);
     }
+
+    public function test_collections_search_respects_status_filter_and_is_case_insensitive(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $loanService = app(\App\Services\LoanService::class);
+
+        $cust = Customer::factory()->create([
+            'name'               => 'Meena Alakesan VV Fns',
+            'has_missing_amount' => false,
+        ]);
+
+        // Completed loan (paid yesterday so it is not kept by today's collection rule)
+        $completedLoan = $loanService->create($cust, [
+            'amount'          => 5000,
+            'collection_type' => 'weekly',
+            'start_date'      => now()->subDays(10)->toDateString(),
+        ]);
+        $loanService->recordCollection($completedLoan, [
+            'amount'           => 5000,
+            'transaction_date' => now()->subDay()->toDateString(),
+        ]);
+        $this->assertSame('completed', $completedLoan->fresh()->status);
+
+        // Active loan
+        $activeLoan = $loanService->create($cust, [
+            'amount'          => 12500,
+            'collection_type' => 'weekly',
+            'start_date'      => now()->subDays(5)->toDateString(),
+        ]);
+        $this->assertSame('active', $activeLoan->fresh()->status);
+
+        // 1. Default page load: only active loan appears
+        $this->actingAs($admin)
+            ->get(route('collections.index'))
+            ->assertOk()
+            ->assertSee($activeLoan->ledger_no)
+            ->assertDontSee($completedLoan->ledger_no);
+
+        // 2. Name search with default/active status & mixed case: only active loan appears
+        $this->actingAs($admin)
+            ->getJson(route('collections.index', ['customer' => 'ALAKESAN', 'status' => ['active']]))
+            ->assertOk()
+            ->assertJsonPath('totalCount', 1)
+            ->assertSee($activeLoan->ledger_no)
+            ->assertDontSee($completedLoan->ledger_no);
+
+        // 3. Name search without status param (lowercase): defaults to active only
+        $this->actingAs($admin)
+            ->getJson(route('collections.index', ['customer' => 'alakesan']))
+            ->assertOk()
+            ->assertJsonPath('totalCount', 1)
+            ->assertSee($activeLoan->ledger_no)
+            ->assertDontSee($completedLoan->ledger_no);
+
+        // 4. Name search with Completed status filter: only completed loan appears
+        $this->actingAs($admin)
+            ->getJson(route('collections.index', ['customer' => 'alakesan', 'status' => ['completed']]))
+            ->assertOk()
+            ->assertJsonPath('totalCount', 1)
+            ->assertSee($completedLoan->ledger_no)
+            ->assertDontSee($activeLoan->ledger_no);
+
+        // 5. Name search with All Statuses (status[]=): both active and completed appear
+        $this->actingAs($admin)
+            ->getJson(route('collections.index', ['customer' => 'aLaKeSaN', 'status' => ['']]))
+            ->assertOk()
+            ->assertJsonPath('totalCount', 2)
+            ->assertSee($activeLoan->ledger_no)
+            ->assertSee($completedLoan->ledger_no);
+
+        // 6. Verify PostgreSQL grammar compiles case-insensitive whereLike as ILIKE
+        $pgGrammar = new \Illuminate\Database\Query\Grammars\PostgresGrammar(
+            \Illuminate\Support\Facades\DB::connection()
+        );
+        $pgSql = (new \Illuminate\Database\Query\Builder(
+            \Illuminate\Support\Facades\DB::connection(),
+            $pgGrammar
+        ))->from('customers')->whereLike('name', '%alakesan%')->toSql();
+        $this->assertStringContainsString('ilike', strtolower($pgSql));
+    }
+
+    public function test_collections_and_quick_collect_support_custom_past_entry_date(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $loanService = app(\App\Services\LoanService::class);
+        $cust = Customer::factory()->create(['has_missing_amount' => false]);
+
+        $loan = $loanService->create($cust, [
+            'amount'          => 5000,
+            'collection_type' => 'weekly',
+            'start_date'      => now()->subDays(10)->toDateString(),
+        ]);
+
+        $yesterday = now()->subDay()->toDateString();
+
+        // 1. Daily collection index renders global & row date inputs + searchable select enhancer
+        $this->actingAs($admin)
+            ->get(route('collections.index'))
+            ->assertOk()
+            ->assertSee('id="dcGlobalEntryDate"', false)
+            ->assertSee('name="transaction_date"', false)
+            ->assertSee('id="qcDateInput"', false)
+            ->assertSee('initSearchableSelects', false);
+
+        // 2. Inline collection recorded for yesterday returns is_today=false and stores yesterday's date
+        $res = $this->actingAs($admin)
+            ->postJson(route('collections.collect', $loan), [
+                'amount'           => 500,
+                'transaction_date' => $yesterday,
+            ]);
+
+        $res->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('is_today', false)
+            ->assertJsonPath('transaction_date', $yesterday)
+            ->assertJsonPath('today.count', 0)
+            ->assertJsonPath('loan.remaining', 4500);
+
+        $txn1 = Transaction::where('ledger_id', $loan->id)
+            ->where('transaction_type', 'payment')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame($yesterday, $txn1->transaction_date->toDateString());
+        $this->assertSame($yesterday, $txn1->collected_at->toDateString());
+
+        // 3. Quick Collect recorded for yesterday also stores yesterday's date
+        $qcRes = $this->actingAs($admin)
+            ->postJson(route('collections.quick-collect'), [
+                'customer_id'      => $cust->id,
+                'transaction_type' => 'payment',
+                'amount'           => 500,
+                'payment_method'   => 'cash',
+                'transaction_date' => $yesterday,
+            ]);
+
+        $qcRes->assertOk()->assertJsonPath('ok', true);
+        $txn2 = Transaction::where('ledger_id', $loan->id)
+            ->where('transaction_type', 'payment')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame($yesterday, $txn2->transaction_date->toDateString());
+        $this->assertSame(4000.0, (float) $loan->fresh()->balance_amount);
+
+        // 4. Inline entry update can move today's entry to yesterday
+        $todayRes = $this->actingAs($admin)
+            ->postJson(route('collections.collect', $loan), [
+                'amount'           => 250,
+                'transaction_date' => now()->toDateString(),
+            ])
+            ->assertOk()
+            ->assertJsonPath('is_today', true)
+            ->assertJsonPath('today.count', 1);
+
+        $todayTxn = Transaction::where('ledger_id', $loan->id)
+            ->where('transaction_type', 'payment')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->actingAs($admin)
+            ->patchJson(route('collections.update-entry', $todayTxn), [
+                'amount'           => 300,
+                'transaction_date' => $yesterday,
+            ])
+            ->assertOk()
+            ->assertJsonPath('today.count', 0)
+            ->assertJsonPath('loan.remaining', 3700);
+
+        $this->assertSame($yesterday, $todayTxn->fresh()->transaction_date->toDateString());
+
+        // 5. Future dates are rejected
+        $this->actingAs($admin)
+            ->post(route('collections.collect', $loan), [
+                'amount'           => 100,
+                'transaction_date' => now()->addDay()->toDateString(),
+            ])
+            ->assertSessionHasErrors('transaction_date');
+    }
+
+    public function test_loan_amount_can_be_edited_and_recalculates_balances(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $loanService = app(\App\Services\LoanService::class);
+        $cust = Customer::factory()->create(['opening_balance' => 0]);
+
+        $loan = $loanService->create($cust, [
+            'amount'          => 10000,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+            'start_date'      => now()->subDays(5)->toDateString(),
+        ]);
+
+        $loanService->recordCollection($loan, ['amount' => 3000]);
+
+        // Edit page shows editable loan_amount field without "Cannot be changed"
+        $this->actingAs($admin)
+            ->get(route('loans.edit', $loan))
+            ->assertOk()
+            ->assertSee('name="loan_amount"', false)
+            ->assertDontSee('Cannot be changed');
+
+        // 1. Increase loan amount from 10000 to 12500
+        $this->actingAs($admin)
+            ->put(route('loans.update', $loan), [
+                'loan_amount'      => 12500,
+                'principal_amount' => 10000,
+                'collection_type'  => 'weekly',
+                'period_days'      => 70,
+                'start_date'       => now()->subDays(5)->toDateString(),
+                'remarks'          => 'Updated amount',
+            ])
+            ->assertRedirect(route('customers.show', $cust));
+
+        $loan->refresh();
+        $this->assertSame(12500.0, (float) $loan->total_amount);
+        $this->assertSame(3000.0, (float) $loan->paid_amount);
+        $this->assertSame(9500.0, (float) $loan->balance_amount);
+        $this->assertSame('active', $loan->status);
+        $this->assertSame(9500.0, (float) $cust->fresh()->current_balance);
+
+        // 2. Reduce loan amount to equal paid amount (3000) -> auto-completes loan
+        $this->actingAs($admin)
+            ->put(route('loans.update', $loan), [
+                'loan_amount'     => 3000,
+                'collection_type' => 'weekly',
+                'period_days'     => 70,
+                'start_date'      => now()->subDays(5)->toDateString(),
+            ])
+            ->assertRedirect(route('customers.show', $cust));
+
+        $loan->refresh();
+        $this->assertSame(3000.0, (float) $loan->total_amount);
+        $this->assertSame(0.0, (float) $loan->balance_amount);
+        $this->assertSame('completed', $loan->status);
+        $this->assertSame(0.0, (float) $cust->fresh()->current_balance);
+
+        // 3. Loan with 0 credit transactions (e.g. missing disbursal) gets credit created on edit
+        $zeroLoan = app(\App\Services\LedgerService::class)->create([
+            'ledger_type'     => 'customer',
+            'customer_id'     => $cust->id,
+            'is_loan'         => true,
+            'collection_type' => 'daily',
+            'period_days'     => 100,
+            'start_date'      => now()->toDateString(),
+            'due_date'        => now()->addDays(100)->toDateString(),
+            'status'          => 'active',
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('loans.update', $zeroLoan), [
+                'loan_amount'      => 11875,
+                'principal_amount' => 9500,
+                'collection_type'  => 'daily',
+                'period_days'      => 100,
+                'start_date'       => now()->toDateString(),
+            ])
+            ->assertRedirect(route('customers.show', $cust));
+
+        $zeroLoan->refresh();
+        $this->assertSame(11875.0, (float) $zeroLoan->total_amount);
+        $this->assertSame(11875.0, (float) $zeroLoan->balance_amount);
+        $this->assertSame(11875.0, (float) $cust->fresh()->current_balance);
+    }
 }

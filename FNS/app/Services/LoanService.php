@@ -75,17 +75,96 @@ class LoanService
      */
     public function recordCollection(Ledger $loan, array $data): Transaction
     {
+        $txnDate = ! empty($data['transaction_date'])
+            ? Carbon::parse($data['transaction_date'])->toDateString()
+            : now()->toDateString();
+
+        $collectedAt = $data['collected_at'] ?? (
+            $txnDate === now()->toDateString()
+                ? now()
+                : Carbon::parse($txnDate)->setTimeFrom(now())
+        );
+
         return $this->transactionService->record([
             'ledger_id'        => $loan->id,
             'transaction_type' => 'payment',
             'amount'           => $data['amount'],
             'payment_method'   => $data['payment_method'] ?? 'cash',
-            'transaction_date' => $data['transaction_date'] ?? now()->toDateString(),
-            'collected_at'     => $data['collected_at'] ?? now(),
+            'transaction_date' => $txnDate,
+            'collected_at'     => $collectedAt,
             'collector_lat'    => $data['collector_lat'] ?? null,
             'collector_lng'    => $data['collector_lng'] ?? null,
             'note'             => $data['note'] ?? null,
         ]);
+    }
+
+    /**
+     * Update loan details and (when changed) adjust the loan's disbursal credit
+     * atomically so total_amount, balance_amount, status, and party balance stay in sync.
+     */
+    public function updateDetails(Ledger $loan, array $data): Ledger
+    {
+        return DB::transaction(function () use ($loan, $data) {
+            $start   = Carbon::parse($data['start_date']);
+            $dueDate = $start->copy()->addDays((int) $data['period_days']);
+
+            $loan->update([
+                'principal_amount' => ! empty($data['principal_amount']) ? $data['principal_amount'] : null,
+                'start_date'       => $start->toDateString(),
+                'due_date'         => $dueDate->toDateString(),
+                'period_days'      => (int) $data['period_days'],
+                'collection_type'  => $data['collection_type'],
+                'remarks'          => $data['remarks'] ?? $loan->remarks,
+            ]);
+
+            if (array_key_exists('loan_amount', $data) && $data['loan_amount'] !== null) {
+                $newAmount     = round((float) $data['loan_amount'], 2);
+                $currentAmount = round((float) $loan->total_amount, 2);
+
+                if (abs($newAmount - $currentAmount) > 0.001) {
+                    $credits = Transaction::where('ledger_id', $loan->id)
+                        ->where('is_active', true)
+                        ->where('transaction_type', 'credit')
+                        ->orderBy('id')
+                        ->get();
+
+                    if ($credits->isEmpty()) {
+                        $this->transactionService->record([
+                            'ledger_id'        => $loan->id,
+                            'transaction_type' => 'credit',
+                            'amount'           => $newAmount,
+                            'payment_method'   => 'cash',
+                            'transaction_date' => $start->toDateString(),
+                            'collected_at'     => $start->isToday() ? now() : $start->copy()->setTimeFrom(now()),
+                            'note'             => $loan->remarks,
+                        ]);
+                    } elseif ($credits->count() === 1) {
+                        $this->transactionService->update($credits->first(), [
+                            'amount' => $newAmount,
+                        ]);
+                    } else {
+                        $primaryCredit = $credits->first();
+                        $otherCredits  = $credits->slice(1);
+                        $otherSum      = round((float) $otherCredits->sum('amount'), 2);
+
+                        if ($newAmount > $otherSum) {
+                            $this->transactionService->update($primaryCredit, [
+                                'amount' => round($newAmount - $otherSum, 2),
+                            ]);
+                        } else {
+                            foreach ($otherCredits as $extra) {
+                                $extra->update(['is_active' => false]);
+                            }
+                            $this->transactionService->update($primaryCredit, [
+                                'amount' => $newAmount,
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            return $loan->fresh();
+        });
     }
 
     public function markCompleted(Ledger $loan): void

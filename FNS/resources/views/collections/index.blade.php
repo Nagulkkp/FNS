@@ -96,15 +96,12 @@
                 @endforeach
             </select>
 
-            <select name="status[]" class="form-select @if($hasNameSearch) border-brand @endif"
-                    title="{{ $hasNameSearch ? 'Showing all statuses — name search active' : '' }}">
-                <option value="">{{ $hasNameSearch ? 'All Statuses' : 'Any Status' }}</option>
+            <select name="status[]" class="form-select">
+                <option value="" @selected(empty($selectedStatuses) && ! $missingFilter)>All Statuses</option>
                 @foreach(['active'=>'Active','completed'=>'Completed','inactive'=>'Inactive'] as $val=>$lbl)
-                    <option value="{{ $val }}" @selected(!$hasNameSearch && in_array($val, $selectedStatuses))>{{ $lbl }}</option>
+                    <option value="{{ $val }}" @selected(in_array($val, $selectedStatuses))>{{ $lbl }}</option>
                 @endforeach
-                <option value="missing" @selected(!$hasNameSearch && $missingFilter)>
-                    <i class="bi bi-exclamation-triangle-fill"></i> Missing
-                </option>
+                <option value="missing" @selected($missingFilter)>Missing</option>
             </select>
 
             <select name="collection_type[]" class="form-select">
@@ -166,6 +163,20 @@
         <span class="small text-muted tabular-nums">
             Showing <strong id="visibleRowCount">0</strong> of <strong id="totalRowCount">0</strong> loans
         </span>
+        <div class="d-flex align-items-center gap-2 flex-wrap dc-entry-date-bar" id="dcEntryDateBar">
+            <label for="dcGlobalEntryDate" class="small fw-semibold text-muted mb-0 d-flex align-items-center gap-1" style="white-space:nowrap">
+                <i class="bi bi-calendar-event text-brand"></i> Entry Date:
+            </label>
+            <input type="date" id="dcGlobalEntryDate"
+                   value="{{ today()->toDateString() }}"
+                   max="{{ today()->toDateString() }}"
+                   class="form-control form-control-sm dc-entry-date-input"
+                   aria-label="Global collection entry date">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Quick entry date">
+                <button type="button" class="btn btn-brand" id="dcDateTodayBtn">Today</button>
+                <button type="button" class="btn btn-soft" id="dcDateYesterdayBtn">Yesterday</button>
+            </div>
+        </div>
         <div class="d-none d-lg-flex align-items-center gap-2 period-summary-pill tabular-nums">
             <span>Today Progress: <strong>{{ $dcTodayPct }}%</strong> ({{ money($summary['todays_collection']) }} collected · {{ money($summary['todays_remaining']) }} left)</span>
             <div class="mini-progress" style="width:90px;margin:0"><div class="mini-progress__fill" style="width:{{ $dcTodayPct }}%"></div></div>
@@ -305,8 +316,35 @@
     .grand-total-label { color: var(--muted); }
 
     /* ── Collect column + input ─────────────────────────────────── */
-    .collect-th { min-width: 145px; }
-    .collect-input { min-width: 82px; width: 88px; }
+    .collect-th { min-width: 215px; }
+    .collect-input { min-width: 82px; flex: 1 1 auto; }
+    .collect-date-input {
+        width: 118px;
+        height: 24px;
+        min-height: 24px;
+        padding: .1rem .35rem;
+        font-size: .7rem;
+        color: #475569;
+        background: #f8fafc;
+        border-color: #e2e8f0;
+    }
+    .collect-date-input.is-backdated {
+        background: #fffbeb;
+        border-color: #f59e0b;
+        color: #92400e;
+        font-weight: 600;
+    }
+    .dc-entry-date-bar {
+        padding: .25rem .55rem;
+        border-radius: .6rem;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+    }
+    .dc-entry-date-bar.is-backdated {
+        background: #fffbeb;
+        border-color: #f59e0b;
+    }
+    .dc-entry-date-input { max-width: 142px; }
     .collect-form.is-saving { opacity: .5; pointer-events: none; }
 
     /* ── Row animations ──────────────────────────────────────────── */
@@ -505,6 +543,16 @@
             min-width: 44px;
             min-height: 38px;
         }
+        .collection-table tbody tr[data-loan] .collect-date-input {
+            width: auto;
+            max-width: 152px;
+            height: 34px;
+            min-height: 34px;
+            font-size: 14px;
+            padding: .2rem .45rem;
+        }
+        .dc-entry-date-bar { width: 100%; justify-content: space-between; }
+        .dc-entry-date-input { flex: 1 1 140px; max-width: none; min-height: 38px !important; font-size: 15px !important; }
         .collection-table tbody tr[data-loan] > td.coll-cell-collect .today-badge {
             font-size: .68rem;
             padding: .22rem .5rem;
@@ -813,20 +861,86 @@
         setGpsUi('off');
     }
 
+    // ── Global Entry Date bar (syncs all non-overridden row dates) ──
+    var todayIso = @json(today()->toDateString());
+    var yesterdayIso = @json(today()->subDay()->toDateString());
+    var globalDateInput = document.getElementById('dcGlobalEntryDate');
+    var entryDateBar = document.getElementById('dcEntryDateBar');
+    var todayPresetBtn = document.getElementById('dcDateTodayBtn');
+    var yesterdayPresetBtn = document.getElementById('dcDateYesterdayBtn');
+
+    function updateEntryDateChrome() {
+        if (!globalDateInput) return;
+        var val = globalDateInput.value || todayIso;
+        var isBackdated = val !== todayIso;
+        entryDateBar && entryDateBar.classList.toggle('is-backdated', isBackdated);
+        if (todayPresetBtn) {
+            todayPresetBtn.className = 'btn ' + (val === todayIso ? 'btn-brand' : 'btn-soft');
+        }
+        if (yesterdayPresetBtn) {
+            yesterdayPresetBtn.className = 'btn ' + (val === yesterdayIso ? 'btn-brand' : 'btn-soft');
+        }
+    }
+
+    function syncRowDatesFromGlobal(forceAll) {
+        if (!globalDateInput) return;
+        var val = globalDateInput.value || todayIso;
+        document.querySelectorAll('.collect-date-input').forEach(function (inp) {
+            if (forceAll || !inp.dataset.manualDate) {
+                inp.value = val;
+            }
+            inp.classList.toggle('is-backdated', (inp.value || todayIso) !== todayIso);
+        });
+        updateEntryDateChrome();
+    }
+
+    globalDateInput && globalDateInput.addEventListener('change', function () {
+        if (!globalDateInput.value || globalDateInput.value > todayIso) {
+            globalDateInput.value = todayIso;
+        }
+        syncRowDatesFromGlobal(true);
+    });
+    todayPresetBtn && todayPresetBtn.addEventListener('click', function () {
+        if (!globalDateInput) return;
+        globalDateInput.value = todayIso;
+        syncRowDatesFromGlobal(true);
+    });
+    yesterdayPresetBtn && yesterdayPresetBtn.addEventListener('click', function () {
+        if (!globalDateInput) return;
+        globalDateInput.value = yesterdayIso;
+        syncRowDatesFromGlobal(true);
+    });
+    updateEntryDateChrome();
+
     // ── Inline collection forms ───────────────────────────────────
     function initCollectForms() {
+        document.querySelectorAll('.collect-date-input:not([data-date-bound])').forEach(function (inp) {
+            inp.dataset.dateBound = '1';
+            inp.addEventListener('change', function () {
+                if (!inp.value || inp.value > todayIso) {
+                    inp.value = todayIso;
+                }
+                inp.dataset.manualDate = '1';
+                inp.classList.toggle('is-backdated', inp.value !== todayIso);
+            });
+        });
+
         document.querySelectorAll('.collect-form:not([data-collect-bound])').forEach(function (form) {
             form.dataset.collectBound = '1';
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
-                var input  = form.querySelector('.collect-input');
-                var amount = parseFloat(input.value);
+                var input     = form.querySelector('.collect-input');
+                var dateInput = form.querySelector('.collect-date-input');
+                var amount    = parseFloat(input.value);
                 if (!amount || amount <= 0) { input.focus(); return; }
+
+                var txnDate = (dateInput && dateInput.value) ? dateInput.value : (globalDateInput && globalDateInput.value ? globalDateInput.value : todayIso);
 
                 form.classList.add('is-saving');
                 var body = new FormData();
                 body.append('amount', amount);
                 body.append('payment_method', 'cash');
+                body.append('transaction_date', txnDate);
                 if (collectorCoords) {
                     body.append('collector_lat', collectorCoords.lat);
                     body.append('collector_lng', collectorCoords.lng);
@@ -860,8 +974,10 @@
                     // Update summary tiles
                     setMoney(tiles.collected,   parseMoney(tiles.collected)   + data.amount);
                     setMoney(tiles.outstanding, Math.max(0, parseMoney(tiles.outstanding) - data.amount));
-                    setMoney(tiles.today,       parseMoney(tiles.today)       + data.amount);
-                    setMoney(tiles.todayRem,    Math.max(0, parseMoney(tiles.todayRem)    - data.amount));
+                    if (data.is_today) {
+                        setMoney(tiles.today,    parseMoney(tiles.today)    + data.amount);
+                        setMoney(tiles.todayRem, Math.max(0, parseMoney(tiles.todayRem) - data.amount));
+                    }
 
                     // Update grand total paid / remaining
                     gtPaid      = document.querySelector('.grand-total-paid');
@@ -890,7 +1006,7 @@
                         if (newCount > 1)      row.classList.add('has-multiple-entries');
                         else if (newCount > 0) row.classList.add('has-today-entry');
                         var badge = row.querySelector('[data-today-badge]');
-                        if (badge) {
+                        if (badge && newCount > 0) {
                             badge.className = 'today-badge ' + (newCount > 1 ? 'today-badge--warn' : 'today-badge--ok');
                             badge.innerHTML = (newCount > 1
                                 ? '<i class="bi bi-exclamation-triangle-fill"></i><span>' + newCount + '× today</span>'
@@ -901,7 +1017,10 @@
 
                     row.classList.add('row-flash');
                     setTimeout(function () { row.classList.remove('row-flash'); }, 1000);
-                    if (window.showToast) window.showToast('Collected ' + money(data.amount) + (data.loan.completed ? ' · Loan completed!' : ''), 'success');
+                    if (window.showToast) {
+                        var dateNote = data.is_today ? '' : ' (' + (data.date_label || txnDate) + ')';
+                        window.showToast('Collected ' + money(data.amount) + dateNote + (data.loan.completed ? ' · Loan completed!' : ''), 'success');
+                    }
                 })
                 .catch(function () { alert('Failed to record collection. Please try again.'); })
                 .finally(function () { form.classList.remove('is-saving'); });
@@ -966,6 +1085,7 @@
             // Re-init dynamic behaviors for new rows
             initAreaToggles();
             initCollectForms();
+            syncRowDatesFromGlobal(false);
             updateCounts();
         })
         .catch(function () { collTbody.style.opacity = ''; });
@@ -1028,8 +1148,12 @@
                  + '<button type="button" class="btn btn-outline-danger btn-sm px-2 coll-entry-del" title="Delete"><i class="bi bi-trash3"></i></button>'
                  + '</div>';
         }
-        function entryEditInner(amount) {
-            return '<input type="number" step="0.01" min="0.01" class="form-control form-control-sm coll-entry-input" value="' + amount + '">'
+        function entryEditInner(amount, dateVal) {
+            var d = dateVal || todayIso;
+            return '<div class="d-flex flex-column gap-1 flex-grow-1">'
+                 + '<input type="number" step="0.01" min="0.01" class="form-control form-control-sm coll-entry-input" value="' + amount + '">'
+                 + '<input type="date" max="' + todayIso + '" class="form-control form-control-sm coll-entry-date" value="' + d + '">'
+                 + '</div>'
                  + '<div class="coll-entry__acts">'
                  + '<button type="button" class="btn btn-success btn-sm px-2 coll-entry-save" title="Save"><i class="bi bi-check-lg"></i></button>'
                  + '<button type="button" class="btn btn-soft btn-sm px-2 coll-entry-cancel" title="Cancel"><i class="bi bi-x-lg"></i></button>'
@@ -1042,6 +1166,7 @@
             }
             body.innerHTML = entries.map(function (e) {
                 return '<div class="coll-entry" data-entry-id="' + e.id + '" data-entry-amt="' + e.amount + '"'
+                     + ' data-entry-date="' + (e.date || todayIso) + '"'
                      + ' data-entry-no="' + e.no + '" data-entry-time="' + e.time + '">'
                      + entryDisplayInner(e.amount, e.no, e.time) + '</div>';
             }).join('');
@@ -1092,14 +1217,22 @@
             if (data.loan.active && cell && !cell.querySelector('.collect-form')) {
                 var dash = cell.querySelector('.text-muted.small');
                 if (dash) dash.remove();
+                var activeDate = (globalDateInput && globalDateInput.value) ? globalDateInput.value : todayIso;
                 var form = document.createElement('form');
-                form.className = 'collect-form d-flex gap-1';
+                form.className = 'collect-form';
                 form.dataset.action = collBase + '/' + data.loan.id + '/collect';
                 form.innerHTML = '<input type="hidden" name="_token" value="' + csrf + '">'
+                    + '<div class="d-flex gap-1 align-items-center">'
                     + '<input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="0.00">'
-                    + '<button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>';
+                    + '<button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>'
+                    + '</div>'
+                    + '<div class="collect-subrow d-flex align-items-center justify-content-between gap-2 mt-1">'
+                    + '<span></span>'
+                    + '<input type="date" name="transaction_date" value="' + activeDate + '" max="' + todayIso + '" class="form-control form-control-sm collect-date-input" title="Collection entry date">'
+                    + '</div>';
                 cell.insertBefore(form, cell.firstChild);
                 initCollectForms();
+                syncRowDatesFromGlobal(false);
             } else if (data.loan.completed && cell) {
                 var cform = cell.querySelector('.collect-form');
                 if (cform) {
@@ -1196,7 +1329,7 @@
             // ── Enter edit mode ──
             if (e.target.closest('.coll-entry-edit')) {
                 entryEl.classList.add('coll-entry--editing');
-                entryEl.innerHTML = entryEditInner(entryEl.dataset.entryAmt);
+                entryEl.innerHTML = entryEditInner(entryEl.dataset.entryAmt, entryEl.dataset.entryDate);
                 var inp = entryEl.querySelector('.coll-entry-input');
                 if (inp) { inp.focus(); inp.select(); }
                 positionPop(currentBadge);
@@ -1213,17 +1346,21 @@
 
             // ── Save edit ──
             if (e.target.closest('.coll-entry-save')) {
-                var saveBtn = e.target.closest('.coll-entry-save');
-                var input   = entryEl.querySelector('.coll-entry-input');
-                var newAmt  = parseFloat(input.value);
+                var saveBtn  = e.target.closest('.coll-entry-save');
+                var input    = entryEl.querySelector('.coll-entry-input');
+                var dateInp  = entryEl.querySelector('.coll-entry-date');
+                var newAmt   = parseFloat(input.value);
+                var newDate  = (dateInp && dateInp.value) ? dateInp.value : (entryEl.dataset.entryDate || todayIso);
                 if (!newAmt || newAmt <= 0) { input.focus(); return; }
-                var oldAmt  = parseFloat(entryEl.dataset.entryAmt) || 0;
+                var oldAmt   = parseFloat(entryEl.dataset.entryAmt) || 0;
+                var movedOffToday = newDate !== todayIso;
                 var wasCompleted = rowIsCompleted();
                 saveBtn.disabled = true;
 
                 var fd = new FormData();
                 fd.append('_method', 'PATCH');
                 fd.append('amount', newAmt);
+                fd.append('transaction_date', newDate);
 
                 fetch(collBase + '/entries/' + entryEl.dataset.entryId, {
                     method: 'POST',
@@ -1233,12 +1370,20 @@
                 .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
                 .then(function (data) {
                     applyRowUpdate(data);
-                    adjustSummaryAfterEdit(newAmt - oldAmt, wasCompleted, data.loan);
-                    entryEl.dataset.entryAmt = newAmt;
-                    entryEl.classList.remove('coll-entry--editing');
-                    entryEl.innerHTML = entryDisplayInner(newAmt, entryEl.dataset.entryNo, entryEl.dataset.entryTime);
-                    positionPop(currentBadge);
-                    if (window.showToast) window.showToast('Entry updated to ' + money(newAmt), 'success');
+                    if (movedOffToday) {
+                        adjustSummaryAfterEdit(-oldAmt, wasCompleted, data.loan);
+                        entryEl.remove();
+                        if (!body.querySelector('.coll-entry')) closePop();
+                        else positionPop(currentBadge);
+                    } else {
+                        adjustSummaryAfterEdit(newAmt - oldAmt, wasCompleted, data.loan);
+                        entryEl.dataset.entryAmt = newAmt;
+                        entryEl.dataset.entryDate = newDate;
+                        entryEl.classList.remove('coll-entry--editing');
+                        entryEl.innerHTML = entryDisplayInner(newAmt, entryEl.dataset.entryNo, entryEl.dataset.entryTime);
+                        positionPop(currentBadge);
+                    }
+                    if (window.showToast) window.showToast('Entry updated (' + money(newAmt) + (movedOffToday ? ' · ' + newDate : '') + ')', 'success');
                 })
                 .catch(function () { saveBtn.disabled = false; alert('Failed to update entry. Please try again.'); });
                 return;

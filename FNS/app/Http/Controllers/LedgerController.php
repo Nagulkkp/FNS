@@ -30,15 +30,15 @@ class LedgerController extends Controller
             ->when($request->filled('status'), fn ($q) => $q->where('status', $status))
             ->when($request->filled('search'), function ($q) use ($search) {
                 $q->where(function ($w) use ($search) {
-                    $w->where('ledger_no', 'like', "%{$search}%")
+                    $w->whereLike('ledger_no', "%{$search}%")
                         ->orWhereHas('customer', fn ($c) => $c
-                            ->where('name', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%")
-                            ->orWhere('customer_code', 'like', "%{$search}%"))
+                            ->whereLike('name', "%{$search}%")
+                            ->orWhereLike('phone', "%{$search}%")
+                            ->orWhereLike('customer_code', "%{$search}%"))
                         ->orWhereHas('supplier', fn ($s) => $s
-                            ->where('name', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%")
-                            ->orWhere('supplier_code', 'like', "%{$search}%"));
+                            ->whereLike('name', "%{$search}%")
+                            ->orWhereLike('phone', "%{$search}%")
+                            ->orWhereLike('supplier_code', "%{$search}%"));
                 });
             })
             ->withCount('transactions');

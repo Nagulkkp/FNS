@@ -122,11 +122,13 @@ class Customer extends Model
             return $query;
         }
 
+        $term = trim($term);
+
         return $query->where(function ($q) use ($term) {
-            $q->where('name', 'like', "%{$term}%")
-                ->orWhere('phone', 'like', "%{$term}%")
-                ->orWhere('customer_code', 'like', "%{$term}%")
-                ->orWhere('email', 'like', "%{$term}%");
+            $q->whereLike('name', "%{$term}%")
+                ->orWhereLike('phone', "%{$term}%")
+                ->orWhereLike('customer_code', "%{$term}%")
+                ->orWhereLike('email', "%{$term}%");
         });
     }
 }
