@@ -328,15 +328,62 @@
                                 icon="bi-percent"
                                 hint="Separate from loan" />
                         @endif
-                        @if(($loanSummary['total_referral_paid'] ?? 0) > 0 || ($loanSummary['referral_earned_total'] ?? 0) > 0)
+                        @if(($loanSummary['total_referral_paid'] ?? 0) > 0)
                             <x-summary-tile
-                                :value="money(($loanSummary['referral_earned_total'] ?? 0) > 0 ? $loanSummary['referral_earned_total'] : $loanSummary['total_referral_paid'])"
-                                :label="($loanSummary['referral_earned_total'] ?? 0) > 0 ? 'Referral Bonus Earned' : 'Referral Bonus Paid'"
+                                :value="money($loanSummary['total_referral_paid'])"
+                                label="Referral Bonus Paid"
                                 tone="blue"
                                 icon="bi-people-fill"
-                                :hint="($loanSummary['referral_earned_count'] ?? 0) > 0 ? $loanSummary['referral_earned_count'] . ' referral(s) · Non-returnable' : 'Paid on this customer\'s loans'" />
+                                hint="Paid on this customer's loans" />
                         @endif
                     </div>
+                    @endif
+
+                    @if(($referralsGiven ?? collect())->isNotEmpty())
+                        <div class="p-3 mb-3 rounded-3 border" style="background:#eff6ff;border-color:#bfdbfe !important">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                <span class="fw-bold small text-dark">
+                                    <i class="bi bi-people-fill text-primary me-1"></i>
+                                    Referral Bonuses Earned ({{ $referralsGiven->count() }})
+                                </span>
+                                <span class="badge-soft badge-soft--blue fw-bold">
+                                    Total Earned: {{ money($loanSummary['referral_earned_total'] ?? $referralsGiven->sum('referral_bonus')) }}
+                                    <span class="fw-normal ms-1">· Non-returnable</span>
+                                </span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0 bg-white rounded">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Customer Referred</th>
+                                            <th>Loan #</th>
+                                            <th class="text-end">Loan Amt</th>
+                                            <th class="text-end text-primary">Bonus Paid</th>
+                                            <th>Note</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($referralsGiven as $rg)
+                                            <tr>
+                                                <td class="small tabular-nums">{{ optional($rg->start_date)->format('d M Y') }}</td>
+                                                <td class="small">
+                                                    @if($rg->customer)
+                                                        <a href="{{ route('customers.show', $rg->customer) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($rg->customer) }}</a>
+                                                    @else
+                                                        —
+                                                    @endif
+                                                </td>
+                                                <td class="small"><a href="{{ route('loans.show', $rg) }}" class="text-decoration-none">{{ $rg->ledger_no }}</a></td>
+                                                <td class="text-end small tabular-nums">{{ money($rg->total_amount) }}</td>
+                                                <td class="text-end small fw-bold text-primary tabular-nums">{{ money($rg->referral_bonus) }}</td>
+                                                <td class="small text-muted">{{ $rg->incentive_note ?: '—' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     @endif
                     <div class="table-responsive table-sticky">
                         <table class="table table-sm table-hover align-middle mb-0">

@@ -94,13 +94,27 @@ class DailyCollectionController extends Controller
                     ->where('transaction_date', '>=', $request->collection_date)
                     ->where('transaction_date', '<', Carbon::parse($request->collection_date)->addDay()->toDateString())));
 
-        $loans = $query->get()
-            ->sortBy([
+        $sort = (string) $request->input('sort', 'recent');
+        $loans = $query->get();
+
+        $loans = match ($sort) {
+            'oldest'         => $loans->sortBy([
+                fn ($a, $b) => strcmp((string) $a->start_date?->toDateString(), (string) $b->start_date?->toDateString()),
+                fn ($a, $b) => $a->id <=> $b->id,
+            ])->values(),
+            'remaining_desc' => $loans->sortByDesc(fn ($l) => (float) $l->balance_amount)->values(),
+            'remaining_asc'  => $loans->sortBy(fn ($l) => (float) $l->balance_amount)->values(),
+            'name_asc'       => $loans->sortBy(fn ($a, $b) => strcasecmp($a->customer?->name ?? '', $b->customer?->name ?? ''))->values(),
+            'route'          => $loans->sortBy([
                 fn ($a, $b) => ($a->customer?->area?->sort_order ?? 9999) <=> ($b->customer?->area?->sort_order ?? 9999),
                 fn ($a, $b) => strcasecmp($a->customer?->area?->code ?? '~', $b->customer?->area?->code ?? '~'),
                 fn ($a, $b) => strcasecmp($a->customer?->name ?? '', $b->customer?->name ?? ''),
-            ])
-            ->values();
+            ])->values(),
+            default          => $loans->sortBy([
+                fn ($a, $b) => strcmp((string) $b->start_date?->toDateString(), (string) $a->start_date?->toDateString()),
+                fn ($a, $b) => $b->id <=> $a->id,
+            ])->values(),
+        };
 
         $ratings = $this->ratingService->byIds($loans->pluck('customer_id')->unique()->filter()->all());
 

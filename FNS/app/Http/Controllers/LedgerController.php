@@ -43,11 +43,18 @@ class LedgerController extends Controller
             })
             ->withCount('transactions');
 
-        if ($kind === '') {
-            $query->orderByDesc('is_loan');
-        }
+        $sort = (string) $request->input('sort', 'newest');
+        match ($sort) {
+            'oldest'       => $query->orderBy('id'),
+            'loan_first'   => $query->orderByDesc('is_loan')->latest('id'),
+            'balance_desc' => $query->orderByDesc('balance_amount')->latest('id'),
+            'balance_asc'  => $query->orderBy('balance_amount')->orderBy('id'),
+            'amount_desc'  => $query->orderByDesc('total_amount')->latest('id'),
+            'amount_asc'   => $query->orderBy('total_amount')->orderBy('id'),
+            default        => $query->latest('id'),
+        };
 
-        $ledgers = $query->latest('id')
+        $ledgers = $query
             ->paginate(per_page())
             ->withQueryString();
 

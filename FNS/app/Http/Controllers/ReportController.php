@@ -29,6 +29,7 @@ class ReportController extends Controller
             $request->filled('area_id') ? (int) $request->area_id : null,
             $request->filled('incentive_type') ? (string) $request->input('incentive_type') : null,
             $request->filled('customer_id') ? (int) $request->customer_id : null,
+            $request->filled('sort_dir') ? (string) $request->input('sort_dir') : 'desc',
         );
 
         $balanceAgg = AppCache::remember('reports:balances:v2', 120, function () {
@@ -76,6 +77,7 @@ class ReportController extends Controller
             $request->filled('area_id') ? (int) $request->area_id : null,
             $request->filled('incentive_type') ? (string) $request->input('incentive_type') : null,
             $request->filled('customer_id') ? (int) $request->customer_id : null,
+            $request->filled('sort_dir') ? (string) $request->input('sort_dir') : 'desc',
         );
 
         $pdf = Pdf::loadView('reports.pdf', [
@@ -95,6 +97,7 @@ class ReportController extends Controller
             $request->filled('area_id') ? (int) $request->area_id : null,
             $request->filled('incentive_type') ? (string) $request->input('incentive_type') : null,
             $request->filled('customer_id') ? (int) $request->customer_id : null,
+            $request->filled('sort_dir') ? (string) $request->input('sort_dir') : 'desc',
         );
 
         return Excel::download(

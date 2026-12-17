@@ -59,10 +59,19 @@ class TransactionController extends Controller
             'upi_count'       => (int) ($agg->upi_count ?? 0),
         ];
 
-        $transactions = (clone $baseQuery)
-            ->with('ledger.customer', 'ledger.supplier')
-            ->latest('transaction_date')
-            ->latest('id')
+        $sort = (string) $request->input('sort', 'recent');
+
+        $txnQuery = (clone $baseQuery)
+            ->with(['ledger.customer', 'ledger.supplier', 'ledger.referrerCustomer']);
+
+        match ($sort) {
+            'oldest'      => $txnQuery->orderBy('transaction_date')->orderBy('id'),
+            'amount_desc' => $txnQuery->orderByDesc('amount')->orderByDesc('id'),
+            'amount_asc'  => $txnQuery->orderBy('amount')->orderBy('id'),
+            default       => $txnQuery->latest('transaction_date')->latest('id'),
+        };
+
+        $transactions = $txnQuery
             ->paginate(per_page())
             ->withQueryString();
 
@@ -75,12 +84,46 @@ class TransactionController extends Controller
             }
         }
 
+        // Matching loan Discount & Referral Bonus cash-outs (separate from loan ledger balance)
+        $incentiveDir = $sort === 'oldest' ? 'asc' : 'desc';
+        $incentiveLoans = collect();
+        if (! $request->boolean('show_inactive') && in_array($request->input('type', ''), ['', 'credit'], true)) {
+            $incentiveLoans = Ledger::query()
+                ->with(['customer', 'referrerCustomer'])
+                ->where('is_loan', true)
+                ->where('ledger_type', 'customer')
+                ->where('status', '!=', 'inactive')
+                ->where(fn ($w) => $w->where('discount_amount', '>', 0)->orWhere('referral_bonus', '>', 0))
+                ->whereHas('customer', fn ($c) => $c->where('is_hidden', false)
+                    ->when($request->filled('area_id'), fn ($a) => $a->where('area_id', $request->area_id)))
+                ->when($request->filled('from'), fn ($q) => $q->where('start_date', '>=', $request->from))
+                ->when($request->filled('to'), fn ($q) => $q->where('start_date', '<', \Carbon\Carbon::parse($request->to)->addDay()->toDateString()))
+                ->when($request->filled('search'), function ($q) use ($request) {
+                    $term = '%' . trim($request->search) . '%';
+                    $q->where(function ($w) use ($term) {
+                        $w->whereLike('ledger_no', $term)
+                            ->orWhereHas('customer', fn ($c) => $c->whereLike('name', $term))
+                            ->orWhereHas('referrerCustomer', fn ($r) => $r->whereLike('name', $term));
+                    });
+                })
+                ->orderBy('start_date', $incentiveDir)
+                ->orderBy('id', $incentiveDir)
+                ->limit(25)
+                ->get();
+
+            foreach ($incentiveLoans as $il) {
+                if ($il->customer) {
+                    $il->customer->setRelation('area', $il->customer->area_id ? $areasById->get($il->customer->area_id) : null);
+                }
+            }
+        }
+
         // Per-entry historical ledger balance as of each transaction, so closing
         // a loan shows ₹0.00 / Settled on that row even if a new loan follows.
         $loanBalanceMap = $this->ledgerService->entryBalanceMap($transactions->items());
         Transaction::preloadPunctuality($transactions->items());
 
-        return view('transactions.index', compact('transactions', 'areas', 'loanBalanceMap', 'summary'));
+        return view('transactions.index', compact('transactions', 'areas', 'loanBalanceMap', 'summary', 'incentiveLoans', 'sort'));
     }
 
     public function create(Request $request)

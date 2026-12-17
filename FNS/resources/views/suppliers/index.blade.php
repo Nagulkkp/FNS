@@ -30,10 +30,19 @@
                            class="form-control" placeholder="Search name, phone, code…">
                 </div>
             </div>
-            <select name="status" class="form-select form-select-sm" style="max-width:150px" onchange="this.form.requestSubmit()">
+            <select name="status" class="form-select form-select-sm" style="max-width:140px" onchange="this.form.requestSubmit()">
                 <option value="">All status</option>
                 <option value="active" @selected(request('status')==='active')>Active</option>
                 <option value="inactive" @selected(request('status')==='inactive')>Inactive</option>
+            </select>
+            @php $suppSort = request('sort', 'newest'); @endphp
+            <select name="sort" class="form-select form-select-sm" style="max-width:155px" onchange="this.form.requestSubmit()" title="Order By">
+                <option value="newest"       @selected($suppSort === 'newest')>Recent First</option>
+                <option value="oldest"       @selected($suppSort === 'oldest')>Oldest First</option>
+                <option value="name_asc"     @selected($suppSort === 'name_asc')>Name A → Z</option>
+                <option value="name_desc"    @selected($suppSort === 'name_desc')>Name Z → A</option>
+                <option value="balance_desc" @selected($suppSort === 'balance_desc')>Balance High → Low</option>
+                <option value="balance_asc"  @selected($suppSort === 'balance_asc')>Balance Low → High</option>
             </select>
             <button class="btn btn-brand btn-sm"><i class="bi bi-search me-1"></i>Search</button>
             <a href="{{ route('suppliers.index') }}" class="btn btn-soft btn-sm" title="Clear"><i class="bi bi-x-lg"></i></a>

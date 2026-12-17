@@ -39,6 +39,16 @@
                 <option value="completed" @selected(request('status')==='completed')>Completed</option>
                 <option value="inactive" @selected(request('status')==='inactive')>Inactive</option>
             </select>
+            @php $ledSort = request('sort', 'newest'); @endphp
+            <select name="sort" class="form-select" onchange="this.form.requestSubmit()" title="Order By">
+                <option value="newest"       @selected($ledSort === 'newest')>Recent First</option>
+                <option value="oldest"       @selected($ledSort === 'oldest')>Oldest First</option>
+                <option value="loan_first"   @selected($ledSort === 'loan_first')>Loans First</option>
+                <option value="balance_desc" @selected($ledSort === 'balance_desc')>Balance High → Low</option>
+                <option value="balance_asc"  @selected($ledSort === 'balance_asc')>Balance Low → High</option>
+                <option value="amount_desc"  @selected($ledSort === 'amount_desc')>Amount High → Low</option>
+                <option value="amount_asc"   @selected($ledSort === 'amount_asc')>Amount Low → High</option>
+            </select>
             <div class="d-none d-lg-flex align-items-center gap-2 ms-auto">
                 <div class="preset-pills">
                     <a href="{{ route('ledgers.index') }}" class="preset-pill {{ !request()->hasAny(['type','kind','status','search']) ? 'is-active' : '' }}">All</a>

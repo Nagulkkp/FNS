@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Ledger;
+use App\Models\Reminder;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Services\DashboardService;
 use App\Services\LoanService;
@@ -358,5 +360,163 @@ class LoanDiscountAndReferralTest extends TestCase
             ->assertSee('MS2 Cust')
             ->assertDontSee('YP1 Cust')
             ->assertSee('Clear Areas (2)');
+    }
+
+    public function test_reports_and_transactions_default_to_recent_first_and_surface_referral_and_principal(): void
+    {
+        $admin    = $this->admin();
+        $oldCust  = Customer::factory()->create(['name' => 'Old Borrower']);
+        $nagul    = Customer::factory()->create(['name' => 'Nagul Jio']);
+        $vishnu   = Customer::factory()->create(['name' => 'Vishnu Referrer']);
+
+        $loanService = app(LoanService::class);
+        $oldLoan = $loanService->create($oldCust, [
+            'amount'          => 5000,
+            'principal'       => 4000,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+            'start_date'      => now()->subDays(10)->toDateString(),
+        ]);
+
+        $newLoan = $loanService->create($nagul, [
+            'amount'               => 12500,
+            'principal'            => 9500,
+            'discount_amount'      => 0,
+            'referral_bonus'       => 500,
+            'referral_customer_id' => $vishnu->id,
+            'incentive_note'       => 'Referred by Vishnu',
+            'collection_type'      => 'weekly',
+            'period_days'          => 70,
+            'start_date'           => today()->toDateString(),
+        ]);
+
+        // Reports default DESC: Nagul (today) appears before Old Borrower (10 days ago)
+        $reportDesc = $this->actingAs($admin)->get(route('reports.index'))->assertOk();
+        $reportDesc->assertSeeInOrder(['Nagul Jio', 'Old Borrower']);
+        $reportDesc->assertSee('9,500')->assertSee('Vishnu Referrer');
+
+        // Reports ASC: Old Borrower appears before Nagul Jio
+        $this->actingAs($admin)
+            ->get(route('reports.index', ['sort_dir' => 'asc']))
+            ->assertOk()
+            ->assertSeeInOrder(['Old Borrower', 'Nagul Jio']);
+
+        // Transactions default recent: Nagul (today) before Old Borrower + Discounts & Referral Bonuses breakdown
+        $txnDesc = $this->actingAs($admin)
+            ->get(route('transactions.index', [
+                'from' => now()->subDays(15)->toDateString(),
+                'to'   => today()->toDateString(),
+            ]))
+            ->assertOk();
+        $txnDesc->assertSee('Discounts & Referral Bonuses')
+            ->assertSee('Vishnu Referrer')
+            ->assertSee('9,500')
+            ->assertSee('500')
+            ->assertSeeInOrder([$newLoan->ledger_number, $oldLoan->ledger_number]);
+
+        // Transactions oldest
+        $this->actingAs($admin)
+            ->get(route('transactions.index', [
+                'from' => now()->subDays(15)->toDateString(),
+                'to'   => today()->toDateString(),
+                'sort' => 'oldest',
+            ]))
+            ->assertOk()
+            ->assertSeeInOrder([$oldLoan->ledger_number, $newLoan->ledger_number]);
+
+        // Referrer (Vishnu) has 0 loans of his own, yet still sees Referral Bonuses Earned on profile
+        $this->actingAs($admin)
+            ->get(route('customers.show', $vishnu))
+            ->assertOk()
+            ->assertSee('Referral Bonuses Earned')
+            ->assertSee('Nagul Jio')
+            ->assertSee($newLoan->ledger_number)
+            ->assertSee('500.00');
+    }
+
+    public function test_all_other_grids_default_to_recent_first_and_support_sort_filters(): void
+    {
+        $admin = $this->admin();
+        $loanService = app(LoanService::class);
+
+        $cOld = Customer::factory()->create(['name' => 'Alpha Old', 'created_at' => now()->subDays(10)]);
+        $cNew = Customer::factory()->create(['name' => 'Zeta New', 'created_at' => now()]);
+
+        $oldLoan = $loanService->create($cOld, [
+            'amount'          => 3000,
+            'principal'       => 2400,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+            'start_date'      => now()->subDays(10)->toDateString(),
+        ]);
+        $newLoan = $loanService->create($cNew, [
+            'amount'          => 6000,
+            'principal'       => 4800,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+            'start_date'      => today()->toDateString(),
+        ]);
+
+        // Customer Report defaults recent first, supports oldest
+        $this->actingAs($admin)->get(route('customers.report'))
+            ->assertOk()
+            ->assertSeeInOrder(['Zeta New', 'Alpha Old']);
+        $this->actingAs($admin)->get(route('customers.report', ['sort' => 'oldest']))
+            ->assertOk()
+            ->assertSeeInOrder(['Alpha Old', 'Zeta New']);
+
+        // Ledgers default newest first, support oldest
+        $this->actingAs($admin)->get(route('ledgers.index'))
+            ->assertOk()
+            ->assertSeeInOrder([$newLoan->ledger_number, $oldLoan->ledger_number]);
+        $this->actingAs($admin)->get(route('ledgers.index', ['sort' => 'oldest']))
+            ->assertOk()
+            ->assertSeeInOrder([$oldLoan->ledger_number, $newLoan->ledger_number]);
+
+        // Collections default recent first, support oldest
+        $this->actingAs($admin)->get(route('collections.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['Zeta New', 'Alpha Old']);
+        $this->actingAs($admin)->get(route('collections.index', ['sort' => 'oldest']))
+            ->assertOk()
+            ->assertSeeInOrder(['Alpha Old', 'Zeta New']);
+
+        // Suppliers default newest first, support oldest
+        $sOld = Supplier::factory()->create(['name' => 'Old Supplier', 'created_at' => now()->subDays(10)]);
+        $sNew = Supplier::factory()->create(['name' => 'New Supplier', 'created_at' => now()]);
+        $this->actingAs($admin)->get(route('suppliers.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['New Supplier', 'Old Supplier']);
+        $this->actingAs($admin)->get(route('suppliers.index', ['sort' => 'oldest']))
+            ->assertOk()
+            ->assertSeeInOrder(['Old Supplier', 'New Supplier']);
+
+        // Reminders default desc, support asc (both in upcoming bucket so order within section is tested)
+        Reminder::create([
+            'ledger_id'     => $oldLoan->id,
+            'customer_id'   => $cOld->id,
+            'reminder_date' => today()->toDateString(),
+            'amount'        => 100,
+            'channel'       => 'whatsapp',
+            'status'        => 'pending',
+            'message'       => 'Old Reminder Note',
+            'created_by'    => $admin->id,
+        ]);
+        Reminder::create([
+            'ledger_id'     => $newLoan->id,
+            'customer_id'   => $cNew->id,
+            'reminder_date' => now()->addDays(5)->toDateString(),
+            'amount'        => 200,
+            'channel'       => 'whatsapp',
+            'status'        => 'pending',
+            'message'       => 'New Reminder Note',
+            'created_by'    => $admin->id,
+        ]);
+        $this->actingAs($admin)->get(route('reminders.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['Zeta New', 'Alpha Old']);
+        $this->actingAs($admin)->get(route('reminders.index', ['sort_dir' => 'asc']))
+            ->assertOk()
+            ->assertSeeInOrder(['Alpha Old', 'Zeta New']);
     }
 }

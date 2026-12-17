@@ -155,6 +155,19 @@
                     @endif
                 </div>
             </div>
+            <div class="col-12 col-sm-6 col-md-4 col-lg-2">
+                @php $custRepSort = request('sort', 'recent'); @endphp
+                <select name="sort" class="form-select form-select-sm" onchange="this.form.requestSubmit()" title="Order By">
+                    <option value="recent"       @selected($custRepSort === 'recent')>Recent First</option>
+                    <option value="oldest"       @selected($custRepSort === 'oldest')>Oldest First</option>
+                    <option value="name_asc"     @selected($custRepSort === 'name_asc')>Name A → Z</option>
+                    <option value="name_desc"    @selected($custRepSort === 'name_desc')>Name Z → A</option>
+                    <option value="balance_desc" @selected($custRepSort === 'balance_desc')>Outstanding High → Low</option>
+                    <option value="balance_asc"  @selected($custRepSort === 'balance_asc')>Outstanding Low → High</option>
+                    <option value="profit_desc"  @selected($custRepSort === 'profit_desc')>Profit High → Low</option>
+                    <option value="profit_asc"   @selected($custRepSort === 'profit_asc')>Profit Low → High</option>
+                </select>
+            </div>
             <div class="col-12 col-sm-6 col-md-auto d-flex gap-2">
                 <button type="submit" class="btn btn-brand btn-sm px-3"><i class="bi bi-funnel"></i> Filter</button>
                 <a href="{{ route('customers.report') }}" class="btn btn-light btn-sm"><i class="bi bi-x-lg"></i></a>

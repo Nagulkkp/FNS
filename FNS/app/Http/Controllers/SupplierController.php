@@ -27,7 +27,17 @@ class SupplierController extends Controller
         $youllGiveTotal = (float) ($totalsAgg->give_total ?? 0);
         $youllGetTotal  = (float) ($totalsAgg->get_total ?? 0);
 
-        $suppliers = $query->latest()
+        $sort = (string) $request->input('sort', 'newest');
+        match ($sort) {
+            'oldest'       => $query->orderBy('id'),
+            'name_asc'     => $query->orderBy('name'),
+            'name_desc'    => $query->orderByDesc('name'),
+            'balance_desc' => $query->orderByDesc('current_balance')->orderByDesc('id'),
+            'balance_asc'  => $query->orderBy('current_balance')->orderBy('id'),
+            default        => $query->latest('id'),
+        };
+
+        $suppliers = $query
             ->paginate(per_page())
             ->withQueryString();
 

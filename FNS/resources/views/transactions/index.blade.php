@@ -142,6 +142,13 @@
         <input type="date" name="to" value="{{ request('to') }}" x-bind:disabled="isMobile"
                class="form-control" style="max-width:140px" title="To Date" onchange="this.form.requestSubmit()">
 
+        <select name="sort" x-bind:disabled="isMobile" class="form-select" onchange="this.form.requestSubmit()" title="Order By">
+            <option value="recent"      @selected(($sort ?? 'recent') === 'recent')>Recent First</option>
+            <option value="oldest"      @selected(($sort ?? 'recent') === 'oldest')>Oldest First</option>
+            <option value="amount_desc" @selected(($sort ?? 'recent') === 'amount_desc')>Amount: High → Low</option>
+            <option value="amount_asc"  @selected(($sort ?? 'recent') === 'amount_asc')>Amount: Low → High</option>
+        </select>
+
         <label class="form-check d-flex align-items-center gap-1 mb-0 ms-1" style="white-space:nowrap">
             <input type="checkbox" class="form-check-input mt-0" name="show_inactive" value="1"
                    x-bind:disabled="isMobile" @checked(request()->boolean('show_inactive'))
@@ -243,6 +250,15 @@
                 <input type="date" name="to" value="{{ request('to') }}" class="form-control form-control-sm" x-bind:disabled="!isMobile">
             </div>
             <div class="col-12">
+                <label class="form-label small text-muted mb-1">Order By</label>
+                <select name="sort" class="form-select form-select-sm" x-bind:disabled="!isMobile">
+                    <option value="recent"      @selected(($sort ?? 'recent') === 'recent')>Recent First</option>
+                    <option value="oldest"      @selected(($sort ?? 'recent') === 'oldest')>Oldest First</option>
+                    <option value="amount_desc" @selected(($sort ?? 'recent') === 'amount_desc')>Amount: High → Low</option>
+                    <option value="amount_asc"  @selected(($sort ?? 'recent') === 'amount_asc')>Amount: Low → High</option>
+                </select>
+            </div>
+            <div class="col-12">
                 <label class="form-check d-flex align-items-center gap-2 mt-1 mb-0">
                     <input type="checkbox" class="form-check-input mt-0" name="show_inactive" value="1"
                            x-bind:disabled="!isMobile"
@@ -258,6 +274,68 @@
         </div>
     </div>
 </form>
+
+@if(($incentiveLoans ?? collect())->isNotEmpty())
+<div class="card mb-3">
+    <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-gift text-warning"></i>
+            <span>Discounts &amp; Referral Bonuses (Non-Loan Cash Out)</span>
+            <span class="badge-soft badge-soft--warning">{{ $incentiveLoans->count() }}</span>
+        </div>
+        <span class="small text-muted">Excluded from customer balances · Included in Cash Out</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Loan #</th>
+                    <th>Customer</th>
+                    <th class="text-end">Loan</th>
+                    <th class="text-end">Principal</th>
+                    <th class="text-end text-warning-emphasis">Discount</th>
+                    <th class="text-end text-info-emphasis">Referral Bonus</th>
+                    <th>Referred By</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($incentiveLoans as $il)
+                    <tr>
+                        <td class="small tabular-nums">{{ optional($il->start_date)->format('d M Y') }}</td>
+                        <td class="small"><a href="{{ route('loans.show', $il) }}" class="fw-semibold text-decoration-none">{{ $il->ledger_no }}</a></td>
+                        <td class="small">
+                            @if($il->customer)
+                                <a href="{{ route('customers.show', $il->customer) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($il->customer) }}</a>
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td class="text-end small tabular-nums">{{ money($il->total_amount) }}</td>
+                        <td class="text-end small tabular-nums">{{ money($il->effectivePrincipal()) }}</td>
+                        <td class="text-end small fw-semibold tabular-nums {{ (float)$il->discount_amount > 0 ? 'text-warning-emphasis' : 'text-muted' }}">
+                            {{ (float)$il->discount_amount > 0 ? money($il->discount_amount) : '—' }}
+                        </td>
+                        <td class="text-end small fw-semibold tabular-nums {{ (float)$il->referral_bonus > 0 ? 'text-info-emphasis' : 'text-muted' }}">
+                            {{ (float)$il->referral_bonus > 0 ? money($il->referral_bonus) : '—' }}
+                        </td>
+                        <td class="small">
+                            @if($il->referrerCustomer)
+                                <a href="{{ route('customers.show', $il->referrerCustomer) }}" class="fw-semibold text-decoration-none">{{ party_name($il->referrerCustomer) }}</a>
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                            @if($il->incentive_note)
+                                <div class="text-muted" style="font-size:.68rem">{{ $il->incentive_note }}</div>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
 
 @php
     $dailyGroups = collect($transactions->items())
@@ -355,7 +433,20 @@
                             @if($txn->note)
                                 <div class="text-truncate text-muted" style="font-size:.7rem">{{ $txn->note }}</div>
                             @endif
-                            @if($txn->ledger->is_loan)
+                            @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
+                                <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
+                                    @if((float)($txn->ledger->principal_amount ?? 0) > 0)
+                                        <span class="badge-soft badge-soft--muted">Prin {{ money($txn->ledger->principal_amount) }}</span>
+                                    @endif
+                                    @if((float)($txn->ledger->discount_amount ?? 0) > 0)
+                                        <span class="badge-soft badge-soft--warning">Disc {{ money($txn->ledger->discount_amount) }}</span>
+                                    @endif
+                                    @if((float)($txn->ledger->referral_bonus ?? 0) > 0)
+                                        <span class="badge-soft badge-soft--blue">Ref {{ money($txn->ledger->referral_bonus) }}@if($txn->ledger->referrerCustomer) → {{ party_name($txn->ledger->referrerCustomer) }}@endif</span>
+                                    @endif
+                                </div>
+                            @endif
+                            @if($txn->ledger?->is_loan)
                                 @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                                 <span class="badge rounded-pill mt-1 tabular-nums {{ $entryLoanBal <= 0.009 ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size:.66rem">
                                     Loan bal: {{ money($entryLoanBal) }}

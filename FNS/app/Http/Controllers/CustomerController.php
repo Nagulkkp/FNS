@@ -176,7 +176,7 @@ class CustomerController extends Controller
                 'oldest'       => $query->orderByRaw("({$effectiveDateSql}) ASC")->orderBy('customers.id'),
                 default        => ($fromDate || $toDate)
                     ? $query->orderByRaw("({$effectiveDateSql}) DESC")->orderByDesc('customers.id')
-                    : $query->orderByDesc('last_txn_at'),
+                    : $query->orderByRaw($this->recentLastTxnOrderSql()),
             };
 
             $customers = $query->paginate(per_page())->withQueryString();
@@ -478,9 +478,17 @@ class CustomerController extends Controller
             'profit'                => $totalCollected - $totalLent - $totalDiscount - $totalReferralPaid,
         ];
 
+        $referralsGiven = $customer->referralsGivenLedgers()
+            ->with('customer')
+            ->where('status', '!=', 'inactive')
+            ->where('referral_bonus', '>', 0)
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get();
+
         $collectabilityInfo = $this->collectabilityService->classifyMany(collect([$customer]), [$customer->id => $rating])[$customer->id];
 
-        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'collectabilityInfo', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'ledgerRunningBalMap', 'refDays', 'loanSummary'));
+        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'collectabilityInfo', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'ledgerRunningBalMap', 'refDays', 'loanSummary', 'referralsGiven'));
     }
 
     /**
@@ -807,7 +815,19 @@ class CustomerController extends Controller
         $query      = $reportData['query'];
         $headerBreakdown = $reportData['eval']['totals'];
 
-        $customers = $query->orderBy('name')->paginate(per_page())->withQueryString();
+        $sort = (string) $request->input('sort', 'recent');
+        match ($sort) {
+            'oldest'       => $query->orderBy('customers.created_at')->orderBy('customers.id'),
+            'name_asc'     => $query->orderBy('customers.name'),
+            'name_desc'    => $query->orderByDesc('customers.name'),
+            'balance_desc' => $query->orderByDesc('customers.current_balance')->orderByDesc('customers.id'),
+            'balance_asc'  => $query->orderBy('customers.current_balance')->orderBy('customers.id'),
+            'profit_desc'  => $query->orderByDesc('loan_profit')->orderByDesc('customers.id'),
+            'profit_asc'   => $query->orderBy('loan_profit')->orderBy('customers.id'),
+            default        => $query->orderByRaw($this->recentLastTxnOrderSql()),
+        };
+
+        $customers = $query->paginate(per_page())->withQueryString();
 
         $ratings        = $this->ratingService->byIds($customers->pluck('id')->all());
         $collectability = $this->collectabilityService->classifyMany($customers->getCollection(), $ratings);
@@ -987,6 +1007,10 @@ class CustomerController extends Controller
                     ->whereColumn('referral_customer_id', 'customers.id')->where('is_loan', true)->where('status', '!=', 'inactive'),
                 'loan_profit' => Ledger::selectRaw("COALESCE({$netProfitExpr}, 0)")
                     ->whereColumn('customer_id', 'customers.id')->where('is_loan', true),
+                'last_txn_at' => Transaction::selectRaw('MAX(transactions.created_at)')
+                    ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                    ->whereColumn('ledgers.customer_id', 'customers.id')
+                    ->where('transactions.is_active', true),
             ]);
 
         if ($request->filled('name')) {
@@ -1075,6 +1099,14 @@ class CustomerController extends Controller
         }
 
         return $query;
+    }
+
+    private function recentLastTxnOrderSql(): string
+    {
+        return match (DB::connection()->getDriverName()) {
+            'pgsql', 'sqlite' => 'last_txn_at DESC NULLS LAST, customers.id DESC',
+            default           => 'CASE WHEN last_txn_at IS NULL THEN 1 ELSE 0 END, last_txn_at DESC, customers.id DESC',
+        };
     }
 
     private function generateCode(): string

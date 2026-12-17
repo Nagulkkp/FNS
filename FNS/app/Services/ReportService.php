@@ -42,6 +42,7 @@ class ReportService
         ?int $areaId = null,
         ?string $incentiveType = null,
         ?int $customerId = null,
+        ?string $sortDir = 'desc',
     ): array {
         [$start, $end] = $this->resolveRange($period, $from, $to);
         $fromStr    = $start->toDateString();
@@ -49,8 +50,9 @@ class ReportService
         $toNextStr  = $end->copy()->addDay()->toDateString();
         $pKey       = $period ?? 'monthly';
         $incKey     = in_array($incentiveType, ['discount', 'referral', 'any'], true) ? $incentiveType : 'all';
+        $dir        = strtolower((string) $sortDir) === 'asc' ? 'asc' : 'desc';
 
-        $query = Transaction::with(['ledger.customer', 'ledger.supplier'])
+        $query = Transaction::with(['ledger.customer', 'ledger.supplier', 'ledger.referrerCustomer'])
             ->excludeHidden()
             ->active()
             ->where('transaction_date', '>=', $fromStr)
@@ -68,8 +70,8 @@ class ReportService
                 'transactions.transaction_date', 'transactions.collected_at', 'transactions.created_at',
                 'transactions.note', 'transactions.is_active',
             ])
-            ->orderBy('transaction_date')
-            ->orderBy('id')
+            ->orderBy('transaction_date', $dir)
+            ->orderBy('id', $dir)
             ->get();
 
         $areasById = Area::allOrdered()->keyBy('id');
@@ -149,8 +151,8 @@ class ReportService
             ->when(! in_array($incKey, ['discount', 'referral'], true), fn ($q) => $q->where(fn ($w) => $w
                 ->where('discount_amount', '>', 0)
                 ->orWhere('referral_bonus', '>', 0)))
-            ->orderBy('start_date')
-            ->orderBy('id')
+            ->orderBy('start_date', $dir)
+            ->orderBy('id', $dir)
             ->get();
 
         foreach ($incentiveLoans as $loan) {
@@ -174,6 +176,7 @@ class ReportService
             'period'                 => $pKey,
             'from'                   => $fromStr,
             'to'                     => $toStr,
+            'sort_dir'               => $dir,
             'incentive_type'         => $incKey,
             'customer_id'            => $customerId,
             'transactions'           => $transactions,

@@ -10,11 +10,14 @@ use Illuminate\Http\RedirectResponse;
 
 class ReminderController extends Controller
 {
-    public function index()
+    public function index(\Illuminate\Http\Request $request)
     {
+        $dir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
         return view('reminders.index', [
-            'upcoming' => Reminder::upcoming()->with('customer')->orderBy('reminder_date')->paginate(per_page(), ['*'], 'upcoming')->withQueryString(),
-            'overdue' => Reminder::overdue()->with('customer')->orderBy('reminder_date')->paginate(per_page(), ['*'], 'overdue')->withQueryString(),
+            'upcoming' => Reminder::upcoming()->with('customer')->orderBy('reminder_date', $dir)->orderBy('id', $dir)->paginate(per_page(), ['*'], 'upcoming')->withQueryString(),
+            'overdue'  => Reminder::overdue()->with('customer')->orderBy('reminder_date', $dir)->orderBy('id', $dir)->paginate(per_page(), ['*'], 'overdue')->withQueryString(),
+            'sortDir'  => $dir,
         ]);
     }
 

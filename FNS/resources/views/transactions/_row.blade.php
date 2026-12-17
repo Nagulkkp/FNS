@@ -77,6 +77,24 @@
         @elseif($txn->ledger?->ledger_no)
             <div class="small text-muted tabular-nums text-truncate" style="font-size:.69rem">{{ $txn->ledger->ledger_no }}</div>
         @endif
+        @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
+            <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.6rem">
+                @if((float)($txn->ledger->principal_amount ?? 0) > 0)
+                    <span class="badge-soft badge-soft--muted">Prin {{ money($txn->ledger->principal_amount) }}</span>
+                @endif
+                @if((float)($txn->ledger->discount_amount ?? 0) > 0)
+                    <span class="badge-soft badge-soft--warning">Disc {{ money($txn->ledger->discount_amount) }}</span>
+                @endif
+                @if((float)($txn->ledger->referral_bonus ?? 0) > 0)
+                    <span class="badge-soft badge-soft--blue">
+                        Ref {{ money($txn->ledger->referral_bonus) }}
+                        @if($txn->ledger->referrerCustomer)
+                            → <a href="{{ route('customers.show', $txn->ledger->referrerCustomer) }}" class="text-decoration-none">{{ party_name($txn->ledger->referrerCustomer) }}</a>
+                        @endif
+                    </span>
+                @endif
+            </div>
+        @endif
     </td>
 
     {{-- Signals --}}

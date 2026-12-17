@@ -84,6 +84,12 @@
             @endforeach
         </select>
 
+        <select name="sort_dir" class="form-select form-select-sm flex-shrink-0" style="min-width:118px;max-width:148px;height:40px"
+                title="Order By" onchange="this.form.requestSubmit()">
+            <option value="desc" @selected(($report['sort_dir'] ?? 'desc') === 'desc')>Recent First</option>
+            <option value="asc"  @selected(($report['sort_dir'] ?? 'desc') === 'asc')>Oldest First</option>
+        </select>
+
         <button type="button" @click="open = !open"
                 class="btn btn-soft btn-sm d-inline-flex align-items-center justify-content-center gap-1 flex-shrink-0 px-2 px-md-3" style="height:40px">
             <i class="bi bi-sliders"></i>
@@ -488,6 +494,19 @@
                                         </div>
                                         @if($txn->note)
                                             <div class="small text-muted text-truncate mt-1" style="font-size:.7rem">{{ $txn->note }}</div>
+                                        @endif
+                                        @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
+                                            <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
+                                                @if((float)($txn->ledger->principal_amount ?? 0) > 0)
+                                                    <span class="badge-soft badge-soft--muted">Prin {{ money($txn->ledger->principal_amount) }}</span>
+                                                @endif
+                                                @if((float)($txn->ledger->discount_amount ?? 0) > 0)
+                                                    <span class="badge-soft badge-soft--warning">Disc {{ money($txn->ledger->discount_amount) }}</span>
+                                                @endif
+                                                @if((float)($txn->ledger->referral_bonus ?? 0) > 0)
+                                                    <span class="badge-soft badge-soft--blue">Ref {{ money($txn->ledger->referral_bonus) }}@if($txn->ledger->referrerCustomer) → {{ party_name($txn->ledger->referrerCustomer) }}@endif</span>
+                                                @endif
+                                            </div>
                                         @endif
                                         <div class="tabular-nums" style="font-size:.7rem;color:#9ca3af">{{ $txn->transaction_no }}</div>
                                     </div>

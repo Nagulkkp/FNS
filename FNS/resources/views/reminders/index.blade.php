@@ -3,6 +3,12 @@
 
 @section('content')
     <x-page-header title="Payment Reminders" subtitle="Overdue and upcoming follow-ups" icon="bi-bell">
+        <form method="GET" action="{{ route('reminders.index') }}" class="d-inline-flex align-items-center gap-1">
+            <select name="sort_dir" class="form-select form-select-sm" style="max-width:140px" onchange="this.form.requestSubmit()" title="Order By">
+                <option value="desc" @selected(($sortDir ?? 'desc') === 'desc')>Recent First</option>
+                <option value="asc"  @selected(($sortDir ?? 'desc') === 'asc')>Oldest First</option>
+            </select>
+        </form>
         <a href="{{ route('reminders.create') }}" class="btn btn-brand btn-sm">
             <i class="bi bi-plus-lg me-1"></i> New Reminder
         </a>
