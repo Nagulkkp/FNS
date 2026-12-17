@@ -27,7 +27,7 @@ class ReportController extends Controller
             $request->input('from'),
             $request->input('to'),
             $request->filled('area_id') ? (int) $request->area_id : null,
-            $request->input('incentive_type'),
+            $request->filled('incentive_type') ? (string) $request->input('incentive_type') : null,
             $request->filled('customer_id') ? (int) $request->customer_id : null,
         );
 
@@ -74,7 +74,7 @@ class ReportController extends Controller
             $request->input('from'),
             $request->input('to'),
             $request->filled('area_id') ? (int) $request->area_id : null,
-            $request->input('incentive_type'),
+            $request->filled('incentive_type') ? (string) $request->input('incentive_type') : null,
             $request->filled('customer_id') ? (int) $request->customer_id : null,
         );
 
@@ -93,7 +93,7 @@ class ReportController extends Controller
             $request->input('from'),
             $request->input('to'),
             $request->filled('area_id') ? (int) $request->area_id : null,
-            $request->input('incentive_type'),
+            $request->filled('incentive_type') ? (string) $request->input('incentive_type') : null,
             $request->filled('customer_id') ? (int) $request->customer_id : null,
         );
 

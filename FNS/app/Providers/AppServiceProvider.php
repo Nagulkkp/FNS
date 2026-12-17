@@ -44,8 +44,15 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('*', function ($view) {
             $view->with('appSetting', Setting::current());
+        });
 
-            if (auth()->check() && Schema::hasTable('sheets')) {
+        View::composer([
+            'layouts.app',
+            'layouts.partials.sidebar',
+            'layouts.partials.topbar',
+            'layouts.partials.sheet-modal',
+        ], function ($view) {
+            if (auth()->check()) {
                 $view->with('activeSheet', SheetContext::active());
                 $view->with('accessibleSheets', SheetContext::accessibleFor(auth()->user()));
             }

@@ -11,6 +11,9 @@ class SheetContext
 {
     private static ?int $forcedSheetId = null;
 
+    /** @var array<string, Collection<int, Sheet>> */
+    private static array $accessibleCache = [];
+
     /**
      * Temporarily force a sheet ID (useful in Artisan commands and tests).
      */
@@ -25,8 +28,10 @@ class SheetContext
      */
     public static function reset(): void
     {
+        self::$accessibleCache = [];
         app()->forgetInstance('fns.active_sheet');
         app()->forgetInstance('fns.active_sheet_id');
+        app()->forgetInstance('fns.all_active_sheets');
     }
 
     /**
@@ -126,34 +131,39 @@ class SheetContext
      */
     public static function accessibleFor(?User $user = null): Collection
     {
-        $all = Sheet::query()
-            ->where('status', 'active')
-            ->orderByDesc('is_default')
-            ->orderBy('id')
-            ->get();
+        $cacheKey = (string) ($user?->id ?? 'guest');
+        if (isset(self::$accessibleCache[$cacheKey])) {
+            return self::$accessibleCache[$cacheKey];
+        }
 
-        if ($all->isEmpty()) {
-            $all = collect([self::ensureDefaultSheet()]);
+        if (app()->bound('fns.all_active_sheets')) {
+            $all = app()->make('fns.all_active_sheets');
+        } else {
+            $all = Sheet::query()
+                ->where('status', 'active')
+                ->orderByDesc('is_default')
+                ->orderBy('id')
+                ->get();
+
+            if ($all->isEmpty()) {
+                $all = collect([self::ensureDefaultSheet()]);
+            }
+
+            app()->instance('fns.all_active_sheets', $all);
         }
 
         if (! $user || $user->isSuperAdmin() || $user->isAdmin()) {
-            return $all;
-        }
-
-        // Staff users: if explicit sheet assignments exist in sheet_user, restrict to those;
-        // otherwise allow switching among active sheets.
-        if (! Schema::hasTable('sheet_user')) {
-            return $all;
+            return self::$accessibleCache[$cacheKey] = $all;
         }
 
         $assignedIds = $user->sheets()->pluck('sheets.id')->all();
         if (empty($assignedIds)) {
-            return $all;
+            return self::$accessibleCache[$cacheKey] = $all;
         }
 
         $filtered = $all->whereIn('id', $assignedIds)->values();
 
-        return $filtered->isNotEmpty() ? $filtered : $all->take(1);
+        return self::$accessibleCache[$cacheKey] = ($filtered->isNotEmpty() ? $filtered : $all->take(1));
     }
 
     public static function canAccess(User $user, Sheet $sheet): bool

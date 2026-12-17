@@ -453,8 +453,8 @@
                             </div>
                             @foreach($dayTxns as $txn)
                                 @php
-                                    $party     = $txn->ledger->customer ?? $txn->ledger->supplier;
-                                    $area      = $txn->ledger->customer?->area ?? null;
+                                    $party     = $txn->ledger?->customer ?? $txn->ledger?->supplier;
+                                    $area      = $txn->ledger?->customer?->area ?? null;
                                     $isGiven   = $txn->transaction_type === 'credit';
                                     $avatarBg  = $isGiven ? '#dc2626' : '#16a34a';
                                     $typeIcon  = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
@@ -469,9 +469,9 @@
                                             @if($area)
                                                 <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
                                             @endif
-                                            @if($txn->ledger->customer_id)
+                                            @if($txn->ledger?->customer_id)
                                                 <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                                            @elseif($txn->ledger->supplier_id)
+                                            @elseif($txn->ledger?->supplier_id)
                                                 <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                                             @else
                                                 <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
@@ -481,7 +481,7 @@
                                             <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
                                             <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.58rem;padding:.1rem .35rem"><i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}</span>
                                             <span>{{ ($txn->collected_at ?? $txn->created_at)?->format('h:i A') }}</span>
-                                            @if($txn->ledger->is_loan)
+                                            @if($txn->ledger?->is_loan)
                                                 @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                                                 <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
                                             @endif

@@ -3,7 +3,7 @@
     'entryBalance' => null,
 ])
 @php
-    $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
+    $party      = $txn->ledger?->customer ?? $txn->ledger?->supplier;
     $hasMissing = $party?->has_missing_amount ?? false;
 
     if (! $txn->is_active) {
@@ -14,7 +14,7 @@
     } else {
         $balance = $entryBalance !== null
             ? (float) $entryBalance
-            : ($txn->ledger->is_loan
+            : ($txn->ledger?->is_loan
                 ? (float) $txn->ledger->remaining
                 : (isset($party->current_balance) ? (float) $party->current_balance : null));
         $signalStyle = '';

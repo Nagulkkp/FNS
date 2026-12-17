@@ -1,7 +1,7 @@
 @php
-    $party      = $txn->ledger->customer ?? $txn->ledger->supplier;
-    $area       = $txn->ledger->customer?->area ?? null;
-    $landmark   = $txn->ledger->customer?->landmark ?? null;
+    $party      = $txn->ledger?->customer ?? $txn->ledger?->supplier;
+    $area       = $txn->ledger?->customer?->area ?? null;
+    $landmark   = $txn->ledger?->customer?->landmark ?? null;
     $isGiven    = $txn->transaction_type === 'credit';
     $avatarBg   = $isGiven ? '#dc2626' : '#16a34a';
     $typeIcon   = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
@@ -17,9 +17,9 @@
             @include('components.party-avatar', ['party' => $party, 'bg' => $avatarBg, 'size' => 'sm'])
             <div class="min-w-0">
                 <div class="d-flex align-items-center gap-1 flex-wrap">
-                    @if($txn->ledger->customer_id)
+                    @if($txn->ledger?->customer_id)
                         <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                    @elseif($txn->ledger->supplier_id)
+                    @elseif($txn->ledger?->supplier_id)
                         <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                     @else
                         <span class="fw-semibold text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
@@ -27,11 +27,11 @@
                 </div>
                 <div class="tabular-nums" style="font-size:.7rem;color:#9ca3af;line-height:1.4">
                     {{ $txn->transaction_date->format('d M Y') }}
-                    @if($txn->ledger->is_loan)
+                    @if($txn->ledger?->is_loan)
                         &middot; {{ ucfirst($txn->ledger->collection_type ?? 'loan') }}
                     @endif
                 </div>
-                @if($txn->ledger->is_loan)
+                @if($txn->ledger?->is_loan)
                     @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                     <div class="tabular-nums" style="font-size:.68rem;line-height:1.4">
                         <span class="text-muted">Loan bal:</span>
