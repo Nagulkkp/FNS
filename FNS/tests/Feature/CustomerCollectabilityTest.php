@@ -325,36 +325,30 @@ class CustomerCollectabilityTest extends TestCase
         $today   = Carbon::today();
         $loanSvc = app(\App\Services\LoanService::class);
 
-        // 1) Meenakshi case: Net Profit > Outstanding, even though delayed (67d ago)
-        // Past completed loan: 12,500 collectible / 10,000 principal (80%) -> +2,500 profit
-        // Active loan: 2,500 collectible / 2,000 principal, paid 1,000 67d ago -> outstanding 1,500
-        // Total Net Profit across valid loans: (12500 + 1000) - (10000 + 2000) = +1,500 ... let's make profit 3,000 > outstanding 1,500!
-        $trustedByProfit = Customer::factory()->create(['name' => 'Meenakshi Profitable', 'status' => 'active']);
+        // 1) Profitable case (Porkodi / Meenakshi): Net Profit > 0 even though delayed & outstanding > net profit
+        // Past loan: 12,500 collectible / 9,500 principal (+3,000 profit)
+        // Current loan: 12,500 collectible / 10,000 principal, paid 7,500 45d ago (bal 5,000) -> Net Profit = 20,000 - 19,500 = +500 > 0
+        $trustedByProfit = Customer::factory()->create(['name' => 'Porkodi Profitable', 'status' => 'active']);
         $oldLoan = $loanSvc->create($trustedByProfit, [
-            'amount' => 20000, 'principal' => 16000, 'collection_type' => 'weekly', 'period_days' => 70,
+            'amount' => 12500, 'principal' => 9500, 'collection_type' => 'weekly', 'period_days' => 70,
             'start_date' => $today->copy()->subDays(160)->toDateString(),
         ]);
-        $loanSvc->recordCollection($oldLoan, ['amount' => 20000, 'transaction_date' => $today->copy()->subDays(100)->toDateString()]); // +4,000 profit
+        $loanSvc->recordCollection($oldLoan, ['amount' => 12500, 'transaction_date' => $today->copy()->subDays(100)->toDateString()]);
         $curLoan = $loanSvc->create($trustedByProfit, [
-            'amount' => 2500, 'principal' => 2000, 'collection_type' => 'weekly', 'period_days' => 30,
+            'amount' => 12500, 'principal' => 10000, 'collection_type' => 'weekly', 'period_days' => 30,
             'start_date' => $today->copy()->subDays(80)->toDateString(),
         ]);
-        $loanSvc->recordCollection($curLoan, ['amount' => 1000, 'transaction_date' => $today->copy()->subDays(67)->toDateString()]); // -1,000 so far -> Net Profit = +3,000 > Outstanding 1,500
+        $loanSvc->recordCollection($curLoan, ['amount' => 7500, 'transaction_date' => $today->copy()->subDays(45)->toDateString()]);
 
-        // 2) Vasanthi case: Outstanding > Net Profit AND delayed -> Chance to Pay
-        $chanceByOutstanding = Customer::factory()->create(['name' => 'Vasanthi At Risk', 'status' => 'active']);
-        $vOld = $loanSvc->create($chanceByOutstanding, [
-            'amount' => 10000, 'principal' => 8000, 'collection_type' => 'weekly', 'period_days' => 70,
-            'start_date' => $today->copy()->subDays(160)->toDateString(),
-        ]);
-        $loanSvc->recordCollection($vOld, ['amount' => 10000, 'transaction_date' => $today->copy()->subDays(100)->toDateString()]); // +2,000 profit
-        $vCur = $loanSvc->create($chanceByOutstanding, [
+        // 2) Loss/unrecovered case (Net Profit <= 0) AND delayed -> Chance to Pay
+        $chanceLoss = Customer::factory()->create(['name' => 'Unrecovered Delayed', 'status' => 'active']);
+        $vCur = $loanSvc->create($chanceLoss, [
             'amount' => 20000, 'principal' => 16000, 'collection_type' => 'weekly', 'period_days' => 30,
             'start_date' => $today->copy()->subDays(80)->toDateString(),
         ]);
-        $loanSvc->recordCollection($vCur, ['amount' => 15000, 'transaction_date' => $today->copy()->subDays(61)->toDateString()]); // Net Profit = (25000 - 24000) = +1,000 < Outstanding 5,000
+        $loanSvc->recordCollection($vCur, ['amount' => 10000, 'transaction_date' => $today->copy()->subDays(61)->toDateString()]); // Net Profit = -6,000 <= 0, bal = 10,000
 
-        // 3) Net Profit > Outstanding BUT 6+ months unpaid -> Still Won't Pay / Missing
+        // 3) Net Profit > 0 BUT 6+ months unpaid -> Still Won't Pay / Missing
         $sixMoProfitable = Customer::factory()->create(['name' => 'Old Nill Profitable', 'status' => 'active']);
         $nOld = $loanSvc->create($sixMoProfitable, [
             'amount' => 20000, 'principal' => 16000, 'collection_type' => 'weekly', 'period_days' => 70,
@@ -370,46 +364,53 @@ class CustomerCollectabilityTest extends TestCase
         $svc = app(CustomerCollectabilityService::class);
         $map = $svc->classifyMany(collect([
             $trustedByProfit->fresh(),
-            $chanceByOutstanding->fresh(),
+            $chanceLoss->fresh(),
             $sixMoProfitable->fresh(),
         ]));
 
         $this->assertSame(CustomerCollectabilityService::FLAG_RELIABLE, $map[$trustedByProfit->id]['flag']);
-        $this->assertTrue($map[$trustedByProfit->id]['profit_covers_outstanding']);
-        $this->assertSame(CustomerCollectabilityService::FLAG_CHANCE, $map[$chanceByOutstanding->id]['flag']);
-        $this->assertFalse($map[$chanceByOutstanding->id]['profit_covers_outstanding']);
+        $this->assertTrue($map[$trustedByProfit->id]['profitable_trusted']);
+        $this->assertSame(CustomerCollectabilityService::FLAG_CHANCE, $map[$chanceLoss->id]['flag']);
+        $this->assertFalse($map[$chanceLoss->id]['profitable_trusted']);
         $this->assertSame(CustomerCollectabilityService::FLAG_NOT_PAYABLE, $map[$sixMoProfitable->id]['flag']);
 
-        // Verify across Customers Index, Customer Report, Customer Show, and Customer Panel
+        // Verify across Customers Index, Customer Report, Customer Show, Customer Panel & CSV export
         $this->actingAs($admin)
             ->get(route('customers.report', ['trust_flag' => 'reliable']))
             ->assertOk()
-            ->assertSee('Meenakshi Profitable')
-            ->assertDontSee('Vasanthi At Risk')
+            ->assertSee('Porkodi Profitable')
+            ->assertDontSee('Unrecovered Delayed')
             ->assertDontSee('Old Nill Profitable');
 
         $this->actingAs($admin)
             ->get(route('customers.report', ['trust_flag' => 'partial_chance']))
             ->assertOk()
-            ->assertSee('Vasanthi At Risk')
-            ->assertDontSee('Meenakshi Profitable');
+            ->assertSee('Unrecovered Delayed')
+            ->assertDontSee('Porkodi Profitable');
 
         $this->actingAs($admin)
             ->get(route('customers.index', ['trust_flag' => 'reliable']))
             ->assertOk()
-            ->assertSee('Meenakshi Profitable')
-            ->assertDontSee('Vasanthi At Risk');
+            ->assertSee('Porkodi Profitable')
+            ->assertDontSee('Unrecovered Delayed');
 
         $this->actingAs($admin)
             ->get(route('customers.show', $trustedByProfit))
             ->assertOk()
             ->assertSee('Will Pay / Trusted')
-            ->assertSee('Profit &gt; Due', false);
+            ->assertSee('Extra Collected');
 
         $this->actingAs($admin)
             ->get(route('customers.panel', $trustedByProfit))
             ->assertOk()
             ->assertSee('Will Pay / Trusted')
-            ->assertSee('Profit &gt; Due', false);
+            ->assertSee('Extra Collected');
+
+        $csv = $this->actingAs($admin)
+            ->get('/customers/report/export?trust_flag=reliable')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Porkodi Profitable', $csv);
+        $this->assertStringNotContainsString('Unrecovered Delayed', $csv);
     }
 }

@@ -337,7 +337,7 @@
                                   data-cust-id="{{ $customer->id }}"
                                   data-cust-name="{{ party_name($customer) }}"
                                   data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                  title="{{ !empty($col['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to update Trust Flag">{{ $colMeta['short'] }}@if(!empty($col['profit_covers_outstanding'])) · Profit > Due @endif</span>
+                                  title="{{ !empty($col['profitable_trusted']) ? 'Collected exceeds total cash out (Net Profit > 0) · ' : '' }}Click to update Trust Flag">{{ $colMeta['short'] }}@if(!empty($col['profitable_trusted'])) · Extra Collected @endif</span>
                         @endif
                         <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
                     </div>
@@ -445,11 +445,11 @@
                                             data-cust-id="{{ $customer->id }}"
                                             data-cust-name="{{ party_name($customer) }}"
                                             data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                            title="{{ !empty($col['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to update Trust Flag ({{ $col['is_manual'] ? 'Manual' : 'Auto' }})">
+                                            title="{{ !empty($col['profitable_trusted']) ? 'Collected exceeds total cash out (Net Profit > 0) · ' : '' }}Click to update Trust Flag ({{ $col['is_manual'] ? 'Manual' : 'Auto' }})">
                                         {{ $colMeta['label'] }}
                                     </button>
-                                    @if(!empty($col['profit_covers_outstanding']))
-                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Net profit is greater than remaining outstanding balance">Profit &gt; Due</span>
+                                    @if(!empty($col['profitable_trusted']))
+                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Collected more than total cash out (Net Profit > 0)">Extra Collected</span>
                                     @endif
                                 @endif
                                 @if(!empty($col['last_payment_date']))
@@ -567,11 +567,11 @@
                                             data-cust-id="{{ $customer->id }}"
                                             data-cust-name="{{ party_name($customer) }}"
                                             data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                            title="{{ !empty($col['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to update Trust Flag">
+                                            title="{{ !empty($col['profitable_trusted']) ? 'Collected exceeds total cash out (Net Profit > 0) · ' : '' }}Click to update Trust Flag">
                                         {{ $colMeta['label'] }}
                                     </button>
-                                    @if(!empty($col['profit_covers_outstanding']))
-                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Net profit is greater than remaining outstanding balance">Profit &gt; Due</span>
+                                    @if(!empty($col['profitable_trusted']))
+                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Collected more than total cash out (Net Profit > 0)">Extra Collected</span>
                                     @endif
                                 @endif
                                 @if(!empty($col['last_payment_date']))

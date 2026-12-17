@@ -67,7 +67,7 @@ class CustomerCollectabilityService
                 'key'         => self::FLAG_RELIABLE,
                 'label'       => 'Will Pay / Trusted',
                 'short'       => 'Will Pay',
-                'hint'        => 'Consistent payer, or net profit exceeds remaining balance',
+                'hint'        => 'Consistent payer, or collected exceeds total cash out (Net Profit > 0)',
                 'badge_class' => 'bg-success-subtle text-success-emphasis border border-success-subtle',
                 'soft_class'  => 'badge-soft--success',
                 'color'       => '#16a34a',
@@ -239,7 +239,7 @@ class CustomerCollectabilityService
             $ratingLbl  = $rating['label'] ?? 'Unrated';
             $bal        = (float) $c->current_balance;
             $netProfit  = round((float) ($netProfitByCustomer[$cid] ?? 0.0), 2);
-            $profitCoversOutstanding = $bal > 0.009 && $netProfit > 0.009 && $bal < $netProfit;
+            $profitableTrusted = $bal > 0.009 && $netProfit > 0.009;
             $manualFlag = $c->payment_flag;
 
             $isManual = false;
@@ -252,15 +252,15 @@ class CustomerCollectabilityService
             } else {
                 // Auto-classify live:
                 // 1) 6+ months unpaid -> Won't Pay / Nill
-                // 2) Profitable with Net Profit > Outstanding -> Will Pay / Trusted (delays still reflected in Rating %)
-                // 3) Outstanding >= Net Profit (or Net Profit <= 0) with delay / overdue / <70% rating -> Chance to Pay
+                // 2) Net Profit > 0 (extra collected beyond total cash out) -> Will Pay / Trusted (delays still reflected in Rating %)
+                // 3) Net Profit <= 0 (Loss / unrecovered cash out) with delay / overdue / <70% rating -> Chance to Pay
                 $isSixMonthsUnpaid = $bal > 0.009
                     && $effectiveStr !== null
                     && Carbon::parse($effectiveStr)->lte($sixMonthsCutoff);
 
                 if ($isSixMonthsUnpaid) {
                     $flag = self::FLAG_NOT_PAYABLE;
-                } elseif ($profitCoversOutstanding) {
+                } elseif ($profitableTrusted) {
                     $flag = self::FLAG_RELIABLE;
                 } elseif (
                     $bal > 0.009
@@ -278,15 +278,15 @@ class CustomerCollectabilityService
             }
 
             $result[$cid] = [
-                'flag'                      => $flag,
-                'is_manual'                 => $isManual,
-                'meta'                      => self::meta($flag),
-                'last_payment_date'         => $lastPaid,
-                'effective_date'            => $effectiveStr,
-                'days_unpaid'               => $daysUnpaid,
-                'has_overdue'               => $hasOverdue,
-                'net_profit'                => $netProfit,
-                'profit_covers_outstanding' => $profitCoversOutstanding,
+                'flag'               => $flag,
+                'is_manual'          => $isManual,
+                'meta'               => self::meta($flag),
+                'last_payment_date'  => $lastPaid,
+                'effective_date'     => $effectiveStr,
+                'days_unpaid'        => $daysUnpaid,
+                'has_overdue'        => $hasOverdue,
+                'net_profit'         => $netProfit,
+                'profitable_trusted' => $profitableTrusted,
             ];
         }
 
