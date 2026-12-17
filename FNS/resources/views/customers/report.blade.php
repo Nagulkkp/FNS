@@ -337,7 +337,7 @@
                                   data-cust-id="{{ $customer->id }}"
                                   data-cust-name="{{ party_name($customer) }}"
                                   data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                  title="Click to update Trust Flag">{{ $colMeta['short'] }}</span>
+                                  title="{{ !empty($col['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to update Trust Flag">{{ $colMeta['short'] }}@if(!empty($col['profit_covers_outstanding'])) · Profit > Due @endif</span>
                         @endif
                         <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
                     </div>
@@ -445,9 +445,12 @@
                                             data-cust-id="{{ $customer->id }}"
                                             data-cust-name="{{ party_name($customer) }}"
                                             data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                            title="Click to update Trust Flag ({{ $col['is_manual'] ? 'Manual' : 'Auto' }})">
+                                            title="{{ !empty($col['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to update Trust Flag ({{ $col['is_manual'] ? 'Manual' : 'Auto' }})">
                                         {{ $colMeta['label'] }}
                                     </button>
+                                    @if(!empty($col['profit_covers_outstanding']))
+                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Net profit is greater than remaining outstanding balance">Profit &gt; Due</span>
+                                    @endif
                                 @endif
                                 @if(!empty($col['last_payment_date']))
                                     <div class="small text-muted mt-1" style="font-size:.7rem">
@@ -564,9 +567,12 @@
                                             data-cust-id="{{ $customer->id }}"
                                             data-cust-name="{{ party_name($customer) }}"
                                             data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                            title="Click to update Trust Flag">
+                                            title="{{ !empty($col['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to update Trust Flag">
                                         {{ $colMeta['label'] }}
                                     </button>
+                                    @if(!empty($col['profit_covers_outstanding']))
+                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Net profit is greater than remaining outstanding balance">Profit &gt; Due</span>
+                                    @endif
                                 @endif
                                 @if(!empty($col['last_payment_date']))
                                     <div class="small text-muted mt-1" style="font-size:.7rem">

@@ -51,7 +51,7 @@
                             data-cust-id="{{ $customer->id }}"
                             data-cust-name="{{ party_name($customer) }}"
                             data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                            title="Trust Flag: {{ $colMeta['label'] }} ({{ $colInfo['is_manual'] ? 'Manual' : 'Auto' }}) — click to change">{{ $colMeta['short'] }}</button>
+                            title="Trust Flag: {{ $colMeta['label'] }} ({{ $colInfo['is_manual'] ? 'Manual' : 'Auto' }}){{ !empty($colInfo['profit_covers_outstanding']) ? ' · Net profit exceeds remaining balance' : '' }} — click to change">{{ $colMeta['short'] }}@if(!empty($colInfo['profit_covers_outstanding'])) · Profit > Due @endif</button>
                 @endif
                 @if($customer->is_hidden)
                     <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
@@ -198,7 +198,7 @@
                                 data-cust-name="{{ party_name($customer) }}"
                                 data-manual-flag="{{ $customer->payment_flag ?? '' }}"
                                 onclick="event.stopPropagation()"
-                                title="Click to change Trust Flag">{{ $colMeta['short'] }}</button>
+                                title="{{ !empty($colInfo['profit_covers_outstanding']) ? 'Net profit exceeds remaining balance · ' : '' }}Click to change Trust Flag">{{ $colMeta['short'] }}@if(!empty($colInfo['profit_covers_outstanding'])) · Profit > Due @endif</button>
                     @endif
                     @if($customer->is_hidden)
                         <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>

@@ -66,8 +66,11 @@
                                     data-cust-id="{{ $customer->id }}"
                                     data-cust-name="{{ party_name($customer) }}"
                                     data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                    title="Trust Flag ({{ $collectabilityInfo['is_manual'] ? 'Manual' : 'Auto' }}) — click to update">
+                                    title="Trust Flag ({{ $collectabilityInfo['is_manual'] ? 'Manual' : 'Auto' }}){{ !empty($collectabilityInfo['profit_covers_outstanding']) ? ' · Net profit exceeds outstanding' : '' }} — click to update">
                                 {{ $collectabilityInfo['meta']['label'] }}
+                                @if(!empty($collectabilityInfo['profit_covers_outstanding']))
+                                    · Profit &gt; Due
+                                @endif
                                 @if(($collectabilityInfo['days_unpaid'] ?? null) !== null)
                                     · {{ $collectabilityInfo['days_unpaid'] }}d unpaid
                                 @endif

@@ -67,7 +67,7 @@ class CustomerCollectabilityService
                 'key'         => self::FLAG_RELIABLE,
                 'label'       => 'Will Pay / Trusted',
                 'short'       => 'Will Pay',
-                'hint'        => 'Active & consistent payer — expected to pay',
+                'hint'        => 'Consistent payer, or net profit exceeds remaining balance',
                 'badge_class' => 'bg-success-subtle text-success-emphasis border border-success-subtle',
                 'soft_class'  => 'badge-soft--success',
                 'color'       => '#16a34a',
@@ -205,6 +205,18 @@ class CustomerCollectabilityService
 
         $ratings = $preloadedRatings ?? $this->ratingService->byIds($ids);
 
+        $netProfitExpr = \App\Models\Ledger::netProfitSql();
+        $netProfitByCustomer = DB::table('ledgers')
+            ->whereIn('customer_id', $ids)
+            ->where('is_loan', true)
+            ->where('ledger_type', 'customer')
+            ->where('status', '!=', 'inactive')
+            ->where('total_amount', '>', 0)
+            ->groupBy('customer_id')
+            ->selectRaw("customer_id, {$netProfitExpr} as net_profit")
+            ->pluck('net_profit', 'customer_id')
+            ->all();
+
         $sixMonthsCutoff = today()->subMonths(self::UNPAID_NILL_MONTHS);
         $todayCarbon     = today();
         $result          = [];
@@ -226,6 +238,8 @@ class CustomerCollectabilityService
             $ratingPct  = $rating['percent'] ?? null;
             $ratingLbl  = $rating['label'] ?? 'Unrated';
             $bal        = (float) $c->current_balance;
+            $netProfit  = round((float) ($netProfitByCustomer[$cid] ?? 0.0), 2);
+            $profitCoversOutstanding = $bal > 0.009 && $netProfit > 0.009 && $bal < $netProfit;
             $manualFlag = $c->payment_flag;
 
             $isManual = false;
@@ -236,13 +250,18 @@ class CustomerCollectabilityService
                 $flag     = $manualFlag;
                 $isManual = true;
             } else {
-                // Auto-classify live based on unpaid duration, overdue status, and repayment rating
+                // Auto-classify live:
+                // 1) 6+ months unpaid -> Won't Pay / Nill
+                // 2) Profitable with Net Profit > Outstanding -> Will Pay / Trusted (delays still reflected in Rating %)
+                // 3) Outstanding >= Net Profit (or Net Profit <= 0) with delay / overdue / <70% rating -> Chance to Pay
                 $isSixMonthsUnpaid = $bal > 0.009
                     && $effectiveStr !== null
                     && Carbon::parse($effectiveStr)->lte($sixMonthsCutoff);
 
                 if ($isSixMonthsUnpaid) {
                     $flag = self::FLAG_NOT_PAYABLE;
+                } elseif ($profitCoversOutstanding) {
+                    $flag = self::FLAG_RELIABLE;
                 } elseif (
                     $bal > 0.009
                     && (
@@ -259,13 +278,15 @@ class CustomerCollectabilityService
             }
 
             $result[$cid] = [
-                'flag'              => $flag,
-                'is_manual'         => $isManual,
-                'meta'              => self::meta($flag),
-                'last_payment_date' => $lastPaid,
-                'effective_date'    => $effectiveStr,
-                'days_unpaid'       => $daysUnpaid,
-                'has_overdue'       => $hasOverdue,
+                'flag'                      => $flag,
+                'is_manual'                 => $isManual,
+                'meta'                      => self::meta($flag),
+                'last_payment_date'         => $lastPaid,
+                'effective_date'            => $effectiveStr,
+                'days_unpaid'               => $daysUnpaid,
+                'has_overdue'               => $hasOverdue,
+                'net_profit'                => $netProfit,
+                'profit_covers_outstanding' => $profitCoversOutstanding,
             ];
         }
 
