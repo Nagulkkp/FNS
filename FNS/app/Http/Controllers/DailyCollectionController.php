@@ -180,10 +180,11 @@ class DailyCollectionController extends Controller
         $summary     = $this->summary($loans, $nextDue);
         $areas       = Area::allOrdered();
         $grandTotals = [
-            'loan'      => (float) $loans->sum('total_amount'),
-            'paid'      => (float) $loans->sum('paid_amount'),
-            'remaining' => (float) $loans->sum('balance_amount'),
-            'count'     => $loans->count(),
+            'today_collected' => round((float) $loans->sum(fn ($l) => (float) ($todayCollections[$l->id]['amount'] ?? 0)), 2),
+            'loan'            => (float) $loans->sum('total_amount'),
+            'paid'            => (float) $loans->sum('paid_amount'),
+            'remaining'       => (float) $loans->sum('balance_amount'),
+            'count'           => $loans->count(),
         ];
 
         $grouped = $loans->groupBy(fn ($l) => $l->customer?->area?->code
@@ -194,10 +195,11 @@ class DailyCollectionController extends Controller
             return response()->json([
                 'tbody'       => view('collections._tbody', compact('grouped', 'ratings', 'nextDue', 'todayCollections', 'todayDisbursals', 'disbursalTxnIds'))->render(),
                 'grandTotals' => [
-                    'paid'      => money($grandTotals['paid']),
-                    'loan'      => money($grandTotals['loan']),
-                    'remaining' => money($grandTotals['remaining']),
-                    'count'     => $grandTotals['count'] . ' loan(s)',
+                    'today_collected' => money($grandTotals['today_collected']),
+                    'paid'            => money($grandTotals['paid']),
+                    'loan'            => money($grandTotals['loan']),
+                    'remaining'       => money($grandTotals['remaining']),
+                    'count'           => $grandTotals['count'] . ' loan(s)',
                 ],
                 'summary' => [
                     'total_given'         => money($summary['total_given']),
@@ -300,7 +302,7 @@ class DailyCollectionController extends Controller
             ->where('transaction_type', 'payment')
             ->whereDate('transaction_date', today())
             ->orderBy('id')
-            ->get(['id', 'amount', 'transaction_no', 'transaction_date', 'payment_method', 'created_at']);
+            ->get(['id', 'amount', 'transaction_no', 'transaction_date', 'payment_method', 'collected_at', 'created_at']);
 
         return response()->json([
             'entries' => $entries->map(fn ($t) => [
@@ -309,7 +311,7 @@ class DailyCollectionController extends Controller
                 'no'       => $t->transaction_no,
                 'date'     => $t->transaction_date ? $t->transaction_date->toDateString() : today()->toDateString(),
                 'method'   => $t->payment_method,
-                'time'     => $t->created_at->format('h:i A'),
+                'time'     => ($t->collected_at ?? $t->created_at)?->timezone(config('app.timezone'))->format('d M Y, h:i A') ?? '—',
                 'edit_url' => route('transactions.edit', [
                     'transaction' => $t->id,
                     'redirect_to' => route('collections.index'),

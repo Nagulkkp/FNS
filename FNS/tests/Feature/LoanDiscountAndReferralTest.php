@@ -519,4 +519,69 @@ class LoanDiscountAndReferralTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder(['Alpha Old', 'Zeta New']);
     }
+
+    public function test_timezone_ist_separates_yesterday_collections_and_collection_header_shows_today_total_and_borrower_names_referrer(): void
+    {
+        $admin  = $this->admin();
+        $nagul  = Customer::factory()->create(['name' => 'Nagul Jio']);
+        $vishnu = Customer::factory()->create(['name' => 'Vishnu Referrer']);
+
+        // Default timezone should resolve to Asia/Kolkata
+        $this->assertSame('Asia/Kolkata', config('app.timezone'));
+
+        // Freeze UTC time at 2026-12-17 19:00:00 UTC == 2026-12-18 00:30:00 IST
+        $this->travelTo(\Carbon\Carbon::create(2026, 12, 17, 19, 0, 0, 'UTC'));
+        $this->assertSame('2026-12-18', today()->toDateString());
+
+        $loanService = app(LoanService::class);
+        $loan = $loanService->create($nagul, [
+            'amount'               => 12500,
+            'principal'            => 9500,
+            'referral_bonus'       => 500,
+            'referral_customer_id' => $vishnu->id,
+            'collection_type'      => 'weekly',
+            'period_days'          => 70,
+            'start_date'           => '2026-12-17',
+        ]);
+
+        // Collection made yesterday (2026-12-17) MUST NOT count as Today (2026-12-18 IST)
+        $loanService->recordCollection($loan, [
+            'amount'           => 200,
+            'transaction_date' => '2026-12-17',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('collections.index'))
+            ->assertOk()
+            ->assertSee('grand-total-today-val')
+            ->assertSee('data-today-count="0"', false)
+            ->assertDontSee('data-today-count="1"', false);
+
+        // Record a collection today (2026-12-18 IST) and verify header total & JSON payload update
+        $loanService->recordCollection($loan, [
+            'amount'           => 350,
+            'transaction_date' => '2026-12-18',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('collections.index'))
+            ->assertOk()
+            ->assertSee('data-today-count="1"', false)
+            ->assertSee('350.00');
+
+        $this->actingAs($admin)
+            ->getJson(route('collections.index'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonPath('grandTotals.today_collected', money(350));
+
+        // Borrower (Nagul) profile explicitly names Vishnu as the referrer who received ₹500
+        $this->actingAs($admin)
+            ->get(route('customers.show', $nagul))
+            ->assertOk()
+            ->assertSee('Paid to Referrer')
+            ->assertSee('Paid to: Vishnu Referrer')
+            ->assertSee('Vishnu Referrer');
+
+        $this->travelBack();
+    }
 }

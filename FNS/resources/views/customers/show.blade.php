@@ -329,12 +329,23 @@
                                 hint="Separate from loan" />
                         @endif
                         @if(($loanSummary['total_referral_paid'] ?? 0) > 0)
+                            @php
+                                $referrerNames = $loans->where('status', '!=', 'inactive')
+                                    ->where('referral_bonus', '>', 0)
+                                    ->map(fn ($l) => $l->referrerCustomer ? party_name($l->referrerCustomer) : null)
+                                    ->filter()
+                                    ->unique()
+                                    ->values();
+                                $refHint = $referrerNames->isNotEmpty()
+                                    ? 'Paid to: ' . $referrerNames->implode(', ')
+                                    : 'Paid to referrer(s) on these loans';
+                            @endphp
                             <x-summary-tile
                                 :value="money($loanSummary['total_referral_paid'])"
-                                label="Referral Bonus Paid"
+                                label="Paid to Referrer"
                                 tone="blue"
                                 icon="bi-people-fill"
-                                hint="Paid on this customer's loans" />
+                                :hint="$refHint" />
                         @endif
                     </div>
                     @endif
@@ -408,13 +419,21 @@
                                     <tr>
                                         <td class="small">
                                             <a href="{{ route('loans.show', $loan) }}" class="fw-semibold text-decoration-none">{{ $loan->ledger_no }}</a>
-                                            @if((float) ($loan->discount_amount ?? 0) > 0 || (float) ($loan->referral_bonus ?? 0) > 0)
+                                            @if((float) ($loan->principal_amount ?? 0) > 0 || (float) ($loan->discount_amount ?? 0) > 0 || (float) ($loan->referral_bonus ?? 0) > 0)
                                                 <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
+                                                    @if((float) ($loan->principal_amount ?? 0) > 0)
+                                                        <span class="badge-soft badge-soft--muted" title="Actual cash lent">Prin {{ money($loan->principal_amount) }}</span>
+                                                    @endif
                                                     @if((float) ($loan->discount_amount ?? 0) > 0)
                                                         <span class="badge-soft badge-soft--warning" title="Discount (not in loan)">Disc {{ money($loan->discount_amount) }}</span>
                                                     @endif
                                                     @if((float) ($loan->referral_bonus ?? 0) > 0)
-                                                        <span class="badge-soft badge-soft--blue" title="Referral bonus to {{ $loan->referrerCustomer ? party_name($loan->referrerCustomer) : 'Referrer' }}">Ref {{ money($loan->referral_bonus) }}</span>
+                                                        <span class="badge-soft badge-soft--blue" title="Bonus paid to referrer (not added to borrower loan)">
+                                                            Ref {{ money($loan->referral_bonus) }}
+                                                            @if($loan->referrerCustomer)
+                                                                → <a href="{{ route('customers.show', $loan->referrerCustomer) }}" class="text-decoration-none">{{ party_name($loan->referrerCustomer) }}</a>
+                                                            @endif
+                                                        </span>
                                                     @endif
                                                 </div>
                                             @endif
@@ -540,7 +559,7 @@
                                                     <span class="small text-muted tabular-nums">{{ $txn->transaction_no }}</span>
                                                 </div>
                                                 <div class="small text-muted tabular-nums">
-                                                    {{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}
+                                                    {{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))->format('h:i A') }}
                                                 </div>
                                                 @if($txn->transaction_type === 'payment' && $txn->punctuality)
                                                     <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
@@ -639,7 +658,7 @@
                                             <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}">
                                                 <td class="small tabular-nums" data-sort-val="{{ ($txn->collected_at ?? $txn->created_at)->timestamp }}">
                                                     <div class="fw-medium">{{ $txn->transaction_date->format('d M Y') }}</div>
-                                                    <div class="text-muted" style="font-size:.7rem">{{ ($txn->collected_at ?? $txn->created_at)->format('h:i A') }}</div>
+                                                    <div class="text-muted" style="font-size:.7rem">{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))->format('h:i A') }}</div>
                                                 </td>
                                                 <td class="small text-muted tabular-nums">{{ $txn->transaction_no }}</td>
                                                 <td>

@@ -15,7 +15,6 @@ use App\Support\AppCache;
 use App\Support\SheetContext;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -38,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        Setting::applyTimezone();
 
         Paginator::defaultView('vendor.pagination.custom');
         Paginator::defaultSimpleView('vendor.pagination.custom-simple');
@@ -76,6 +77,8 @@ class AppServiceProvider extends ServiceProvider
             $model::saved(fn () => AppCache::bump());
             $model::deleted(fn () => AppCache::bump());
         }
+
+        Setting::saved(fn () => Setting::applyTimezone());
 
         Sheet::saved(function () {
             SheetContext::reset();

@@ -382,7 +382,7 @@
                     $rawPhone   = $cust?->phone ? preg_replace('/\D+/', '', $cust->phone) : '';
                     $hasPhone   = $rawPhone && $rawPhone !== '0000000000' && strlen($rawPhone) >= 7;
                     $waPhone    = strlen($rawPhone) === 10 ? '91' . $rawPhone : $rawPhone;
-                    $timeStr    = ($txn->collected_at ?? $txn->created_at)->format('h:i A');
+                    $timeStr    = ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))?->format('h:i A') ?? '';
                     $waText     = $hasPhone ? rawurlencode(
                         "Hello {$cust->name}, " . ($isGiven ? "entry" : "payment receipt") . ": " . money($txn->amount)
                         . " on " . $txn->transaction_date->format('d M Y') . ", {$timeStr} (Ref: {$txn->transaction_no})."

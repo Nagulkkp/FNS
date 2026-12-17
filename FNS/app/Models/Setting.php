@@ -73,4 +73,17 @@ class Setting extends Model
 
         return $instance;
     }
+
+    public static function applyTimezone(): void
+    {
+        try {
+            $tz = static::current()->timezone ?: config('app.timezone', 'Asia/Kolkata');
+            if ($tz && in_array($tz, timezone_identifiers_list(), true) && config('app.timezone') !== $tz) {
+                config(['app.timezone' => $tz]);
+                date_default_timezone_set($tz);
+            }
+        } catch (\Throwable) {
+            // Safe fallback before migrations run.
+        }
+    }
 }

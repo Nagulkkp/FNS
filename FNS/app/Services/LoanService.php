@@ -65,12 +65,17 @@ class LoanService
             ]);
 
             // Disbursal — a single credit on this loan ledger.
+            $collectedAt = $startDate->toDateString() === now()->toDateString()
+                ? now()
+                : $startDate->copy()->setTimeFrom(now());
+
             $this->transactionService->record([
                 'ledger_id'        => $loan->id,
                 'transaction_type' => 'credit',
                 'amount'           => $data['amount'],
                 'payment_method'   => $data['payment_method'] ?? 'cash',
                 'transaction_date' => $startDate->toDateString(),
+                'collected_at'     => $collectedAt,
                 'note'             => $data['note'] ?? null,
             ]);
 

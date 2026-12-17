@@ -36,7 +36,7 @@
     {{-- ── Mobile compact summary bar (keeps loan cards above the fold) ── --}}
     <div class="d-flex d-md-none align-items-center justify-content-between gap-2 bg-white border rounded-3 px-3 py-2 mb-2 shadow-sm">
         <div class="d-flex align-items-center gap-3 small min-w-0">
-            <div><span class="text-muted">Today:</span> <strong class="text-brand">{{ money($summary['todays_collection']) }}</strong></div>
+            <div><span class="text-muted">Today:</span> <strong class="text-brand" id="dcMobileTodayVal">{{ money($summary['todays_collection']) }}</strong></div>
             <div><span class="text-muted">Active:</span> <strong>{{ $summary['active_loans'] }}</strong></div>
         </div>
         <button type="button" class="btn btn-soft btn-sm flex-shrink-0 py-1 px-2"
@@ -190,8 +190,8 @@
             </div>
         </div>
         <div class="d-none d-lg-flex align-items-center gap-2 period-summary-pill tabular-nums">
-            <span>Today Progress: <strong>{{ $dcTodayPct }}%</strong> ({{ money($summary['todays_collection']) }} collected · {{ money($summary['todays_remaining']) }} left)</span>
-            <div class="mini-progress" style="width:90px;margin:0"><div class="mini-progress__fill" style="width:{{ $dcTodayPct }}%"></div></div>
+            <span id="dcTodayProgressText">Today Progress: <strong>{{ $dcTodayPct }}%</strong> ({{ money($summary['todays_collection']) }} collected · {{ money($summary['todays_remaining']) }} left)</span>
+            <div class="mini-progress" style="width:90px;margin:0"><div class="mini-progress__fill" id="dcTodayProgressFill" style="width:{{ $dcTodayPct }}%"></div></div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <button type="button" class="btn btn-soft btn-sm" id="collapseAllBtn" title="Collapse all areas">
@@ -225,7 +225,9 @@
                             <th class="col-sticky grand-total-label">
                                 <span class="text-uppercase" style="letter-spacing:.04em;font-size:.68rem">Grand Total</span>
                             </th>
-                            <td>—</td>
+                            <td class="fw-bold text-brand grand-total-today tabular-nums" title="Today's collected total across displayed loans">
+                                <span class="small text-muted fw-normal me-1">Today:</span><span class="grand-total-today-val">{{ money($grandTotals['today_collected']) }}</span>
+                            </td>
                             <td class="text-end fw-bold text-success grand-total-paid">{{ money($grandTotals['paid']) }}</td>
                             <td class="text-end fw-bold grand-total-loan">{{ money($grandTotals['loan']) }}</td>
                             <td class="text-end fw-bold grand-total-remaining">{{ money($grandTotals['remaining']) }}</td>
@@ -821,8 +823,32 @@
     var setInt     = function (el, v) { if (el) el.textContent = v; };
 
     // Grand-total cells (in thead — stay in DOM across filter refreshes)
+    var gtTodayVal  = document.querySelector('.grand-total-today-val');
     var gtPaid      = document.querySelector('.grand-total-paid');
     var gtRemaining = document.querySelector('.grand-total-remaining');
+
+    function syncTodayProgressUi(todayDelta) {
+        var todayTotal = parseMoney(tiles.today);
+        var remTotal   = parseMoney(tiles.todayRem);
+        var mobEl      = document.getElementById('dcMobileTodayVal');
+        if (mobEl) mobEl.textContent = money(todayTotal);
+
+        if (typeof todayDelta === 'number' && Math.abs(todayDelta) > 0.0001) {
+            var gtEl = document.querySelector('.grand-total-today-val');
+            if (gtEl) setMoney(gtEl, Math.max(0, parseMoney(gtEl) + todayDelta));
+        }
+
+        var progText = document.getElementById('dcTodayProgressText');
+        var progFill = document.getElementById('dcTodayProgressFill');
+        if (progText || progFill) {
+            var denom = Math.max(0.01, todayTotal + remTotal);
+            var pct   = Math.min(100, Math.round((todayTotal / denom) * 100));
+            if (progText) {
+                progText.innerHTML = 'Today Progress: <strong>' + pct + '%</strong> (' + money(todayTotal) + ' collected · ' + money(remTotal) + ' left)';
+            }
+            if (progFill) progFill.style.width = pct + '%';
+        }
+    }
 
     // ── Non-blocking collector GPS cache (auto-attaches if permitted; button enables on-demand) ──
     var collectorCoords = null;
@@ -993,6 +1019,7 @@
                     if (data.is_today) {
                         setMoney(tiles.today,    parseMoney(tiles.today)    + data.amount);
                         setMoney(tiles.todayRem, Math.max(0, parseMoney(tiles.todayRem) - data.amount));
+                        syncTodayProgressUi(data.amount);
                     }
 
                     // Update grand total paid / remaining
@@ -1069,10 +1096,12 @@
             collTbody.style.opacity = '';
 
             // Update grand total row
-            var gtPaidEl = document.querySelector('.grand-total-paid');
-            var gtLoanEl = document.querySelector('.grand-total-loan');
-            var gtRemEl  = document.querySelector('.grand-total-remaining');
-            var gtCntEl  = document.querySelector('.grand-total-count');
+            var gtTodayEl = document.querySelector('.grand-total-today-val');
+            var gtPaidEl  = document.querySelector('.grand-total-paid');
+            var gtLoanEl  = document.querySelector('.grand-total-loan');
+            var gtRemEl   = document.querySelector('.grand-total-remaining');
+            var gtCntEl   = document.querySelector('.grand-total-count');
+            if (gtTodayEl && data.grandTotals.today_collected !== undefined) gtTodayEl.textContent = data.grandTotals.today_collected;
             if (gtPaidEl) gtPaidEl.textContent = data.grandTotals.paid;
             if (gtLoanEl) gtLoanEl.textContent = data.grandTotals.loan;
             if (gtRemEl)  gtRemEl.textContent  = data.grandTotals.remaining;
@@ -1096,6 +1125,7 @@
             if (data.summary.completed_loans !== undefined) {
                 setTile('sumCompleted', String(data.summary.completed_loans));
             }
+            syncTodayProgressUi(0);
 
             // Reflect URL in address bar
             history.pushState({}, '', url);
@@ -1270,6 +1300,7 @@
             setMoney(tiles.outstanding,             parseMoney(tiles.outstanding) + amount);
             setMoney(tiles.today,       Math.max(0, parseMoney(tiles.today)       - amount));
             setMoney(tiles.todayRem,                parseMoney(tiles.todayRem)    + amount);
+            syncTodayProgressUi(-amount);
 
             var gp = document.querySelector('.grand-total-paid');
             var gr = document.querySelector('.grand-total-remaining');
@@ -1288,6 +1319,7 @@
                 setMoney(tiles.outstanding, Math.max(0, parseMoney(tiles.outstanding) - delta));
                 setMoney(tiles.today,       Math.max(0, parseMoney(tiles.today)       + delta));
                 setMoney(tiles.todayRem,    Math.max(0, parseMoney(tiles.todayRem)    - delta));
+                syncTodayProgressUi(delta);
 
                 var gp = document.querySelector('.grand-total-paid');
                 var gr = document.querySelector('.grand-total-remaining');

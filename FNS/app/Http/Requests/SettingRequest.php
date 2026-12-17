@@ -27,7 +27,7 @@ class SettingRequest extends FormRequest
             'company_address' => ['nullable', 'string', 'max:1000'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'currency' => ['required', 'string', 'max:10'],
-            'timezone' => ['required', 'string', 'max:64'],
+            'timezone' => ['required', 'string', 'max:64', 'timezone'],
             'mobile_layout'       => ['required', 'string', 'in:app,web'],
             'privacy_mode'        => ['nullable', 'boolean'],
             'google_maps_api_key' => ['nullable', 'string', 'max:200'],

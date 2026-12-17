@@ -205,7 +205,10 @@
                     <tbody>
                         @forelse($transactions as $txn)
                             <tr>
-                                <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
+                                <td class="small tabular-nums">
+                                    <div class="fw-medium">{{ $txn->transaction_date->format('d M Y') }}</div>
+                                    <div class="text-muted" style="font-size:.7rem">{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))->format('h:i A') }}</div>
+                                </td>
                                 <td class="small text-muted">{{ $txn->transaction_no }}</td>
                                 <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
                                 <td class="small text-uppercase">{{ $txn->payment_method }}</td>

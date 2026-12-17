@@ -1,4 +1,7 @@
 @forelse($grouped as $areaLabel => $loans)
+    @php
+        $areaToday = round((float) $loans->sum(fn ($l) => (float) ($todayCollections[$l->id]['amount'] ?? 0)), 2);
+    @endphp
     {{-- Area header row --}}
     <tr class="collection-area-row collection-area-toggle" data-area-toggle="area-{{ $loop->index }}">
         <td class="col-sticky area-sticky">
@@ -7,7 +10,11 @@
             <span class="fw-semibold">{{ $areaLabel }}</span>
             <span class="text-muted small ms-1">· {{ $loans->count() }} loan(s)</span>
         </td>
-        <td></td>
+        <td class="small fw-semibold text-brand area-today-collected tabular-nums">
+            @if($areaToday > 0)
+                <span class="text-muted fw-normal">Today:</span> {{ money($areaToday) }}
+            @endif
+        </td>
         <td class="text-end fw-semibold area-paid">{{ money($loans->sum('paid_amount')) }}</td>
         <td class="text-end fw-semibold area-loan">{{ money($loans->sum('total_amount')) }}</td>
         <td class="text-end fw-semibold area-remaining">{{ money($loans->sum('balance_amount')) }}</td>

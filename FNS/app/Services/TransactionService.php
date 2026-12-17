@@ -85,12 +85,27 @@ class TransactionService
     public function update(Transaction $transaction, array $data): Transaction
     {
         return DB::transaction(function () use ($transaction, $data) {
+            $newDate = array_key_exists('transaction_date', $data) && $data['transaction_date']
+                ? Carbon::parse($data['transaction_date'])->toDateString()
+                : $transaction->transaction_date?->toDateString();
+
+            $collectedAt = $data['collected_at'] ?? null;
+            if ($collectedAt === null) {
+                $existingDate = $transaction->transaction_date?->toDateString();
+                if ($newDate && $existingDate && $newDate !== $existingDate) {
+                    $baseTime = $transaction->collected_at ?? $transaction->created_at ?? now();
+                    $collectedAt = Carbon::parse($newDate)->setTimeFrom($baseTime);
+                } else {
+                    $collectedAt = $transaction->collected_at;
+                }
+            }
+
             $transaction->update([
                 'transaction_type' => $data['transaction_type'] ?? $transaction->transaction_type,
                 'amount' => $data['amount'] ?? $transaction->amount,
                 'payment_method' => $data['payment_method'] ?? $transaction->payment_method,
-                'transaction_date' => $data['transaction_date'] ?? $transaction->transaction_date,
-                'collected_at' => $data['collected_at'] ?? $transaction->collected_at,
+                'transaction_date' => $newDate ?? $transaction->transaction_date,
+                'collected_at' => $collectedAt,
                 'collector_lat' => array_key_exists('collector_lat', $data) ? $data['collector_lat'] : $transaction->collector_lat,
                 'collector_lng' => array_key_exists('collector_lng', $data) ? $data['collector_lng'] : $transaction->collector_lng,
                 'note' => $data['note'] ?? $transaction->note,

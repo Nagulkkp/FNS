@@ -9,7 +9,8 @@
     $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
     $methodPill = match($txn->payment_method) { 'upi' => 'badge-soft--brand', 'bank' => 'badge-soft--blue', default => 'badge-soft--muted' };
     $entryBal   = $loanBalanceMap[$txn->id] ?? null;
-    $timeLabel  = ($txn->collected_at ?? $txn->created_at)?->format('h:i A') ?? '—';
+    $entryTs    = ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'));
+    $timeLabel  = $entryTs?->format('d M Y, h:i A') ?? '—';
 @endphp
 <tr @class(['table-warning-subtle' => ! $txn->is_active])>
     {{-- Party: avatar + name + date/txn --}}

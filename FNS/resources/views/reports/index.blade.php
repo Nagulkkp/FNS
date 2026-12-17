@@ -486,7 +486,7 @@
                                         <div class="mt-1 d-flex align-items-center gap-2 flex-wrap tabular-nums" style="font-size:.72rem;color:#64748b">
                                             <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
                                             <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.58rem;padding:.1rem .35rem"><i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}</span>
-                                            <span>{{ ($txn->collected_at ?? $txn->created_at)?->format('h:i A') }}</span>
+                                            <span>{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))?->format('h:i A') }}</span>
                                             @if($txn->ledger?->is_loan)
                                                 @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
                                                 <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>

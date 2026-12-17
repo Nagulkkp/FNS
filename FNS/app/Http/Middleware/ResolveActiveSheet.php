@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Setting;
 use App\Support\SheetContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ class ResolveActiveSheet
     public function handle(Request $request, Closure $next): Response
     {
         SheetContext::reset();
+        Setting::applyTimezone();
 
         if ($request->user()) {
             SheetContext::active();
