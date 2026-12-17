@@ -818,6 +818,41 @@ class CustomerController extends Controller
         $query      = $reportData['query'];
         $headerBreakdown = $reportData['eval']['totals'];
 
+        $filteredAgg = DB::query()
+            ->fromSub((clone $query)->toBase(), 'cr_rows')
+            ->selectRaw('COUNT(*) as total_count')
+            ->selectRaw('COALESCE(SUM(total_lent), 0) as total_lent')
+            ->selectRaw('COALESCE(SUM(total_collected), 0) as total_collected')
+            ->selectRaw('COALESCE(SUM(total_discount), 0) as total_discount')
+            ->selectRaw('COALESCE(SUM(total_referral_bonus), 0) as total_referral_bonus')
+            ->selectRaw('COALESCE(SUM(referral_earned), 0) as total_referral_earned')
+            ->selectRaw('COALESCE(SUM(loan_profit), 0) as total_net_profit')
+            ->first();
+
+        $loanTotals = Ledger::query()
+            ->whereIn('customer_id', (clone $query)->toBase()->select('customers.id'))
+            ->where('is_loan', true)
+            ->where('ledger_type', 'customer')
+            ->where('status', '!=', 'inactive')
+            ->where('total_amount', '>', 0)
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) as completed_count")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) as active_count")
+            ->selectRaw("COALESCE(SUM(CASE WHEN status = 'active' AND balance_amount > 0 THEN balance_amount ELSE 0 END), 0) as active_outstanding")
+            ->first();
+
+        $columnTotals = [
+            'count'                 => (int) ($filteredAgg->total_count ?? 0),
+            'total_lent'            => round((float) ($filteredAgg->total_lent ?? 0), 2),
+            'total_collected'       => round((float) ($filteredAgg->total_collected ?? 0), 2),
+            'total_discount'        => round((float) ($filteredAgg->total_discount ?? 0), 2),
+            'total_referral_bonus'  => round((float) ($filteredAgg->total_referral_bonus ?? 0), 2),
+            'total_referral_earned' => round((float) ($filteredAgg->total_referral_earned ?? 0), 2),
+            'total_net_profit'      => round((float) ($filteredAgg->total_net_profit ?? 0), 2),
+            'total_outstanding'     => round((float) ($loanTotals->active_outstanding ?? 0), 2),
+            'completed_loans'       => (int) ($loanTotals->completed_count ?? 0),
+            'active_loans'          => (int) ($loanTotals->active_count ?? 0),
+        ];
+
         $sort = (string) $request->input('sort', 'recent');
         match ($sort) {
             'oldest'       => $query->orderBy('customers.created_at')->orderBy('customers.id'),
@@ -871,6 +906,7 @@ class CustomerController extends Controller
             'ratings',
             'collectability',
             'headerBreakdown',
+            'columnTotals',
             'unpaidPreview'
         ));
     }

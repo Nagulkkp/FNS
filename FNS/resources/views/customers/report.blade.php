@@ -392,21 +392,7 @@
     <div class="d-none d-lg-block card">
         <div class="table-responsive table-sticky">
             <table class="table table-hover align-middle mb-0" data-sortable>
-                <thead class="table-light">
-                    <tr>
-                        <th data-col="0">Customer <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="1">Area <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="2">Trust Flag / Unpaid</th>
-                        <th data-col="3">Phone</th>
-                        <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6" class="text-end">Disc / Ref <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="7" class="text-end">Net Profit <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="8">Rating <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="9" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="10" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
-                    </tr>
-                </thead>
+                @include('customers._report-table-head', ['columnTotals' => $columnTotals])
                 <tbody>
                     @forelse($customers as $customer)
                         @php
@@ -516,21 +502,7 @@
     <div class="card">
         <div class="table-responsive table-sticky">
             <table class="table table-hover align-middle mb-0" data-sortable>
-                <thead class="table-light">
-                    <tr>
-                        <th data-col="0">Customer <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="1">Area <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="2">Trust Flag / Unpaid</th>
-                        <th data-col="3">Phone</th>
-                        <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6" class="text-end">Disc / Ref <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="7" class="text-end">Net Profit <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="8">Rating <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="9" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="10" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
-                    </tr>
-                </thead>
+                @include('customers._report-table-head', ['columnTotals' => $columnTotals])
                 <tbody>
                     @forelse($customers as $customer)
                         @php

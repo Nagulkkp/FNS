@@ -758,6 +758,11 @@ class LoanDiscountAndReferralTest extends TestCase
             ->assertSee('Cust Pure 3000')
             ->assertSee('3,000.00')
             ->assertSee('Cust Legacy Default')
-            ->assertSee('7,500.00');
+            ->assertSee('7,500.00')
+            ->assertSee('cr-grand-total-row')
+            ->assertSee('Total (4 customers)')
+            ->assertSee('58,500.00')
+            ->assertSee('75,000.00')
+            ->assertSee('15,500.00');
     }
 }
