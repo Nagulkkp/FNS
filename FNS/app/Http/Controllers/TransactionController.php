@@ -181,14 +181,44 @@ class TransactionController extends Controller
 
     public function edit(Transaction $transaction)
     {
-        $transaction->load('ledger.customer', 'ledger.supplier');
+        $transaction->load('ledger.customer', 'ledger.supplier', 'ledger.referrerCustomer');
 
-        return view('transactions.edit', compact('transaction'));
+        $referrerCustomers = collect();
+        if ($transaction->ledger?->is_loan && $transaction->transaction_type === 'credit') {
+            $loan = $transaction->ledger;
+            $referrerCustomers = Customer::query()
+                ->where('id', '!=', $loan->customer_id)
+                ->where(function ($q) use ($loan) {
+                    $q->where('status', 'active');
+                    if ($loan->referral_customer_id) {
+                        $q->orWhere('id', $loan->referral_customer_id);
+                    }
+                })
+                ->orderBy('name')
+                ->get(['id', 'customer_code', 'name', 'phone']);
+        }
+
+        return view('transactions.edit', compact('transaction', 'referrerCustomers'));
     }
 
     public function update(TransactionRequest $request, Transaction $transaction): RedirectResponse
     {
-        $this->service->update($transaction, $request->validated());
+        $data = $request->validated();
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $transaction, $data) {
+            $this->service->update($transaction, $data);
+
+            $ledger = $transaction->ledger;
+            if ($request->boolean('loan_fields_present') && $ledger?->is_loan && $transaction->transaction_type === 'credit') {
+                $ledger->update([
+                    'principal_amount'     => ! empty($data['principal_amount']) ? $data['principal_amount'] : null,
+                    'discount_amount'      => round((float) ($data['discount_amount'] ?? 0), 2),
+                    'referral_bonus'       => round((float) ($data['referral_bonus'] ?? 0), 2),
+                    'referral_customer_id' => ! empty($data['referral_customer_id']) ? (int) $data['referral_customer_id'] : null,
+                    'incentive_note'       => ($data['incentive_note'] ?? null) ?: null,
+                ]);
+            }
+        });
 
         $redirectTo = $this->safeRedirectUrl($request->input('redirect_to'), route('transactions.index'));
 

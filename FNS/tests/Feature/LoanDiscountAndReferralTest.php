@@ -584,4 +584,56 @@ class LoanDiscountAndReferralTest extends TestCase
 
         $this->travelBack();
     }
+
+    public function test_editing_loan_disbursal_transaction_shows_and_updates_principal_discount_and_referral(): void
+    {
+        $admin    = $this->admin();
+        $borrower = Customer::factory()->create(['name' => 'Txn Borrower']);
+        $referrer = Customer::factory()->create(['name' => 'Txn Referrer']);
+
+        $loan = app(LoanService::class)->create($borrower, [
+            'amount'          => 12500,
+            'principal'       => 9500,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+            'start_date'      => today()->toDateString(),
+        ]);
+
+        $disbursalTxn = $loan->transactions()->where('transaction_type', 'credit')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('transactions.edit', $disbursalTxn))
+            ->assertOk()
+            ->assertSee('Loan Principal, Discount &amp; Referral Bonus', false)
+            ->assertSee('Edit Full Loan')
+            ->assertSee('Txn Referrer');
+
+        $this->actingAs($admin)
+            ->put(route('transactions.update', $disbursalTxn), [
+                'ledger_id'            => $loan->id,
+                'transaction_type'     => 'credit',
+                'amount'               => 12500,
+                'payment_method'       => 'cash',
+                'transaction_date'     => today()->toDateString(),
+                'is_active'            => 1,
+                'loan_fields_present'  => 1,
+                'principal_amount'     => 9000,
+                'discount_amount'      => 500,
+                'referral_bonus'       => 250,
+                'referral_customer_id' => $referrer->id,
+                'incentive_note'       => 'Edited from txn page',
+            ])
+            ->assertRedirect(route('transactions.index'));
+
+        $loan->refresh();
+        $borrower->refresh();
+
+        $this->assertEquals(9000.00, (float) $loan->principal_amount);
+        $this->assertEquals(500.00, (float) $loan->discount_amount);
+        $this->assertEquals(250.00, (float) $loan->referral_bonus);
+        $this->assertEquals($referrer->id, $loan->referral_customer_id);
+        $this->assertSame('Edited from txn page', $loan->incentive_note);
+        $this->assertEquals(12500.00, (float) $loan->balance_amount);
+        $this->assertEquals(12500.00, (float) $borrower->current_balance);
+    }
 }

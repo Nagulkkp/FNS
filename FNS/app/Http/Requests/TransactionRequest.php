@@ -16,6 +16,8 @@ class TransactionRequest extends FormRequest
     public function rules(): array
     {
         $sheetId = SheetContext::activeId();
+        $txn = $this->route('transaction');
+        $borrowerId = $txn?->ledger?->customer_id;
 
         return [
             'ledger_id' => ['nullable', Rule::exists('ledgers', 'id')->where('sheet_id', $sheetId)],
@@ -31,6 +33,25 @@ class TransactionRequest extends FormRequest
             'collector_lat' => ['nullable', 'numeric', 'min:-90', 'max:90'],
             'collector_lng' => ['nullable', 'numeric', 'min:-180', 'max:180'],
             'is_active' => ['nullable', 'boolean'],
+            'loan_fields_present' => ['nullable', 'boolean'],
+            'principal_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'referral_bonus' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'referral_customer_id' => array_values(array_filter([
+                'nullable',
+                Rule::exists('customers', 'id')->where('sheet_id', $sheetId),
+                $borrowerId ? Rule::notIn([$borrowerId]) : null,
+                Rule::requiredIf(fn () => (float) $this->input('referral_bonus', 0) > 0),
+            ])),
+            'incentive_note' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'referral_customer_id.required' => 'Please select the referring customer when entering a referral bonus.',
+            'referral_customer_id.not_in'   => 'The referring customer cannot be the same as the loan customer.',
         ];
     }
 }
