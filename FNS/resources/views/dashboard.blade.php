@@ -116,6 +116,48 @@
         <x-summary-tile :value="number_format($stats['total_suppliers'])" label="Suppliers"       tone="violet"  icon="bi-truck" :href="route('suppliers.index')" />
     </div>
 
+    {{-- ── Today's Cash-in-Hand & Discount/Referral Summary ──────── --}}
+    @php
+        $dashCashGiven   = (float) ($stats['today_cash_given'] ?? 0);
+        $dashCashInHand  = (float) ($stats['today_cash_in_hand'] ?? 0);
+        $dashTodayPrin   = (float) ($stats['today_principal_given'] ?? 0);
+        $dashTodayDisc   = (float) ($stats['today_discount_given'] ?? 0);
+        $dashTodayRef    = (float) ($stats['today_referral_bonus'] ?? 0);
+        $dashTotalDisc   = (float) ($stats['total_discount_given'] ?? 0);
+        $dashTotalRef    = (float) ($stats['total_referral_bonus'] ?? 0);
+        $dashCashOutHint = 'Prin ' . money($dashTodayPrin) . ' · Disc ' . money($dashTodayDisc) . ' · Ref ' . money($dashTodayRef);
+    @endphp
+    <div class="summary-grid summary-grid--sm mb-3">
+        <x-summary-tile
+            :value="money($dashCashGiven)"
+            label="Today's Cash Out"
+            tone="warning"
+            icon="bi-box-arrow-up-right"
+            :hint="$dashCashOutHint"
+            :href="route('reports.index', ['period' => 'daily'])" />
+        <x-summary-tile
+            :value="($dashCashInHand < 0 ? '−' : '') . money(abs($dashCashInHand))"
+            label="Today Cash in Hand"
+            :tone="$dashCashInHand >= 0 ? 'brand' : 'danger'"
+            icon="bi-safe2"
+            :hint="'Collection ' . money($todayAmt) . ' − Cash Out ' . money($dashCashGiven)"
+            :href="route('reports.index', ['period' => 'daily'])" />
+        <x-summary-tile
+            :value="money($dashTotalDisc)"
+            label="Total Discounts Given"
+            tone="warning"
+            icon="bi-percent"
+            :hint="'Today: ' . money($dashTodayDisc) . ' · ' . ($stats['discount_loans_count'] ?? 0) . ' loan(s)'"
+            :href="route('reports.index', ['period' => 'monthly', 'incentive_type' => 'discount'])" />
+        <x-summary-tile
+            :value="money($dashTotalRef)"
+            label="Referral Bonuses Paid"
+            tone="blue"
+            icon="bi-people-fill"
+            :hint="'Today: ' . money($dashTodayRef) . ' · ' . ($stats['referral_loans_count'] ?? 0) . ' loan(s)'"
+            :href="route('reports.index', ['period' => 'monthly', 'incentive_type' => 'referral'])" />
+    </div>
+
     {{-- ── Actionable "Needs Attention" & Recent Activity Split ──── --}}
     <div class="row g-3 mb-3">
         {{-- Left: Needs Attention (Due Today & Overdue Loans) --}}

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Area;
+use App\Support\SheetContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
 
 class AreaController extends Controller
 {
@@ -21,8 +23,9 @@ class AreaController extends Controller
 
     public function store(Request $request)
     {
+        $sheetId = SheetContext::activeId();
         $data = $request->validate([
-            'code'     => ['required', 'string', 'max:20', 'unique:areas,code'],
+            'code'     => ['required', 'string', 'max:20', Rule::unique('areas', 'code')->where('sheet_id', $sheetId)],
             'name'     => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
         ]);
@@ -40,8 +43,9 @@ class AreaController extends Controller
 
     public function update(Request $request, Area $area)
     {
+        $sheetId = SheetContext::activeId();
         $data = $request->validate([
-            'code'     => ['required', 'string', 'max:20', "unique:areas,code,{$area->id}"],
+            'code'     => ['required', 'string', 'max:20', Rule::unique('areas', 'code')->where('sheet_id', $sheetId)->ignore($area->id)],
             'name'     => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
         ]);

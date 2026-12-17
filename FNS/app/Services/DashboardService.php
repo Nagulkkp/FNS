@@ -18,9 +18,10 @@ class DashboardService
     public function stats(): array
     {
         $todayDate     = today()->toDateString();
+        $tomorrowDate  = today()->addDay()->toDateString();
         $yesterdayDate = today()->subDay()->toDateString();
 
-        return AppCache::remember("dashboard:stats:{$todayDate}", 120, function () use ($todayDate, $yesterdayDate) {
+        return AppCache::remember("dashboard:stats:{$todayDate}", 120, function () use ($todayDate, $tomorrowDate, $yesterdayDate) {
             $customerAgg = Customer::visible()
                 ->selectRaw('COUNT(*) as total_customers')
                 ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
@@ -59,10 +60,10 @@ class DashboardService
                 ->where('transactions.is_active', true)
                 ->where('transactions.transaction_type', 'payment')
                 ->where('transactions.transaction_date', '>=', $yesterdayDate)
-                ->where('transactions.transaction_date', '<=', $todayDate)
-                ->selectRaw('COALESCE(SUM(CASE WHEN transactions.transaction_date = ? THEN transactions.amount ELSE 0 END), 0) as today_amt', [$todayDate])
-                ->selectRaw('COALESCE(SUM(CASE WHEN transactions.transaction_date = ? THEN transactions.amount ELSE 0 END), 0) as yesterday_amt', [$yesterdayDate])
-                ->selectRaw('COUNT(DISTINCT CASE WHEN transactions.transaction_date = ? THEN ledgers.customer_id END) as today_visited', [$todayDate])
+                ->where('transactions.transaction_date', '<', $tomorrowDate)
+                ->selectRaw('COALESCE(SUM(CASE WHEN transactions.transaction_date >= ? AND transactions.transaction_date < ? THEN transactions.amount ELSE 0 END), 0) as today_amt', [$todayDate, $tomorrowDate])
+                ->selectRaw('COALESCE(SUM(CASE WHEN transactions.transaction_date >= ? AND transactions.transaction_date < ? THEN transactions.amount ELSE 0 END), 0) as yesterday_amt', [$yesterdayDate, $todayDate])
+                ->selectRaw('COUNT(DISTINCT CASE WHEN transactions.transaction_date >= ? AND transactions.transaction_date < ? THEN ledgers.customer_id END) as today_visited', [$todayDate, $tomorrowDate])
                 ->first();
 
             $todaysCollection     = (float) ($dailyPaymentAgg->today_amt ?? 0);
@@ -79,6 +80,38 @@ class DashboardService
             $todayTarget = max($todayTarget, $todayVisited);
 
             $todayDistanceKm = $this->todaysTravelDistanceKm($todayDate);
+
+            $principalSql = Ledger::effectivePrincipalSql('ledgers.');
+            $todayLoanCashAgg = Ledger::query()
+                ->join('customers', 'customers.id', '=', 'ledgers.customer_id')
+                ->where('ledgers.is_loan', true)
+                ->where('ledgers.ledger_type', 'customer')
+                ->where('ledgers.status', '!=', 'inactive')
+                ->where('customers.is_hidden', false)
+                ->where('ledgers.start_date', '>=', $todayDate)
+                ->where('ledgers.start_date', '<', $tomorrowDate)
+                ->selectRaw("COALESCE(SUM({$principalSql}), 0) as today_principal")
+                ->selectRaw('COALESCE(SUM(ledgers.discount_amount), 0) as today_discount')
+                ->selectRaw('COALESCE(SUM(ledgers.referral_bonus), 0) as today_referral')
+                ->first();
+
+            $todayPrincipal  = round((float) ($todayLoanCashAgg->today_principal ?? 0), 2);
+            $todayDiscount   = round((float) ($todayLoanCashAgg->today_discount ?? 0), 2);
+            $todayReferral   = round((float) ($todayLoanCashAgg->today_referral ?? 0), 2);
+            $todayCashGiven  = round($todayPrincipal + $todayDiscount + $todayReferral, 2);
+            $todayCashInHand = round($todaysCollection - $todayCashGiven, 2);
+
+            $incentiveAgg = Ledger::query()
+                ->join('customers', 'customers.id', '=', 'ledgers.customer_id')
+                ->where('ledgers.is_loan', true)
+                ->where('ledgers.ledger_type', 'customer')
+                ->where('ledgers.status', '!=', 'inactive')
+                ->where('customers.is_hidden', false)
+                ->selectRaw('COALESCE(SUM(ledgers.discount_amount), 0) as total_discount')
+                ->selectRaw('COALESCE(SUM(ledgers.referral_bonus), 0) as total_referral')
+                ->selectRaw('SUM(CASE WHEN ledgers.discount_amount > 0 THEN 1 ELSE 0 END) as discount_count')
+                ->selectRaw('SUM(CASE WHEN ledgers.referral_bonus > 0 THEN 1 ELSE 0 END) as referral_count')
+                ->first();
 
             return [
                 'total_customers'         => (int) ($customerAgg->total_customers ?? 0),
@@ -103,6 +136,17 @@ class DashboardService
                 'today_visited_customers' => $todayVisited,
                 'today_target_customers'  => $todayTarget,
                 'today_distance_km'       => $todayDistanceKm,
+
+                // Cash-in-hand & non-loan incentive outflows
+                'today_principal_given'   => $todayPrincipal,
+                'today_discount_given'    => $todayDiscount,
+                'today_referral_bonus'    => $todayReferral,
+                'today_cash_given'        => $todayCashGiven,
+                'today_cash_in_hand'      => $todayCashInHand,
+                'total_discount_given'    => round((float) ($incentiveAgg->total_discount ?? 0), 2),
+                'total_referral_bonus'    => round((float) ($incentiveAgg->total_referral ?? 0), 2),
+                'discount_loans_count'    => (int) ($incentiveAgg->discount_count ?? 0),
+                'referral_loans_count'    => (int) ($incentiveAgg->referral_count ?? 0),
             ];
         });
     }

@@ -13,8 +13,13 @@
 @php
     $repFilterCount = collect([
         request('area_id'),
+        request('customer_id'),
+        in_array(request('incentive_type'), ['discount', 'referral', 'any'], true) ? request('incentive_type') : null,
         $report['period'] === 'custom' ? 'custom' : null,
     ])->filter()->count();
+
+    $repIncentiveType = $report['incentive_type'] ?? 'all';
+    $repIncentiveLoans = $report['incentive_loans'] ?? collect();
 
     $repTxns          = $report['transactions'] ?? collect();
     $repTotalCount    = $repTxns->count();
@@ -141,6 +146,26 @@
                     @endforeach
                 </select>
             </div>
+            <div class="col-12">
+                <label class="form-label small text-muted mb-1">Discount / Referral Filter</label>
+                <select name="incentive_type" class="form-select form-select-sm">
+                    <option value="all" @selected($repIncentiveType === 'all')>All Loans &amp; Entries</option>
+                    <option value="discount" @selected($repIncentiveType === 'discount')>With Customer Discount Only</option>
+                    <option value="referral" @selected($repIncentiveType === 'referral')>With Referral Bonus Only</option>
+                    <option value="any" @selected($repIncentiveType === 'any')>Any Discount or Referral Bonus</option>
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label small text-muted mb-1">Customer (Borrower / Referrer)</label>
+                <select name="customer_id" class="form-select form-select-sm">
+                    <option value="">All Customers</option>
+                    @foreach($customers ?? collect() as $cust)
+                        <option value="{{ $cust->id }}" @selected((string) request('customer_id') === (string) $cust->id)>
+                            {{ party_name($cust) }} ({{ $cust->customer_code }})
+                        </option>
+                    @endforeach
+                </select>
+            </div>
             <div class="col-6" x-show="period === 'custom'">
                 <label class="form-label small text-muted mb-1">From</label>
                 <input type="date" name="from" value="{{ request('from', $report['from']) }}" class="form-control form-control-sm">
@@ -188,6 +213,47 @@
         icon="bi-wallet2"
         :hint="'Collected ' . $repCollectRatio . '% vs Credit'"
         :progress="$repCollectRatio" />
+</div>
+
+{{-- Cash-in-Hand & Incentive Outflows (Period) --}}
+@php
+    $repCashOut     = (float) ($report['actual_cash_given_total'] ?? 0);
+    $repCashInHand  = (float) ($report['cash_in_hand_total'] ?? 0);
+    $repActPrin     = (float) ($report['actual_principal_total'] ?? 0);
+    $repDiscTotal   = (float) ($report['discount_total'] ?? 0);
+    $repRefTotal    = (float) ($report['referral_total'] ?? 0);
+@endphp
+<div class="summary-grid summary-grid--sm mb-3">
+    <x-summary-tile
+        :value="money($repActPrin)"
+        label="Actual Principal Out"
+        tone="blue"
+        icon="bi-cash-stack"
+        hint="Actual cash lent (or 80%)" />
+    <x-summary-tile
+        :value="money($repDiscTotal)"
+        label="Discounts Given"
+        tone="warning"
+        icon="bi-percent"
+        :hint="($report['discount_count'] ?? 0) . ' loan(s) · Not in loan'" />
+    <x-summary-tile
+        :value="money($repRefTotal)"
+        label="Referral Bonuses"
+        tone="blue"
+        icon="bi-people-fill"
+        :hint="($report['referral_count'] ?? 0) . ' loan(s) · Non-returnable'" />
+    <x-summary-tile
+        :value="money($repCashOut)"
+        label="Total Cash Given Out"
+        tone="danger"
+        icon="bi-box-arrow-up-right"
+        hint="Principal + Disc + Ref" />
+    <x-summary-tile
+        :value="($repCashInHand < 0 ? '−' : '') . money(abs($repCashInHand))"
+        label="Cash in Hand (Net)"
+        :tone="$repCashInHand >= 0 ? 'success' : 'danger'"
+        icon="bi-safe2"
+        :hint="'Collected ' . money($report['collection_total']) . ' − Out ' . money($repCashOut)" />
 </div>
 
 {{-- You'll Give / You'll Get / Net --}}
@@ -273,6 +339,85 @@
     $dailyGroups     = $report['transactions']->groupBy(fn($t) => $t->transaction_date->toDateString());
     $entryBalanceMap = $report['entry_balance_map'] ?? [];
 @endphp
+
+@if($repIncentiveLoans->isNotEmpty() || $repIncentiveType !== 'all')
+<div class="card mb-3">
+    <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-gift text-warning"></i>
+            <span>Discounts &amp; Referral Bonuses</span>
+            <span class="badge-soft badge-soft--warning">{{ $repIncentiveLoans->count() }}</span>
+        </div>
+        <span class="small text-muted">Excluded from customer loan balances; included in cash-out &amp; net profit</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Loan #</th>
+                    <th>Customer</th>
+                    <th>Area</th>
+                    <th class="text-end">Collectible Loan</th>
+                    <th class="text-end">Actual Principal</th>
+                    <th class="text-end text-warning-emphasis">Discount</th>
+                    <th class="text-end text-info-emphasis">Referral Bonus</th>
+                    <th>Referred By</th>
+                    <th class="text-end text-danger">Total Cash Out</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($repIncentiveLoans as $il)
+                    @php $ilCust = $il->customer; @endphp
+                    <tr>
+                        <td class="small tabular-nums">{{ optional($il->start_date)->format('d M Y') }}</td>
+                        <td class="small">
+                            <a href="{{ route('loans.show', $il) }}" class="fw-semibold text-decoration-none">{{ $il->ledger_no }}</a>
+                        </td>
+                        <td class="small">
+                            @if($ilCust)
+                                <a href="{{ route('customers.show', $ilCust) }}" class="fw-semibold text-dark text-decoration-none">{{ party_name($ilCust) }}</a>
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td class="small">
+                            @if($ilCust?->area)
+                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $ilCust->area->code }}</span>
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                        </td>
+                        <td class="text-end small tabular-nums">{{ money($il->total_amount) }}</td>
+                        <td class="text-end small tabular-nums">{{ money($il->effectivePrincipal()) }}</td>
+                        <td class="text-end small fw-semibold tabular-nums {{ (float)$il->discount_amount > 0 ? 'text-warning-emphasis' : 'text-muted' }}">
+                            {{ (float)$il->discount_amount > 0 ? money($il->discount_amount) : '—' }}
+                        </td>
+                        <td class="text-end small fw-semibold tabular-nums {{ (float)$il->referral_bonus > 0 ? 'text-info-emphasis' : 'text-muted' }}">
+                            {{ (float)$il->referral_bonus > 0 ? money($il->referral_bonus) : '—' }}
+                        </td>
+                        <td class="small">
+                            @if($il->referrerCustomer)
+                                <a href="{{ route('customers.show', $il->referrerCustomer) }}" class="text-decoration-none">
+                                    {{ party_name($il->referrerCustomer) }}
+                                </a>
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                            @if($il->incentive_note)
+                                <div class="text-muted" style="font-size:.68rem">{{ $il->incentive_note }}</div>
+                            @endif
+                        </td>
+                        <td class="text-end small fw-bold text-danger tabular-nums">{{ money($il->totalCashOut()) }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="10" class="text-center text-muted py-4 small">No loans with discount or referral bonus in this period/filter.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+@endif
 
 <div class="card">
     <div class="card-header d-flex align-items-center gap-2">

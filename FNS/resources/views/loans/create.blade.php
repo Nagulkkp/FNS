@@ -34,9 +34,9 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Actual Principal</label>
-                        <input type="number" step="0.01" min="0" name="principal" value="{{ old('principal') }}" class="form-control @error('principal') is-invalid @enderror" placeholder="Optional">
+                        <input type="number" step="0.01" min="0" name="principal" id="loanPrincipalInput" value="{{ old('principal') }}" class="form-control @error('principal') is-invalid @enderror" placeholder="Optional (auto 80%)">
                         @error('principal') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                        <div class="form-text">For profit reporting only. Customer repays the given amount.</div>
+                        <div class="form-text">Actual cash lent (auto 80% if blank). Customer repays loan amount.</div>
                     </div>
 
                     {{-- Live Customer Credit Insight + Installment Preview --}}
@@ -87,6 +87,72 @@
                         <label class="form-label">Note</label>
                         <input type="text" name="note" value="{{ old('note') }}" class="form-control" placeholder="Optional note">
                     </div>
+
+                    {{-- Optional Discount & Referral Bonus (Never added to loan balance) --}}
+                    <div class="col-12">
+                        <div class="p-3 rounded-3 border" style="background:#fffbeb;border-color:#fde68a !important">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                <span class="fw-bold small text-dark">
+                                    <i class="bi bi-gift-fill text-warning me-1"></i>
+                                    Discount &amp; Referral Bonus
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Not added to loan</span>
+                                </span>
+                                <span class="small text-muted">Counted only in cash out &amp; reports</span>
+                            </div>
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Customer Discount ({{ currency_symbol() }})</label>
+                                    <input type="number" step="0.01" min="0" name="discount_amount" id="loanDiscountInput"
+                                           value="{{ old('discount_amount') }}"
+                                           class="form-control @error('discount_amount') is-invalid @enderror"
+                                           placeholder="0.00">
+                                    @error('discount_amount') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                    <div class="form-text">Extra cash/discount given; excluded from loan balance.</div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Referral Bonus ({{ currency_symbol() }})</label>
+                                    <input type="number" step="0.01" min="0" name="referral_bonus" id="loanReferralBonusInput"
+                                           value="{{ old('referral_bonus') }}"
+                                           class="form-control @error('referral_bonus') is-invalid @enderror"
+                                           placeholder="0.00">
+                                    @error('referral_bonus') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                    <div class="form-text">Non-returnable bonus paid to referrer.</div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">
+                                        Referred By (Customer)
+                                        <span class="text-danger d-none" id="refCustRequiredStar">*</span>
+                                    </label>
+                                    <select name="referral_customer_id" id="loanReferralCustomerSelect"
+                                            class="form-select @error('referral_customer_id') is-invalid @enderror">
+                                        <option value="">Search &amp; select referrer…</option>
+                                        @foreach($customers as $c)
+                                            <option value="{{ $c->id }}" @selected(old('referral_customer_id') == $c->id)>
+                                                {{ party_name($c) }} ({{ $c->customer_code }})
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('referral_customer_id') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+                                    <div class="form-text d-none" id="custReferredByHint"></div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Discount / Referral Note</label>
+                                    <input type="text" name="incentive_note" value="{{ old('incentive_note') }}"
+                                           class="form-control @error('incentive_note') is-invalid @enderror"
+                                           placeholder="Optional remark">
+                                    @error('incentive_note') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                </div>
+                            </div>
+
+                            <div class="mt-2 pt-2 border-top border-warning-subtle d-flex flex-wrap align-items-center gap-3 small tabular-nums d-none" id="cashOutPreviewBar">
+                                <span>Loan Collectible: <strong id="coLoanAmt">—</strong></span>
+                                <span>Effective Principal: <strong id="coPrincipal">—</strong></span>
+                                <span>Discount: <strong class="text-warning-emphasis" id="coDiscount">—</strong></span>
+                                <span>Referral Bonus: <strong class="text-info-emphasis" id="coReferral">—</strong></span>
+                                <span class="ms-md-auto fw-bold text-danger">Total Cash Out Today: <span id="coTotalOut">—</span></span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div class="mt-4 d-flex gap-2">
                     <button type="submit" class="btn btn-brand"><i class="bi bi-check-lg me-1"></i> Create Loan</button>
@@ -104,9 +170,71 @@
     const currSym   = @json(currency_symbol());
     const custSel   = document.getElementById('loanCustomerSelect');
     const amtInput  = document.getElementById('loanAmountInput');
+    const prinInput = document.getElementById('loanPrincipalInput');
+    const discInput = document.getElementById('loanDiscountInput');
+    const refInput  = document.getElementById('loanReferralBonusInput');
+    const refCustSel= document.getElementById('loanReferralCustomerSelect');
+    const refReqStar= document.getElementById('refCustRequiredStar');
+    const refHint   = document.getElementById('custReferredByHint');
+    const coBar     = document.getElementById('cashOutPreviewBar');
     const typeSel   = document.getElementById('loanCollectionType');
     const daysInput = document.getElementById('loanPeriodDays');
     const box       = document.getElementById('loanInsightBox');
+
+    function fmtMoney(v) {
+        return currSym + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function syncReferrerOptions() {
+        const borrowerId = custSel ? custSel.value : '';
+        if (refCustSel) {
+            Array.from(refCustSel.options).forEach(function (opt) {
+                opt.disabled = borrowerId && opt.value === borrowerId;
+            });
+            if (borrowerId && refCustSel.value === borrowerId) {
+                refCustSel.value = '';
+            }
+        }
+        const info = borrowerId ? insights[borrowerId] : null;
+        if (refHint) {
+            if (info && info.referred_by) {
+                refHint.textContent = 'Profile Ref: ' + info.referred_by;
+                refHint.classList.remove('d-none');
+            } else {
+                refHint.classList.add('d-none');
+            }
+        }
+    }
+
+    function updateCashOutPreview() {
+        const amt  = parseFloat(amtInput ? amtInput.value : 0) || 0;
+        const prinRaw = parseFloat(prinInput ? prinInput.value : 0) || 0;
+        const disc = parseFloat(discInput ? discInput.value : 0) || 0;
+        const ref  = parseFloat(refInput ? refInput.value : 0) || 0;
+
+        if (refReqStar) {
+            refReqStar.classList.toggle('d-none', ref <= 0);
+        }
+        if (refCustSel) {
+            refCustSel.required = ref > 0;
+        }
+
+        if (!coBar) return;
+        if (amt <= 0 && prinRaw <= 0 && disc <= 0 && ref <= 0) {
+            coBar.classList.add('d-none');
+            return;
+        }
+        coBar.classList.remove('d-none');
+
+        const effPrin = prinRaw > 0 ? prinRaw : (amt * 0.8);
+        const totalOut = effPrin + disc + ref;
+
+        document.getElementById('coLoanAmt').textContent = fmtMoney(amt);
+        document.getElementById('coPrincipal').textContent = fmtMoney(effPrin) + (prinRaw <= 0 && amt > 0 ? ' (80%)' : '');
+        document.getElementById('coDiscount').textContent = fmtMoney(disc);
+        document.getElementById('coReferral').textContent = fmtMoney(ref);
+        document.getElementById('coTotalOut').textContent = fmtMoney(totalOut);
+    }
 
     function updateInsight() {
         const cid = custSel ? custSel.value : '';
@@ -159,10 +287,21 @@
         updateInsight();
     });
 
-    custSel && custSel.addEventListener('change', updateInsight);
-    amtInput && amtInput.addEventListener('input', updateInsight);
+    custSel && custSel.addEventListener('change', function () {
+        syncReferrerOptions();
+        updateInsight();
+    });
+    amtInput && amtInput.addEventListener('input', function () {
+        updateInsight();
+        updateCashOutPreview();
+    });
+    prinInput && prinInput.addEventListener('input', updateCashOutPreview);
+    discInput && discInput.addEventListener('input', updateCashOutPreview);
+    refInput  && refInput.addEventListener('input', updateCashOutPreview);
     daysInput && daysInput.addEventListener('input', updateInsight);
+    syncReferrerOptions();
     updateInsight();
+    updateCashOutPreview();
 })();
 </script>
 @endpush

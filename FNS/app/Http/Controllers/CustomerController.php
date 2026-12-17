@@ -13,6 +13,7 @@ use App\Services\CustomerRatingService;
 use App\Services\LedgerService;
 use App\Services\TodayCollectionReportService;
 use App\Support\AppCache;
+use App\Support\SheetContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -373,6 +374,7 @@ class CustomerController extends Controller
         $customer->setRelation('area', $customer->area_id ? Area::allOrdered()->firstWhere('id', $customer->area_id) : null);
 
         $ledgers = $customer->ledgers()
+            ->with('referrerCustomer')
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->get();
@@ -454,15 +456,26 @@ class CustomerController extends Controller
             $ledgerRunningBalMap[$txn->id] = round($ledgerRunning[$txn->ledger_id], 2);
         }
 
-        $totalLent        = $loans->sum(fn ($l) => (float) ($l->principal_amount > 0 ? $l->principal_amount : $l->total_amount * 0.8));
-        $totalCollected   = (float) $loans->sum('paid_amount');
-        $totalOutstanding = (float) $loans->sum('balance_amount');
+        $totalLent           = $loans->sum(fn ($l) => (float) ($l->principal_amount > 0 ? $l->principal_amount : $l->total_amount * 0.8));
+        $totalCollected      = (float) $loans->sum('paid_amount');
+        $totalOutstanding    = (float) $loans->sum('balance_amount');
+        $totalDiscount       = (float) $loans->where('status', '!=', 'inactive')->sum('discount_amount');
+        $totalReferralPaid   = (float) $loans->where('status', '!=', 'inactive')->sum('referral_bonus');
+        $referralEarnedAgg   = $customer->referralsGivenLedgers()
+            ->where('status', '!=', 'inactive')
+            ->where('referral_bonus', '>', 0)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(referral_bonus), 0) as total')
+            ->first();
 
         $loanSummary = [
-            'total_lent'        => $totalLent,
-            'total_collected'   => $totalCollected,
-            'total_outstanding' => $totalOutstanding,
-            'profit'            => $totalCollected - $totalLent,
+            'total_lent'            => $totalLent,
+            'total_collected'       => $totalCollected,
+            'total_outstanding'     => $totalOutstanding,
+            'total_discount'        => $totalDiscount,
+            'total_referral_paid'   => $totalReferralPaid,
+            'referral_earned_count' => (int) ($referralEarnedAgg->cnt ?? 0),
+            'referral_earned_total' => (float) ($referralEarnedAgg->total ?? 0),
+            'profit'                => $totalCollected - $totalLent - $totalDiscount - $totalReferralPaid,
         ];
 
         $collectabilityInfo = $this->collectabilityService->classifyMany(collect([$customer]), [$customer->id => $rating])[$customer->id];
@@ -804,11 +817,13 @@ class CustomerController extends Controller
         $referrers = Customer::whereNotNull('referred_by')
                         ->distinct()->pluck('referred_by')->sort()->values();
 
-        $principalExpr = Ledger::effectivePrincipalSql();
+        $netProfitExpr = Ledger::netProfitSql();
+        $sheetId = SheetContext::activeId();
         $profitAgg = DB::query()
             ->fromSub(
                 DB::table('ledgers')
-                    ->selectRaw("customer_id, SUM(paid_amount) - SUM({$principalExpr}) as net_profit")
+                    ->selectRaw("customer_id, {$netProfitExpr} as net_profit")
+                    ->where('sheet_id', $sheetId)
                     ->where('is_loan', true)
                     ->groupBy('customer_id'),
                 'lp'
@@ -857,7 +872,7 @@ class CustomerController extends Controller
             fputcsv($out, [
                 'Code', 'Name', 'Area', 'Phone', 'Referred By',
                 'Trust Flag', 'Last Payment Date', 'Days Unpaid',
-                'Total Lent', 'Total Collected', 'Profit / Loss',
+                'Total Lent', 'Total Collected', 'Total Discount', 'Referral Bonus', 'Net Profit / Loss',
                 'Rating %', 'Rating', 'Recommended Limit', 'Outstanding',
                 'Avg Repayment (days)', 'Completed Loans', 'Active Loans',
             ]);
@@ -875,6 +890,8 @@ class CustomerController extends Controller
                     $col['days_unpaid'] ?? '',
                     round((float) $c->total_lent, 2),
                     round((float) $c->total_collected, 2),
+                    round((float) ($c->total_discount ?? 0), 2),
+                    round((float) ($c->total_referral_bonus ?? 0), 2),
                     round((float) $c->loan_profit, 2),
                     $r['percent'] ?? '',
                     $r['label'] ?? 'Unrated',
@@ -953,6 +970,7 @@ class CustomerController extends Controller
     private function reportQuery(Request $request)
     {
         $principalExpr = Ledger::effectivePrincipalSql();
+        $netProfitExpr = Ledger::netProfitSql();
 
         $query = Customer::with('area')->visible()
             ->addSelect([
@@ -961,7 +979,13 @@ class CustomerController extends Controller
                     ->whereColumn('customer_id', 'customers.id')->where('is_loan', true),
                 'total_collected' => Ledger::selectRaw('COALESCE(SUM(paid_amount), 0)')
                     ->whereColumn('customer_id', 'customers.id')->where('is_loan', true),
-                'loan_profit' => Ledger::selectRaw("COALESCE(SUM(paid_amount) - SUM({$principalExpr}), 0)")
+                'total_discount' => Ledger::selectRaw('COALESCE(SUM(COALESCE(discount_amount, 0)), 0)')
+                    ->whereColumn('customer_id', 'customers.id')->where('is_loan', true)->where('status', '!=', 'inactive'),
+                'total_referral_bonus' => Ledger::selectRaw('COALESCE(SUM(COALESCE(referral_bonus, 0)), 0)')
+                    ->whereColumn('customer_id', 'customers.id')->where('is_loan', true)->where('status', '!=', 'inactive'),
+                'referral_earned' => Ledger::selectRaw('COALESCE(SUM(COALESCE(referral_bonus, 0)), 0)')
+                    ->whereColumn('referral_customer_id', 'customers.id')->where('is_loan', true)->where('status', '!=', 'inactive'),
+                'loan_profit' => Ledger::selectRaw("COALESCE({$netProfitExpr}, 0)")
                     ->whereColumn('customer_id', 'customers.id')->where('is_loan', true),
             ]);
 
@@ -988,19 +1012,36 @@ class CustomerController extends Controller
             CustomerCollectabilityService::applyUnpaidFilter($query, $unpaidFilter, $unpaidSince);
         }
 
-        // Profit / Loss filter
+        // Profit / Loss filter (Net Profit after principal, discount & referral bonus)
         $profitFilter = $request->input('profit_filter', '');
         if ($profitFilter === 'profitable') {
-            $query->whereIn('customers.id', function ($sub) use ($principalExpr) {
+            $query->whereIn('customers.id', function ($sub) use ($netProfitExpr) {
                 $sub->from('ledgers')->selectRaw('customer_id')->where('is_loan', true)
                     ->groupBy('customer_id')
-                    ->havingRaw("SUM(paid_amount) - SUM({$principalExpr}) > 0");
+                    ->havingRaw("{$netProfitExpr} > 0");
             });
         } elseif ($profitFilter === 'loss') {
-            $query->whereIn('customers.id', function ($sub) use ($principalExpr) {
+            $query->whereIn('customers.id', function ($sub) use ($netProfitExpr) {
                 $sub->from('ledgers')->selectRaw('customer_id')->where('is_loan', true)
                     ->groupBy('customer_id')
-                    ->havingRaw("SUM(paid_amount) - SUM({$principalExpr}) <= 0");
+                    ->havingRaw("{$netProfitExpr} <= 0");
+            });
+        }
+
+        // Discount / Referral Bonus filter
+        $incentiveFilter = $request->input('incentive_filter', '');
+        if ($incentiveFilter === 'discount') {
+            $query->whereHas('ledgers', fn ($l) => $l->where('is_loan', true)->where('status', '!=', 'inactive')->where('discount_amount', '>', 0));
+        } elseif ($incentiveFilter === 'referral') {
+            $query->where(function ($w) {
+                $w->whereHas('ledgers', fn ($l) => $l->where('is_loan', true)->where('status', '!=', 'inactive')->where('referral_bonus', '>', 0))
+                    ->orWhereHas('referralsGivenLedgers', fn ($l) => $l->where('is_loan', true)->where('status', '!=', 'inactive')->where('referral_bonus', '>', 0));
+            });
+        } elseif ($incentiveFilter === 'any') {
+            $query->where(function ($w) {
+                $w->whereHas('ledgers', fn ($l) => $l->where('is_loan', true)->where('status', '!=', 'inactive')
+                    ->where(fn ($q2) => $q2->where('discount_amount', '>', 0)->orWhere('referral_bonus', '>', 0)))
+                    ->orWhereHas('referralsGivenLedgers', fn ($l) => $l->where('is_loan', true)->where('status', '!=', 'inactive')->where('referral_bonus', '>', 0));
             });
         }
 
@@ -1030,8 +1071,6 @@ class CustomerController extends Controller
 
     private function generateCode(): string
     {
-        $next = (Customer::max('id') ?? 0) + 1;
-
-        return 'CUST-' . str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+        return SheetContext::nextCode(Customer::class, 'customer_code', 'CUST-', 5);
     }
 }

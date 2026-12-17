@@ -36,6 +36,11 @@ class UserFactory extends Factory
         ];
     }
 
+    public function superAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => 'super_admin']);
+    }
+
     public function admin(): static
     {
         return $this->state(fn (array $attributes) => ['role' => 'admin']);

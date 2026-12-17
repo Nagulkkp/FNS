@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Ledger;
 use App\Models\Transaction;
+use App\Support\SheetContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -16,9 +17,7 @@ class TransactionService
      */
     public function generateTransactionNo(): string
     {
-        $next = (Transaction::max('id') ?? 0) + 1;
-
-        return 'TXN-' . str_pad((string) $next, 8, '0', STR_PAD_LEFT);
+        return SheetContext::nextCode(Transaction::class, 'transaction_no', 'TXN-', 8);
     }
 
     /**
@@ -41,6 +40,7 @@ class TransactionService
             );
 
             $transaction = Transaction::create([
+                'sheet_id' => $ledger->sheet_id ?? SheetContext::activeId(),
                 'transaction_no' => $this->generateTransactionNo(),
                 'ledger_id' => $ledger->id,
                 'transaction_type' => $data['transaction_type'],

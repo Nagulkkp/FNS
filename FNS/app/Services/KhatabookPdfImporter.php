@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Transaction;
+use App\Support\SheetContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Smalot\PdfParser\Parser;
@@ -76,8 +77,9 @@ class KhatabookPdfImporter
         // Load existing suppliers keyed by normalized lowercase name so rows
         // belonging to a Supplier (e.g. Muthu An) route straight to Suppliers
         // instead of creating duplicate Customers/Loans.
+        $sheetId = SheetContext::activeId();
         $existingSuppliers = [];
-        foreach (DB::table('suppliers')->orderBy('id')->get(['id', 'name']) as $s) {
+        foreach (DB::table('suppliers')->where('sheet_id', $sheetId)->orderBy('id')->get(['id', 'name']) as $s) {
             $sKey = $this->normalizePartyKey($s->name);
             if ($sKey !== '') {
                 $existingSuppliers[$sKey] ??= $s;
@@ -209,21 +211,22 @@ class KhatabookPdfImporter
             return $this->results;
         }
 
-        DB::transaction(function () use ($neededAreas, $parsedItems, $userId, $existingSuppliers) {
+        DB::transaction(function () use ($neededAreas, $parsedItems, $userId, $existingSuppliers, $sheetId) {
             $now = now()->toDateTimeString();
 
             // 1. Bulk-create missing Areas (customer rows only)
-            $areaMap = DB::table('areas')->get(['id', 'code'])
+            $areaMap = DB::table('areas')->where('sheet_id', $sheetId)->get(['id', 'code'])
                 ->mapWithKeys(fn ($a) => [strtoupper($a->code) => (int) $a->id])
                 ->all();
 
             $missingAreaCodes = array_values(array_diff(array_keys($neededAreas), array_keys($areaMap)));
             if (!empty($missingAreaCodes)) {
-                $sortOrder = (int) (DB::table('areas')->max('sort_order') ?? 0);
+                $sortOrder = (int) (DB::table('areas')->where('sheet_id', $sheetId)->max('sort_order') ?? 0);
                 $areaRows  = [];
                 foreach ($missingAreaCodes as $code) {
                     $sortOrder++;
                     $areaRows[] = [
+                        'sheet_id'      => $sheetId,
                         'code'          => $code,
                         'name'          => $code === 'OTHERS' ? 'Others Route' : '',
                         'sort_order'    => $sortOrder,
@@ -235,15 +238,15 @@ class KhatabookPdfImporter
                 foreach (array_chunk($areaRows, 250) as $chunk) {
                     DB::table('areas')->insert($chunk);
                 }
-                Area::clearCache();
-                $areaMap = DB::table('areas')->get(['id', 'code'])
+                Area::clearCache($sheetId);
+                $areaMap = DB::table('areas')->where('sheet_id', $sheetId)->get(['id', 'code'])
                     ->mapWithKeys(fn ($a) => [strtoupper($a->code) => (int) $a->id])
                     ->all();
             }
 
             // 2. Load existing Customers & bulk-create missing ones (skipping supplier rows)
             $existingCustomers = [];
-            foreach (DB::table('customers')->get(['id', 'name', 'area_id', 'referred_by', 'has_missing_amount']) as $c) {
+            foreach (DB::table('customers')->where('sheet_id', $sheetId)->get(['id', 'name', 'area_id', 'referred_by', 'has_missing_amount']) as $c) {
                 $existingCustomers[strtolower($c->name)] = $c;
             }
 
@@ -251,7 +254,9 @@ class KhatabookPdfImporter
             $newCustomerCodes = [];
             $newCustomerMeta  = []; // name_key => ['area_id', 'referred_by', 'has_missing', 'name']
             $dirtyExisting    = []; // customer_id => fields to update
-            $customerSeq      = (int) (DB::table('customers')->max('id') ?? 0);
+            $maxCustCode      = DB::table('customers')->where('sheet_id', $sheetId)->max('customer_code');
+            $maxCustNum       = ($maxCustCode && preg_match('/(\d+)$/', (string) $maxCustCode, $m)) ? (int) $m[1] : 0;
+            $customerSeq      = max((int) DB::table('customers')->where('sheet_id', $sheetId)->count(), $maxCustNum);
 
             foreach ($parsedItems as $item) {
                 if ($item['entity_type'] !== 'customer') {
@@ -283,6 +288,7 @@ class KhatabookPdfImporter
                     $code = 'CUST-' . str_pad((string) $customerSeq, 5, '0', STR_PAD_LEFT);
                     $newCustomerCodes[] = $code;
                     $newCustomerMeta[$key] = [
+                        'sheet_id'           => $sheetId,
                         'customer_code'      => $code,
                         'name'               => $item['raw_name'],
                         'phone'              => '0000000000',
@@ -324,7 +330,7 @@ class KhatabookPdfImporter
                 $this->results['customers_created'] = count($newCustomerRows);
 
                 foreach (array_chunk($newCustomerCodes, 500) as $codeChunk) {
-                    foreach (DB::table('customers')->whereIn('customer_code', $codeChunk)->get(['id', 'name']) as $c) {
+                    foreach (DB::table('customers')->where('sheet_id', $sheetId)->whereIn('customer_code', $codeChunk)->get(['id', 'name']) as $c) {
                         $existingCustomers[strtolower($c->name)] = $c;
                     }
                 }
@@ -355,7 +361,9 @@ class KhatabookPdfImporter
             }
 
             $missingLedgerCustomerIds = array_values(array_diff(array_keys($touchedCustomerIds), array_keys($ledgerByCustomer)));
-            $ledgerSeq = (int) (DB::table('ledgers')->max('id') ?? 0);
+            $maxLedgerNo = DB::table('ledgers')->where('sheet_id', $sheetId)->max('ledger_no');
+            $maxLedgerNum = ($maxLedgerNo && preg_match('/(\d+)$/', (string) $maxLedgerNo, $m)) ? (int) $m[1] : 0;
+            $ledgerSeq = max((int) DB::table('ledgers')->where('sheet_id', $sheetId)->count(), $maxLedgerNum);
             if (!empty($missingLedgerCustomerIds)) {
                 $newLedgerRows   = [];
                 $newLedgerNos    = [];
@@ -364,6 +372,7 @@ class KhatabookPdfImporter
                     $lno = 'LED-' . str_pad((string) $ledgerSeq, 6, '0', STR_PAD_LEFT);
                     $newLedgerNos[] = $lno;
                     $newLedgerRows[] = [
+                        'sheet_id'       => $sheetId,
                         'ledger_no'      => $lno,
                         'customer_id'    => $cid,
                         'supplier_id'    => null,
@@ -383,7 +392,7 @@ class KhatabookPdfImporter
                     DB::table('ledgers')->insert($chunk);
                 }
                 foreach (array_chunk($newLedgerNos, 500) as $noChunk) {
-                    foreach (DB::table('ledgers')->whereIn('ledger_no', $noChunk)->get(['id', 'customer_id']) as $l) {
+                    foreach (DB::table('ledgers')->where('sheet_id', $sheetId)->whereIn('ledger_no', $noChunk)->get(['id', 'customer_id']) as $l) {
                         $ledgerByCustomer[$l->customer_id] = (int) $l->id;
                     }
                 }
@@ -412,6 +421,7 @@ class KhatabookPdfImporter
                     $lno = 'LED-' . str_pad((string) $ledgerSeq, 6, '0', STR_PAD_LEFT);
                     $newSupLedgerNos[] = $lno;
                     $newSupLedgerRows[] = [
+                        'sheet_id'       => $sheetId,
                         'ledger_no'      => $lno,
                         'customer_id'    => null,
                         'supplier_id'    => $sid,
@@ -431,14 +441,16 @@ class KhatabookPdfImporter
                     DB::table('ledgers')->insert($chunk);
                 }
                 foreach (array_chunk($newSupLedgerNos, 500) as $noChunk) {
-                    foreach (DB::table('ledgers')->whereIn('ledger_no', $noChunk)->get(['id', 'supplier_id']) as $l) {
+                    foreach (DB::table('ledgers')->where('sheet_id', $sheetId)->whereIn('ledger_no', $noChunk)->get(['id', 'supplier_id']) as $l) {
                         $ledgerBySupplier[$l->supplier_id] = (int) $l->id;
                     }
                 }
             }
 
             // 4. Bulk-insert Transactions in chunks of 500
-            $txnSeq           = (int) (DB::table('transactions')->max('id') ?? 0);
+            $maxTxnNo         = DB::table('transactions')->where('sheet_id', $sheetId)->max('transaction_no');
+            $maxTxnNum        = ($maxTxnNo && preg_match('/(\d+)$/', (string) $maxTxnNo, $m)) ? (int) $m[1] : 0;
+            $txnSeq           = max((int) DB::table('transactions')->where('sheet_id', $sheetId)->count(), $maxTxnNum);
             $txnRows          = [];
             $touchedLedgerIds = [];
 
@@ -450,6 +462,7 @@ class KhatabookPdfImporter
                 $txnSeq++;
 
                 $txnRows[] = [
+                    'sheet_id'         => $sheetId,
                     'transaction_no'   => 'TXN-' . str_pad((string) $txnSeq, 8, '0', STR_PAD_LEFT),
                     'ledger_id'        => $ledgerId,
                     'transaction_type' => $item['txn_type'],

@@ -26,11 +26,10 @@ export APP_KEY="$(php -r '
   }
 ')"
 
-# Prepare Laravel storage link, caches, and database migrations
-php artisan storage:link || true
+# Prepare Laravel storage link (if missing), caches, and database migrations
+[ -L /var/www/html/public/storage ] || php artisan storage:link || true
 php artisan config:cache
-php artisan migrate --force
 php artisan route:cache
-php artisan view:cache
+php artisan migrate --force
 
 exec apache2-foreground

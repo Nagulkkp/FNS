@@ -12,6 +12,7 @@ use App\Services\LegacyLoanMigrationService;
 use App\Services\LoanService;
 use App\Services\TransactionService;
 use App\Support\AppCache;
+use App\Support\SheetContext;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -185,15 +186,17 @@ class DailyCollectionController extends Controller
                     'count'     => $grandTotals['count'] . ' loan(s)',
                 ],
                 'summary' => [
-                    'total_given'       => money($summary['total_given']),
-                    'total_collected'   => money($summary['total_collected']),
-                    'total_outstanding' => money($summary['total_outstanding']),
-                    'todays_collection' => money($summary['todays_collection']),
-                    'todays_given'      => money($summary['todays_given']),
-                    'todays_remaining'  => money($summary['todays_remaining']),
-                    'active_customers'  => $summary['active_customers'],
-                    'active_loans'      => $summary['active_loans'],
-                    'completed_loans'   => $summary['completed_loans'],
+                    'total_given'         => money($summary['total_given']),
+                    'total_collected'     => money($summary['total_collected']),
+                    'total_outstanding'   => money($summary['total_outstanding']),
+                    'todays_collection'   => money($summary['todays_collection']),
+                    'todays_given'        => money($summary['todays_given']),
+                    'todays_cash_given'   => money($summary['todays_cash_given']),
+                    'todays_cash_in_hand' => money($summary['todays_cash_in_hand']),
+                    'todays_remaining'    => money($summary['todays_remaining']),
+                    'active_customers'    => $summary['active_customers'],
+                    'active_loans'        => $summary['active_loans'],
+                    'completed_loans'     => $summary['completed_loans'],
                 ],
                 'totalCount' => $loans->count(),
             ]);
@@ -399,25 +402,52 @@ class DailyCollectionController extends Controller
         $active = $loans->where('status', 'active');
 
         $todayTotals = AppCache::remember('collections:today_totals:' . today()->toDateString(), 60, function () {
+            $todayStr    = today()->toDateString();
+            $tomorrowStr = today()->addDay()->toDateString();
+
             $row = Transaction::query()
                 ->join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
                 ->where('ledgers.is_loan', true)
                 ->where('transactions.is_active', true)
                 ->whereIn('transactions.transaction_type', ['payment', 'credit'])
-                ->where('transactions.transaction_date', '>=', today()->toDateString())
-                ->where('transactions.transaction_date', '<', today()->addDay()->toDateString())
+                ->where('transactions.transaction_date', '>=', $todayStr)
+                ->where('transactions.transaction_date', '<', $tomorrowStr)
                 ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'payment' THEN transactions.amount ELSE 0 END), 0) as collected")
                 ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as given")
                 ->first();
 
+            $principalSql = Ledger::effectivePrincipalSql('ledgers.');
+            $cashOutRow = Ledger::query()
+                ->join('customers', 'customers.id', '=', 'ledgers.customer_id')
+                ->where('ledgers.is_loan', true)
+                ->where('ledgers.ledger_type', 'customer')
+                ->where('ledgers.status', '!=', 'inactive')
+                ->where('customers.is_hidden', false)
+                ->where('ledgers.start_date', '>=', $todayStr)
+                ->where('ledgers.start_date', '<', $tomorrowStr)
+                ->selectRaw("COALESCE(SUM({$principalSql}), 0) as principal_out")
+                ->selectRaw('COALESCE(SUM(ledgers.discount_amount), 0) as discount_out')
+                ->selectRaw('COALESCE(SUM(ledgers.referral_bonus), 0) as referral_out')
+                ->first();
+
+            $cashOut = round(
+                (float) ($cashOutRow->principal_out ?? 0)
+                + (float) ($cashOutRow->discount_out ?? 0)
+                + (float) ($cashOutRow->referral_out ?? 0),
+                2
+            );
+
             return [
-                'collected' => (float) ($row->collected ?? 0),
-                'given'     => (float) ($row->given ?? 0),
+                'collected'  => (float) ($row->collected ?? 0),
+                'given'      => (float) ($row->given ?? 0),
+                'cash_given' => $cashOut,
             ];
         });
 
         $todaysCollection = (float) ($todayTotals['collected'] ?? 0);
         $todaysGiven      = (float) ($todayTotals['given'] ?? 0);
+        $todaysCashGiven  = (float) ($todayTotals['cash_given'] ?? 0);
+        $todaysCashInHand = round($todaysCollection - $todaysCashGiven, 2);
 
         // Expected today = per-loan installment for active loans due today/overdue.
         $nextDue ??= Ledger::nextDueDatesFor($loans);
@@ -437,9 +467,11 @@ class DailyCollectionController extends Controller
             'total_given'       => (float) $loans->sum('total_amount'),
             'total_collected'   => (float) $loans->sum('paid_amount'),
             'total_outstanding' => (float) $active->sum('balance_amount'),
-            'todays_collection' => $todaysCollection,
-            'todays_given'      => $todaysGiven,
-            'todays_remaining'  => max(0, round($expectedToday - $todaysCollection, 2)),
+            'todays_collection'   => $todaysCollection,
+            'todays_given'        => $todaysGiven,
+            'todays_cash_given'   => $todaysCashGiven,
+            'todays_cash_in_hand' => $todaysCashInHand,
+            'todays_remaining'    => max(0, round($expectedToday - $todaysCollection, 2)),
             'active_customers'  => $active->pluck('customer_id')->unique()->count(),
             'active_loans'      => $active->count(),
             'completed_loans'   => $completedLoans,
@@ -514,7 +546,7 @@ class DailyCollectionController extends Controller
     public function quickCollect(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'customer_id'      => ['required', 'exists:customers,id'],
+            'customer_id'      => ['required', Rule::exists('customers', 'id')->where('sheet_id', SheetContext::activeId())],
             'transaction_type' => ['nullable', Rule::in(['payment', 'credit'])],
             'amount'           => ['required', 'numeric', 'min:0.01', 'max:99999999'],
             'payment_method'   => ['nullable', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],

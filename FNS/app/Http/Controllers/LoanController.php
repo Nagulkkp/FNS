@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Ledger;
 use App\Services\CustomerRatingService;
 use App\Services\LoanService;
+use App\Support\SheetContext;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ class LoanController extends Controller
                 'active_loans'      => $r['active_loans'] ?? 0,
                 'completed_loans'   => $r['completed_loans'] ?? 0,
                 'outstanding'       => money($r['outstanding'] ?? 0),
+                'referred_by'       => $c->referred_by,
             ]];
         });
 
@@ -46,15 +48,28 @@ class LoanController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $sheetId = SheetContext::activeId();
         $data = $request->validate([
-            'customer_id'     => ['required', 'exists:customers,id'],
-            'amount'          => ['required', 'numeric', 'min:0.01', 'max:99999999'],
-            'principal'       => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'collection_type' => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
-            'period_days'     => ['required', 'integer', 'min:1', 'max:1000'],
-            'start_date'      => ['required', 'date', 'before_or_equal:today'],
-            'payment_method'  => ['required', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
-            'note'            => ['nullable', 'string', 'max:1000'],
+            'customer_id'          => ['required', Rule::exists('customers', 'id')->where('sheet_id', $sheetId)],
+            'amount'               => ['required', 'numeric', 'min:0.01', 'max:99999999'],
+            'principal'            => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'discount_amount'      => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'referral_bonus'       => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'referral_customer_id' => [
+                'nullable',
+                Rule::exists('customers', 'id')->where('sheet_id', $sheetId),
+                'different:customer_id',
+                Rule::requiredIf(fn () => (float) $request->input('referral_bonus', 0) > 0),
+            ],
+            'incentive_note'       => ['nullable', 'string', 'max:255'],
+            'collection_type'      => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
+            'period_days'          => ['required', 'integer', 'min:1', 'max:1000'],
+            'start_date'           => ['required', 'date', 'before_or_equal:today'],
+            'payment_method'       => ['required', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],
+            'note'                 => ['nullable', 'string', 'max:1000'],
+        ], [
+            'referral_customer_id.required' => 'Please select the referring customer when entering a referral bonus.',
+            'referral_customer_id.different' => 'The referring customer cannot be the same as the loan customer.',
         ]);
 
         $customer = Customer::findOrFail($data['customer_id']);
@@ -68,7 +83,7 @@ class LoanController extends Controller
     {
         abort_unless($loan->is_loan, 404);
 
-        $loan->load('customer.area');
+        $loan->load('customer.area', 'referrerCustomer');
 
         $transactions = $loan->transactions()
             ->where('is_active', true)
@@ -82,21 +97,46 @@ class LoanController extends Controller
     public function edit(Ledger $loan)
     {
         abort_unless($loan->is_loan, 404);
-        $loan->load('customer');
-        return view('loans.edit', compact('loan'));
+        $loan->load('customer', 'referrerCustomer');
+
+        $referrerCustomers = Customer::query()
+            ->where('id', '!=', $loan->customer_id)
+            ->where(function ($q) use ($loan) {
+                $q->where('status', 'active');
+                if ($loan->referral_customer_id) {
+                    $q->orWhere('id', $loan->referral_customer_id);
+                }
+            })
+            ->orderBy('name')
+            ->get(['id', 'customer_code', 'name', 'phone']);
+
+        return view('loans.edit', compact('loan', 'referrerCustomers'));
     }
 
     public function update(Request $request, Ledger $loan): RedirectResponse
     {
         abort_unless($loan->is_loan, 404);
 
+        $sheetId = SheetContext::activeId();
         $data = $request->validate([
-            'loan_amount'      => ['required', 'numeric', 'min:0.01', 'max:99999999'],
-            'principal_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'start_date'       => ['required', 'date'],
-            'period_days'      => ['required', 'integer', 'min:1', 'max:1000'],
-            'collection_type'  => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
-            'remarks'          => ['nullable', 'string', 'max:1000'],
+            'loan_amount'          => ['required', 'numeric', 'min:0.01', 'max:99999999'],
+            'principal_amount'     => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'discount_amount'      => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'referral_bonus'       => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'referral_customer_id' => [
+                'nullable',
+                Rule::exists('customers', 'id')->where('sheet_id', $sheetId),
+                Rule::notIn([$loan->customer_id]),
+                Rule::requiredIf(fn () => (float) $request->input('referral_bonus', 0) > 0),
+            ],
+            'incentive_note'       => ['nullable', 'string', 'max:255'],
+            'start_date'           => ['required', 'date'],
+            'period_days'          => ['required', 'integer', 'min:1', 'max:1000'],
+            'collection_type'      => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
+            'remarks'              => ['nullable', 'string', 'max:1000'],
+        ], [
+            'referral_customer_id.required' => 'Please select the referring customer when entering a referral bonus.',
+            'referral_customer_id.not_in' => 'The referring customer cannot be the same as the loan customer.',
         ]);
 
         $this->loanService->updateDetails($loan, $data);

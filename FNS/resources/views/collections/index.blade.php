@@ -52,9 +52,11 @@
             <x-summary-tile id="sumGiven"       :value="money($summary['total_given'])"       label="Total Loan Given"        tone="blue"    icon="bi-cash-stack" />
             <x-summary-tile id="sumCollected"   :value="money($summary['total_collected'])"   label="Total Collected"         tone="success" icon="bi-cash-coin" />
             <x-summary-tile id="sumOutstanding" :value="money($summary['total_outstanding'])" label="Total Outstanding"       tone="danger"  icon="bi-wallet2" />
-            <x-summary-tile id="sumToday"       :value="money($summary['todays_collection'])" label="Today's Collection"      tone="brand"   icon="bi-calendar-check" />
-            <x-summary-tile id="sumTodayGiven"  :value="money($summary['todays_given'])"      label="Today's Given"           tone="blue"    icon="bi-cash-coin" />
-            <x-summary-tile id="sumTodayRem"    :value="money($summary['todays_remaining'])"  label="Today's Remaining"       tone="warning" icon="bi-hourglass-split" />
+            <x-summary-tile id="sumToday"          :value="money($summary['todays_collection'])"  label="Today's Collection"      tone="brand"   icon="bi-calendar-check" />
+            <x-summary-tile id="sumTodayGiven"     :value="money($summary['todays_given'])"       label="Today's Given"           tone="blue"    icon="bi-cash-coin" />
+            <x-summary-tile id="sumTodayCashGiven" :value="money($summary['todays_cash_given'])"  label="Today's Cash Out"        tone="warning" icon="bi-box-arrow-up-right" hint="Principal + Disc + Ref" />
+            <x-summary-tile id="sumTodayCashHand"  :value="money($summary['todays_cash_in_hand'])" label="Today Cash in Hand"    :tone="$summary['todays_cash_in_hand'] >= 0 ? 'success' : 'danger'" icon="bi-safe2" hint="Collection − Cash Out" />
+            <x-summary-tile id="sumTodayRem"       :value="money($summary['todays_remaining'])"   label="Today's Remaining"       tone="warning" icon="bi-hourglass-split" />
             <x-summary-tile id="sumActiveCust"  :value="$summary['active_customers']"          label="Active Customers"        tone="violet"  icon="bi-people" />
             <x-summary-tile id="sumActiveLoans" :value="$summary['active_loans']"             label="Active Loans"            tone="muted"   icon="bi-journal-text" />
             <x-summary-tile id="sumCompleted"   :value="$summary['completed_loans']"          label="Completed Loans"         tone="success" icon="bi-check2-circle" />
@@ -1074,9 +1076,11 @@
             setTile('sumGiven',       data.summary.total_given);
             setTile('sumCollected',   data.summary.total_collected);
             setTile('sumOutstanding', data.summary.total_outstanding);
-            setTile('sumToday',       data.summary.todays_collection);
-            setTile('sumTodayGiven',  data.summary.todays_given);
-            setTile('sumTodayRem',    data.summary.todays_remaining);
+            setTile('sumToday',          data.summary.todays_collection);
+            setTile('sumTodayGiven',     data.summary.todays_given);
+            setTile('sumTodayCashGiven', data.summary.todays_cash_given);
+            setTile('sumTodayCashHand',  data.summary.todays_cash_in_hand);
+            setTile('sumTodayRem',       data.summary.todays_remaining);
             setTile('sumActiveCust',  String(data.summary.active_customers));
             setTile('sumActiveLoans', String(data.summary.active_loans));
             if (data.summary.completed_loans !== undefined) {

@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         $middleware->append(\App\Http\Middleware\PjaxHeaders::class);
+        $middleware->appendToGroup('web', \App\Http\Middleware\ResolveActiveSheet::class);
+        $middleware->appendToGroup('api', \App\Http\Middleware\ResolveActiveSheet::class);
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,

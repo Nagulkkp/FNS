@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Transaction;
+use App\Support\SheetContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -42,17 +43,25 @@ class LoanService
             };
             $periodDays = (int) ($data['period_days'] ?? $defaultDays);
 
+            $discountAmount = round((float) ($data['discount_amount'] ?? 0), 2);
+            $referralBonus  = round((float) ($data['referral_bonus'] ?? 0), 2);
+
             $loan = $this->ledgerService->create([
-                'ledger_type'      => 'customer',
-                'customer_id'      => $customer->id,
-                'is_loan'          => true,
-                'principal_amount' => $data['principal'] ?? null,
-                'collection_type'  => $collectionType,
-                'period_days'      => $periodDays,
-                'start_date'       => $startDate->toDateString(),
-                'due_date'         => $startDate->copy()->addDays($periodDays)->toDateString(),
-                'status'           => 'active',
-                'remarks'          => $data['note'] ?? ('Loan for ' . $customer->name),
+                'sheet_id'             => $customer->sheet_id ?? SheetContext::activeId(),
+                'ledger_type'          => 'customer',
+                'customer_id'          => $customer->id,
+                'is_loan'              => true,
+                'principal_amount'     => $data['principal'] ?? null,
+                'discount_amount'      => $discountAmount,
+                'referral_bonus'       => $referralBonus,
+                'referral_customer_id' => ! empty($data['referral_customer_id']) ? (int) $data['referral_customer_id'] : null,
+                'incentive_note'       => $data['incentive_note'] ?? null,
+                'collection_type'      => $collectionType,
+                'period_days'          => $periodDays,
+                'start_date'           => $startDate->toDateString(),
+                'due_date'             => $startDate->copy()->addDays($periodDays)->toDateString(),
+                'status'               => 'active',
+                'remarks'              => $data['note'] ?? ('Loan for ' . $customer->name),
             ]);
 
             // Disbursal — a single credit on this loan ledger.
@@ -108,14 +117,29 @@ class LoanService
             $start   = Carbon::parse($data['start_date']);
             $dueDate = $start->copy()->addDays((int) $data['period_days']);
 
-            $loan->update([
+            $updatePayload = [
                 'principal_amount' => ! empty($data['principal_amount']) ? $data['principal_amount'] : null,
                 'start_date'       => $start->toDateString(),
                 'due_date'         => $dueDate->toDateString(),
                 'period_days'      => (int) $data['period_days'],
                 'collection_type'  => $data['collection_type'],
                 'remarks'          => $data['remarks'] ?? $loan->remarks,
-            ]);
+            ];
+
+            if (array_key_exists('discount_amount', $data)) {
+                $updatePayload['discount_amount'] = round((float) ($data['discount_amount'] ?? 0), 2);
+            }
+            if (array_key_exists('referral_bonus', $data)) {
+                $updatePayload['referral_bonus'] = round((float) ($data['referral_bonus'] ?? 0), 2);
+            }
+            if (array_key_exists('referral_customer_id', $data)) {
+                $updatePayload['referral_customer_id'] = ! empty($data['referral_customer_id']) ? (int) $data['referral_customer_id'] : null;
+            }
+            if (array_key_exists('incentive_note', $data)) {
+                $updatePayload['incentive_note'] = $data['incentive_note'] ?: null;
+            }
+
+            $loan->update($updatePayload);
 
             if (array_key_exists('loan_amount', $data) && $data['loan_amount'] !== null) {
                 $newAmount     = round((float) $data['loan_amount'], 2);

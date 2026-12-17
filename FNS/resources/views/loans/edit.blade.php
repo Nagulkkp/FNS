@@ -111,6 +111,53 @@
                                value="{{ old('remarks', $loan->remarks) }}"
                                class="form-control" placeholder="Optional note">
                     </div>
+
+                    {{-- Discount & Referral Bonus --}}
+                    <div class="col-12">
+                        <div class="p-3 rounded-3 border" style="background:#fffbeb;border-color:#fde68a !important">
+                            <div class="fw-bold small text-dark mb-2">
+                                <i class="bi bi-gift-fill text-warning me-1"></i>
+                                Discount &amp; Referral Bonus
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Not added to loan</span>
+                            </div>
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Customer Discount ({{ currency_symbol() }})</label>
+                                    <input type="number" step="0.01" min="0" name="discount_amount"
+                                           value="{{ old('discount_amount', (float) $loan->discount_amount > 0 ? number_format($loan->discount_amount, 2, '.', '') : '') }}"
+                                           class="form-control @error('discount_amount') is-invalid @enderror" placeholder="0.00">
+                                    @error('discount_amount') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Referral Bonus ({{ currency_symbol() }})</label>
+                                    <input type="number" step="0.01" min="0" name="referral_bonus" id="editReferralBonusInput"
+                                           value="{{ old('referral_bonus', (float) $loan->referral_bonus > 0 ? number_format($loan->referral_bonus, 2, '.', '') : '') }}"
+                                           class="form-control @error('referral_bonus') is-invalid @enderror" placeholder="0.00">
+                                    @error('referral_bonus') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Referred By (Customer)</label>
+                                    <select name="referral_customer_id" id="editReferralCustomerSelect"
+                                            class="form-select @error('referral_customer_id') is-invalid @enderror">
+                                        <option value="">Search &amp; select referrer…</option>
+                                        @foreach($referrerCustomers ?? collect() as $rc)
+                                            <option value="{{ $rc->id }}" @selected(old('referral_customer_id', $loan->referral_customer_id) == $rc->id)>
+                                                {{ party_name($rc) }} ({{ $rc->customer_code }})
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('referral_customer_id') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold">Discount / Referral Note</label>
+                                    <input type="text" name="incentive_note"
+                                           value="{{ old('incentive_note', $loan->incentive_note) }}"
+                                           class="form-control @error('incentive_note') is-invalid @enderror" placeholder="Optional remark">
+                                    @error('incentive_note') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="mt-4 d-flex gap-2">

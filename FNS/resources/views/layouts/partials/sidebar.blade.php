@@ -1,5 +1,8 @@
 @php
-    $isAdmin = auth()->user()?->isAdmin();
+    $currentUser = auth()->user();
+    $isAdmin = $currentUser?->isAdmin();
+    $curSheet = $activeSheet ?? active_sheet();
+    $userSheets = $accessibleSheets ?? \App\Support\SheetContext::accessibleFor($currentUser);
     $fromSource = request()->query('from');
     $returnPath = (string) parse_url((string) request()->query('return_to', ''), PHP_URL_PATH);
     $viewingCustProfile = request()->routeIs('customers.show', 'customers.edit', 'customers.inactive-transactions');
@@ -10,12 +13,54 @@
     );
 @endphp
 <aside class="sidebar" id="appSidebar">
-    <div class="brand">
-        <i class="bi bi-journal-bookmark-fill"></i>
-        <span>{{ app_setting('company_name', 'FNS') }}</span>
+    <div class="dropdown">
+        <button type="button"
+                class="brand w-100 border-0 bg-transparent text-start dropdown-toggle justify-content-between"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                title="Switch or create sheet">
+            <span class="d-flex align-items-center gap-2 min-w-0">
+                <i class="bi bi-journal-bookmark-fill flex-shrink-0"></i>
+                <span class="text-truncate">{{ $curSheet->name }}</span>
+            </span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-dark shadow-lg mx-2" style="min-width:228px;max-height:360px;overflow-y:auto" data-no-pjax>
+            <li><span class="dropdown-header text-uppercase" style="font-size:.66rem;letter-spacing:.08em">Switch Sheet</span></li>
+            @foreach($userSheets as $sh)
+                @php $isCurrentSheet = (int) $sh->id === (int) $curSheet->id; @endphp
+                <li>
+                    <form method="POST" action="{{ route('sheets.switch', $sh) }}" class="m-0">
+                        @csrf
+                        <button type="submit"
+                                class="dropdown-item d-flex align-items-center justify-content-between gap-2 {{ $isCurrentSheet ? 'active fw-semibold' : '' }}">
+                            <span class="text-truncate">
+                                <i class="bi bi-journal-text me-1"></i> {{ $sh->name }}
+                            </span>
+                            @if($isCurrentSheet)
+                                <i class="bi bi-check2"></i>
+                            @endif
+                        </button>
+                    </form>
+                </li>
+            @endforeach
+            @if($isAdmin)
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <button type="button" class="dropdown-item text-info fw-semibold"
+                            data-bs-toggle="modal" data-bs-target="#createSheetModal">
+                        <i class="bi bi-plus-circle me-1"></i> Create New Sheet
+                    </button>
+                </li>
+                <li>
+                    <a class="dropdown-item" href="{{ route('sheets.index') }}">
+                        <i class="bi bi-sliders me-1"></i> Manage Sheets
+                    </a>
+                </li>
+            @endif
+        </ul>
     </div>
     <div class="sidebar-summary-pill">
-        <span><i class="bi bi-shield-check me-1"></i>{{ $isAdmin ? 'Admin' : 'Staff' }}</span>
+        <span><i class="bi bi-shield-check me-1"></i>{{ $currentUser?->roleLabel() ?? 'Staff' }}</span>
         <span class="badge bg-light text-dark" style="font-size:.65rem">{{ app_setting('currency', 'INR') }}</span>
     </div>
     <form action="{{ route('customers.index') }}" method="GET" class="sidebar-quick-search">
@@ -45,6 +90,7 @@
 
             @if($isAdmin)
                 <li class="nav-section">Administration</li>
+                <li><a class="nav-link {{ request()->routeIs('sheets.*') ? 'active' : '' }}" href="{{ route('sheets.index') }}"><i class="bi bi-journals"></i> Sheets</a></li>
                 <li><a class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}" href="{{ route('users.index') }}"><i class="bi bi-person-badge"></i> Users</a></li>
                 <li><a class="nav-link {{ request()->routeIs('areas.*') ? 'active' : '' }}" href="{{ route('areas.index') }}"><i class="bi bi-map"></i> Area Master</a></li>
                 <li><a class="nav-link {{ request()->routeIs('import.*') ? 'active' : '' }}" href="{{ route('import.index') }}"><i class="bi bi-file-earmark-arrow-up"></i> Import Data</a></li>

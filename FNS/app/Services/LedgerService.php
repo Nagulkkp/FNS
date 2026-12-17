@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Supplier;
+use App\Support\SheetContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -15,9 +16,7 @@ class LedgerService
      */
     public function generateLedgerNo(): string
     {
-        $next = (Ledger::max('id') ?? 0) + 1;
-
-        return 'LED-' . str_pad((string) $next, 6, '0', STR_PAD_LEFT);
+        return SheetContext::nextCode(Ledger::class, 'ledger_no', 'LED-', 6);
     }
 
     /**
@@ -60,6 +59,7 @@ class LedgerService
             : Supplier::findOrFail($partyId);
 
         return $this->create([
+            'sheet_id' => $party->sheet_id ?? SheetContext::activeId(),
             'ledger_type' => $type,
             $column => $partyId,
             'remarks' => 'Primary ledger for ' . $party->name,
@@ -195,10 +195,10 @@ class LedgerService
     public function recalculateParty(Ledger $ledger): void
     {
         if ($ledger->ledger_type === 'customer' && $ledger->customer_id) {
-            $party = Customer::find($ledger->customer_id);
+            $party = Customer::withoutGlobalScope('sheet')->find($ledger->customer_id);
             $column = 'customer_id';
         } elseif ($ledger->ledger_type === 'supplier' && $ledger->supplier_id) {
-            $party = Supplier::find($ledger->supplier_id);
+            $party = Supplier::withoutGlobalScope('sheet')->find($ledger->supplier_id);
             $column = 'supplier_id';
         } else {
             return;
@@ -212,7 +212,8 @@ class LedgerService
         // Non-loan ledgers default to status 'active', so this only removes
         // loans the user has marked inactive (consistent with how inactive
         // transactions are excluded everywhere else).
-        $ledgerBalance = (float) Ledger::where($column, $party->id)
+        $ledgerBalance = (float) Ledger::withoutGlobalScope('sheet')
+            ->where($column, $party->id)
             ->where('status', '!=', 'inactive')
             ->sum('balance_amount');
         $party->current_balance = (float) $party->opening_balance + $ledgerBalance;

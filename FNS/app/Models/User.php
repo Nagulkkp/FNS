@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -35,9 +36,14 @@ class User extends Authenticatable
         ];
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin';
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return in_array($this->role, ['super_admin', 'admin'], true);
     }
 
     public function isStaff(): bool
@@ -45,9 +51,23 @@ class User extends Authenticatable
         return $this->role === 'staff';
     }
 
+    public function roleLabel(): string
+    {
+        return match ($this->role) {
+            'super_admin' => 'Super Admin',
+            'admin'       => 'Admin',
+            default       => 'Staff',
+        };
+    }
+
     public function isActive(): bool
     {
         return $this->status === 'active';
+    }
+
+    public function sheets(): BelongsToMany
+    {
+        return $this->belongsToMany(Sheet::class, 'sheet_user')->withTimestamps();
     }
 
     public function customers(): HasMany

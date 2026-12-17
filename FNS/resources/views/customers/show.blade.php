@@ -301,7 +301,7 @@
                             label="Total Lent"
                             tone="blue"
                             icon="bi-cash-stack"
-                            hint="Principal (or loan amount)" />
+                            hint="Principal (or 80%)" />
                         <x-summary-tile
                             :value="money($loanSummary['total_collected'])"
                             label="Collected"
@@ -316,10 +316,26 @@
                             hint="Still to collect" />
                         <x-summary-tile
                             :value="money(abs($loanSummary['profit']))"
-                            label="{{ $loanSummary['profit'] >= 0 ? 'Profit' : 'Loss' }}"
+                            label="{{ $loanSummary['profit'] >= 0 ? 'Net Profit' : 'Net Loss' }}"
                             :tone="$loanSummary['profit'] >= 0 ? 'success' : 'danger'"
                             icon="{{ $loanSummary['profit'] >= 0 ? 'bi-graph-up-arrow' : 'bi-graph-down-arrow' }}"
-                            hint="Collected − principal" />
+                            hint="Collected − principal − disc/ref" />
+                        @if(($loanSummary['total_discount'] ?? 0) > 0)
+                            <x-summary-tile
+                                :value="money($loanSummary['total_discount'])"
+                                label="Discount Received"
+                                tone="warning"
+                                icon="bi-percent"
+                                hint="Separate from loan" />
+                        @endif
+                        @if(($loanSummary['total_referral_paid'] ?? 0) > 0 || ($loanSummary['referral_earned_total'] ?? 0) > 0)
+                            <x-summary-tile
+                                :value="money(($loanSummary['referral_earned_total'] ?? 0) > 0 ? $loanSummary['referral_earned_total'] : $loanSummary['total_referral_paid'])"
+                                :label="($loanSummary['referral_earned_total'] ?? 0) > 0 ? 'Referral Bonus Earned' : 'Referral Bonus Paid'"
+                                tone="blue"
+                                icon="bi-people-fill"
+                                :hint="($loanSummary['referral_earned_count'] ?? 0) > 0 ? $loanSummary['referral_earned_count'] . ' referral(s) · Non-returnable' : 'Paid on this customer\'s loans'" />
+                        @endif
                     </div>
                     @endif
                     <div class="table-responsive table-sticky">
@@ -345,6 +361,16 @@
                                     <tr>
                                         <td class="small">
                                             <a href="{{ route('loans.show', $loan) }}" class="fw-semibold text-decoration-none">{{ $loan->ledger_no }}</a>
+                                            @if((float) ($loan->discount_amount ?? 0) > 0 || (float) ($loan->referral_bonus ?? 0) > 0)
+                                                <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
+                                                    @if((float) ($loan->discount_amount ?? 0) > 0)
+                                                        <span class="badge-soft badge-soft--warning" title="Discount (not in loan)">Disc {{ money($loan->discount_amount) }}</span>
+                                                    @endif
+                                                    @if((float) ($loan->referral_bonus ?? 0) > 0)
+                                                        <span class="badge-soft badge-soft--blue" title="Referral bonus to {{ $loan->referrerCustomer ? party_name($loan->referrerCustomer) : 'Referrer' }}">Ref {{ money($loan->referral_bonus) }}</span>
+                                                    @endif
+                                                </div>
+                                            @endif
                                         </td>
                                         <td class="small">{{ optional($loan->start_date)->format('d M Y') ?? '—' }}</td>
                                         <td class="text-end">{{ money($loan->loan_amount) }}</td>

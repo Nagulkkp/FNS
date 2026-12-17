@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToSheet;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,13 +12,14 @@ use Illuminate\Support\Collection;
 class Transaction extends Model
 {
     /** @use HasFactory<\Database\Factories\TransactionFactory> */
-    use HasFactory;
+    use BelongsToSheet, HasFactory;
 
     protected ?self $preloadedPreviousCollection = null;
 
     protected bool $hasPreloadedPrevious = false;
 
     protected $fillable = [
+        'sheet_id',
         'transaction_no',
         'ledger_id',
         'transaction_type',

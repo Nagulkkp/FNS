@@ -14,6 +14,17 @@
     </button>
     <h1 class="page-title">@yield('title', 'Dashboard')</h1>
     <div class="ms-auto d-flex align-items-center gap-2">
+        @php $topSheet = $activeSheet ?? active_sheet(); @endphp
+        <button type="button"
+                class="btn btn-soft btn-sm d-inline-flex d-lg-none align-items-center gap-1 px-2"
+                data-bs-toggle="modal"
+                data-bs-target="#sheetSwitcherModal"
+                title="Switch Sheet"
+                style="max-width:118px">
+            <i class="bi bi-journal-bookmark-fill text-brand flex-shrink-0"></i>
+            <span class="text-truncate small fw-semibold">{{ $topSheet->name }}</span>
+            <i class="bi bi-chevron-down" style="font-size:.65rem"></i>
+        </button>
         <button type="button"
                 class="btn btn-light btn-sm btn-tap only-mobile-flex"
                 id="mobileQuickSearchBtn"
@@ -36,7 +47,7 @@
                 <span class="d-none d-md-inline">{{ auth()->user()->name }}</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow">
-                <li><span class="dropdown-item-text small text-muted">{{ ucfirst(auth()->user()->role) }}</span></li>
+                <li><span class="dropdown-item-text small text-muted">{{ auth()->user()->roleLabel() }}</span></li>
                 <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="{{ route('profile.edit') }}"><i class="bi bi-person"></i> Profile</a></li>
                 <li>

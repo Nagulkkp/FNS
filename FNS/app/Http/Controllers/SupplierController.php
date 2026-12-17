@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SupplierRequest;
 use App\Models\Supplier;
 use App\Services\LedgerService;
+use App\Support\SheetContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -111,8 +112,6 @@ class SupplierController extends Controller
 
     private function generateCode(): string
     {
-        $next = (Supplier::max('id') ?? 0) + 1;
-
-        return 'SUPP-' . str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+        return SheetContext::nextCode(Supplier::class, 'supplier_code', 'SUPP-', 5);
     }
 }

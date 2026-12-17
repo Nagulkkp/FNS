@@ -36,6 +36,8 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
                 $col['days_unpaid'] ?? '—',
                 round((float) $c->total_lent, 2),
                 round((float) $c->total_collected, 2),
+                round((float) ($c->total_discount ?? 0), 2),
+                round((float) ($c->total_referral_bonus ?? 0), 2),
                 $profit,
                 $profit >= 0 ? 'Profit' : 'Loss',
                 $r['label'] ?? 'Unrated',
@@ -56,7 +58,7 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
         return [
             'Code', 'Name', 'Area', 'Phone', 'Referred By',
             'Trust Flag', 'Last Paid', 'Days Unpaid',
-            "Total Lent ({$sym})", "Total Collected ({$sym})", "Profit / Loss ({$sym})", 'Status',
+            "Total Lent ({$sym})", "Total Collected ({$sym})", "Discount ({$sym})", "Referral Bonus ({$sym})", "Net Profit / Loss ({$sym})", 'Status',
             'Rating', 'Rating %', 'Recommended Limit', 'Outstanding',
             'Avg Repayment (days)', 'Completed Loans', 'Active Loans',
         ];

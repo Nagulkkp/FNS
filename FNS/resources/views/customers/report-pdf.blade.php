@@ -70,7 +70,9 @@
             <th>Last Paid</th>
             <th class="num">Total Lent</th>
             <th class="num">Collected</th>
-            <th class="num">Profit / Loss</th>
+            <th class="num">Discount</th>
+            <th class="num">Ref. Bonus</th>
+            <th class="num">Net Profit / Loss</th>
             <th>Status</th>
             <th>Rating</th>
             <th class="num">Outstanding</th>
@@ -108,6 +110,8 @@
                 </td>
                 <td class="num">₹{{ number_format((float)$c->total_lent, 2) }}</td>
                 <td class="num">₹{{ number_format((float)$c->total_collected, 2) }}</td>
+                <td class="num">{{ (float)($c->total_discount ?? 0) > 0 ? '₹'.number_format((float)$c->total_discount, 2) : '—' }}</td>
+                <td class="num">{{ (float)($c->total_referral_bonus ?? 0) > 0 ? '₹'.number_format((float)$c->total_referral_bonus, 2) : '—' }}</td>
                 <td class="num {{ $profit >= 0 ? 'profit' : 'loss' }}">
                     {{ $profit >= 0 ? '' : '−' }}₹{{ number_format(abs($profit), 2) }}
                 </td>

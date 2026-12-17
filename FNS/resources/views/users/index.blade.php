@@ -37,8 +37,11 @@
                             @endif
                         </div>
                         <div class="text-end flex-shrink-0">
-                            <div class="mb-1 d-flex gap-1 justify-content-end">
-                                <span class="badge-soft {{ $user->role === 'admin' ? 'badge-soft--violet' : 'badge-soft--muted' }}">{{ ucfirst($user->role) }}</span>
+                            <div class="mb-1 d-flex gap-1 justify-content-end flex-wrap">
+                                @php
+                                    $roleBadge = $user->isSuperAdmin() ? 'badge-soft--danger' : ($user->isAdmin() ? 'badge-soft--violet' : 'badge-soft--muted');
+                                @endphp
+                                <span class="badge-soft {{ $roleBadge }}">{{ $user->roleLabel() }}</span>
                                 <span class="badge-soft {{ $user->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">{{ ucfirst($user->status) }}</span>
                             </div>
                             <div class="d-flex gap-1 justify-content-end mt-1">
@@ -70,9 +73,17 @@
                                 <td>{{ $user->email }}</td>
                                 <td>{{ $user->phone ?? '—' }}</td>
                                 <td>
-                                    <span class="badge-soft {{ $user->role === 'admin' ? 'badge-soft--violet' : 'badge-soft--muted' }}">
-                                        <i class="bi {{ $user->role === 'admin' ? 'bi-shield-lock' : 'bi-person' }}"></i>{{ ucfirst($user->role) }}
+                                    @php
+                                        $roleBadge = $user->isSuperAdmin() ? 'badge-soft--danger' : ($user->isAdmin() ? 'badge-soft--violet' : 'badge-soft--muted');
+                                    @endphp
+                                    <span class="badge-soft {{ $roleBadge }}">
+                                        <i class="bi {{ $user->isAdmin() ? 'bi-shield-lock' : 'bi-person' }}"></i>{{ $user->roleLabel() }}
                                     </span>
+                                    @if($user->isStaff() && $user->sheets->isNotEmpty())
+                                        <div class="small text-muted mt-1" style="font-size:.7rem">
+                                            Sheets: {{ $user->sheets->pluck('name')->implode(', ') }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge-soft {{ $user->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
@@ -110,9 +121,17 @@
                                 <td>{{ $user->email }}</td>
                                 <td>{{ $user->phone ?? '—' }}</td>
                                 <td>
-                                    <span class="badge-soft {{ $user->role === 'admin' ? 'badge-soft--violet' : 'badge-soft--muted' }}">
-                                        <i class="bi {{ $user->role === 'admin' ? 'bi-shield-lock' : 'bi-person' }}"></i>{{ ucfirst($user->role) }}
+                                    @php
+                                        $roleBadge = $user->isSuperAdmin() ? 'badge-soft--danger' : ($user->isAdmin() ? 'badge-soft--violet' : 'badge-soft--muted');
+                                    @endphp
+                                    <span class="badge-soft {{ $roleBadge }}">
+                                        <i class="bi {{ $user->isAdmin() ? 'bi-shield-lock' : 'bi-person' }}"></i>{{ $user->roleLabel() }}
                                     </span>
+                                    @if($user->isStaff() && $user->sheets->isNotEmpty())
+                                        <div class="small text-muted mt-1" style="font-size:.7rem">
+                                            Sheets: {{ $user->sheets->pluck('name')->implode(', ') }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge-soft {{ $user->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">

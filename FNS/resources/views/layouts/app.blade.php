@@ -70,6 +70,9 @@
     {{-- Quick Collect bottom sheet / modal & Quick Search modal --}}
     @include('layouts.partials.quick-collect-modal')
 
+    {{-- Multi-Sheet Switcher & Create Sheet modals --}}
+    @include('layouts.partials.sheet-modal')
+
     {{-- Interactive Pin-Drop Customer Location modal --}}
     @include('layouts.partials.pin-location-modal')
 

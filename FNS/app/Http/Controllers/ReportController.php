@@ -27,6 +27,8 @@ class ReportController extends Controller
             $request->input('from'),
             $request->input('to'),
             $request->filled('area_id') ? (int) $request->area_id : null,
+            $request->input('incentive_type'),
+            $request->filled('customer_id') ? (int) $request->customer_id : null,
         );
 
         $balanceAgg = AppCache::remember('reports:balances:v2', 120, function () {
@@ -59,9 +61,10 @@ class ReportController extends Controller
         $youllGet  = $balanceAgg['get_total'];
         $balanceBreakdown = $balanceAgg;
 
-        $areas = Area::allOrdered();
+        $areas     = Area::allOrdered();
+        $customers = Customer::visible()->orderBy('name')->get(['id', 'customer_code', 'name']);
 
-        return view('reports.index', compact('report', 'youllGive', 'youllGet', 'balanceBreakdown', 'areas'));
+        return view('reports.index', compact('report', 'youllGive', 'youllGet', 'balanceBreakdown', 'areas', 'customers'));
     }
 
     public function exportPdf(Request $request)
@@ -71,6 +74,8 @@ class ReportController extends Controller
             $request->input('from'),
             $request->input('to'),
             $request->filled('area_id') ? (int) $request->area_id : null,
+            $request->input('incentive_type'),
+            $request->filled('customer_id') ? (int) $request->customer_id : null,
         );
 
         $pdf = Pdf::loadView('reports.pdf', [
@@ -88,6 +93,8 @@ class ReportController extends Controller
             $request->input('from'),
             $request->input('to'),
             $request->filled('area_id') ? (int) $request->area_id : null,
+            $request->input('incentive_type'),
+            $request->filled('customer_id') ? (int) $request->customer_id : null,
         );
 
         return Excel::download(

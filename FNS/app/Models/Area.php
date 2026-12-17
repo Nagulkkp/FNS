@@ -2,15 +2,19 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToSheet;
+use App\Support\SheetContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 
 class Area extends Model
 {
+    use BelongsToSheet;
+
     public const CACHE_KEY = 'areas_ordered';
 
-    protected $fillable = ['code', 'name', 'location', 'sort_order', 'pdf_import_id'];
+    protected $fillable = ['sheet_id', 'code', 'name', 'location', 'sort_order', 'pdf_import_id'];
 
     protected static function booted(): void
     {
@@ -18,10 +22,18 @@ class Area extends Model
         static::deleted(fn () => static::clearCache());
     }
 
-    public static function clearCache(): void
+    public static function cacheKey(?int $sheetId = null): string
     {
-        app()->forgetInstance(self::CACHE_KEY);
-        Cache::forget(self::CACHE_KEY);
+        $sid = $sheetId ?? SheetContext::activeId();
+
+        return self::CACHE_KEY . ':s' . $sid;
+    }
+
+    public static function clearCache(?int $sheetId = null): void
+    {
+        $key = self::cacheKey($sheetId);
+        app()->forgetInstance($key);
+        Cache::forget($key);
     }
 
     public function customers(): HasMany
@@ -36,25 +48,27 @@ class Area extends Model
 
     public static function allOrdered()
     {
-        if (app()->bound(self::CACHE_KEY)) {
-            return app()->make(self::CACHE_KEY);
+        $key = self::cacheKey();
+
+        if (app()->bound($key)) {
+            return app()->make($key);
         }
 
         $rows = Cache::rememberForever(
-            self::CACHE_KEY,
+            $key,
             fn () => static::ordered()->get()->map->getAttributes()->all()
         );
 
         if (is_array($rows)) {
             $collection = static::hydrate($rows);
-            app()->instance(self::CACHE_KEY, $collection);
+            app()->instance($key, $collection);
 
             return $collection;
         }
 
-        Cache::forget(self::CACHE_KEY);
+        Cache::forget($key);
         $collection = static::ordered()->get();
-        app()->instance(self::CACHE_KEY, $collection);
+        app()->instance($key, $collection);
 
         return $collection;
     }

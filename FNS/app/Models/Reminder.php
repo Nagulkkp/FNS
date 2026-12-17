@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToSheet;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,9 +10,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Reminder extends Model
 {
     /** @use HasFactory<\Database\Factories\ReminderFactory> */
-    use HasFactory;
+    use BelongsToSheet, HasFactory;
 
     protected $fillable = [
+        'sheet_id',
         'customer_id',
         'message',
         'reminder_date',

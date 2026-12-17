@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\SheetContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,7 +24,7 @@ class CustomerRequest extends FormRequest
             'address'         => ['nullable', 'string', 'max:1000'],
             'opening_balance' => ['nullable', 'numeric', 'min:-99999999', 'max:99999999'],
             'status'          => ['required', Rule::in(['active', 'inactive'])],
-            'area_id'         => ['nullable', 'exists:areas,id'],
+            'area_id'         => ['nullable', Rule::exists('areas', 'id')->where('sheet_id', SheetContext::activeId())],
             'referred_by'     => ['nullable', 'string', 'max:100'],
             'latitude'           => ['nullable', 'numeric', 'min:-90', 'max:90'],
             'longitude'          => ['nullable', 'numeric', 'min:-180', 'max:180'],

@@ -203,7 +203,10 @@
         <div class="d-flex align-items-center flex-wrap gap-2">
 
             {{-- Profit / Loss filter --}}
-            @php $profitFilter = request('profit_filter', ''); @endphp
+            @php
+                $profitFilter    = request('profit_filter', '');
+                $incentiveFilter = request('incentive_filter', '');
+            @endphp
             <a href="{{ request()->fullUrlWithQuery(['profit_filter' => $profitFilter === 'profitable' ? '' : 'profitable', 'page' => null]) }}"
                class="btn btn-sm filter-pill {{ $profitFilter === 'profitable' ? 'active' : 'btn-outline-success' }}">
                 <i class="bi bi-graph-up-arrow"></i> Profitable
@@ -211,6 +214,18 @@
             <a href="{{ request()->fullUrlWithQuery(['profit_filter' => $profitFilter === 'loss' ? '' : 'loss', 'page' => null]) }}"
                class="btn btn-sm filter-pill {{ $profitFilter === 'loss' ? 'active' : 'btn-outline-danger' }}">
                 <i class="bi bi-graph-down-arrow"></i> Loss
+            </a>
+
+            <span class="text-muted small">|</span>
+
+            {{-- Discount / Referral filter --}}
+            <a href="{{ request()->fullUrlWithQuery(['incentive_filter' => $incentiveFilter === 'discount' ? '' : 'discount', 'page' => null]) }}"
+               class="btn btn-sm filter-pill {{ $incentiveFilter === 'discount' ? 'active btn-warning' : 'btn-outline-warning' }}">
+                <i class="bi bi-percent"></i> With Discount
+            </a>
+            <a href="{{ request()->fullUrlWithQuery(['incentive_filter' => $incentiveFilter === 'referral' ? '' : 'referral', 'page' => null]) }}"
+               class="btn btn-sm filter-pill {{ $incentiveFilter === 'referral' ? 'active btn-info' : 'btn-outline-info' }}">
+                <i class="bi bi-people-fill"></i> Referral Bonus
             </a>
 
             <span class="text-muted small">|</span>
@@ -300,14 +315,27 @@
                     @if($customer->referred_by)
                         <div class="small text-muted" style="font-size:.72rem"><i class="bi bi-person-check text-success"></i> {{ $customer->referred_by }}</div>
                     @endif
+                    @if((float)($customer->total_discount ?? 0) > 0 || (float)($customer->total_referral_bonus ?? 0) > 0 || (float)($customer->referral_earned ?? 0) > 0)
+                        <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.66rem">
+                            @if((float)($customer->total_discount ?? 0) > 0)
+                                <span class="badge-soft badge-soft--warning">Disc: {{ money($customer->total_discount) }}</span>
+                            @endif
+                            @if((float)($customer->total_referral_bonus ?? 0) > 0)
+                                <span class="badge-soft badge-soft--blue">Ref Paid: {{ money($customer->total_referral_bonus) }}</span>
+                            @endif
+                            @if((float)($customer->referral_earned ?? 0) > 0)
+                                <span class="badge-soft badge-soft--success">Ref Earned: {{ money($customer->referral_earned) }}</span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
                 <div class="text-end flex-shrink-0">
-                    @if($bal > 0)
-                        <div class="fw-semibold text-success" style="font-size:.8rem">{{ money($bal) }}</div>
-                        <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:#16a34a">Collected</div>
-                    @elseif($bal < 0)
-                        <div class="fw-semibold text-danger" style="font-size:.8rem">{{ money(abs($bal)) }}</div>
-                        <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:#dc2626">Given</div>
+                    @if($bal > 0.009)
+                        <div class="fw-semibold text-danger tabular-nums" style="font-size:.82rem">{{ money($bal) }}</div>
+                        <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:#dc2626">Outstanding</div>
+                    @elseif($bal < -0.009)
+                        <div class="fw-semibold text-warning-emphasis tabular-nums" style="font-size:.82rem">{{ money(abs($bal)) }}</div>
+                        <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:#d97706">You'll Give</div>
                     @else
                         <div class="fw-semibold text-muted" style="font-size:.8rem">Settled</div>
                     @endif
@@ -334,10 +362,11 @@
                         <th data-col="3">Phone</th>
                         <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
                         <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6" class="text-end">Profit / Loss <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="7">Rating <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="8" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="9" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="6" class="text-end">Disc / Ref <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="7" class="text-end">Net Profit <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="8">Rating <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="9" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="10" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -396,6 +425,20 @@
                             <td class="small">{{ $customer->phone }}</td>
                             <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
                             <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
+                            <td class="text-end small" data-sort-val="{{ (float)($customer->total_discount ?? 0) + (float)($customer->total_referral_bonus ?? 0) }}">
+                                @if((float)($customer->total_discount ?? 0) > 0)
+                                    <div class="text-warning-emphasis fw-semibold">D: {{ money($customer->total_discount) }}</div>
+                                @endif
+                                @if((float)($customer->total_referral_bonus ?? 0) > 0)
+                                    <div class="text-info-emphasis fw-semibold">R: {{ money($customer->total_referral_bonus) }}</div>
+                                @endif
+                                @if((float)($customer->referral_earned ?? 0) > 0)
+                                    <div class="text-success small">+{{ money($customer->referral_earned) }} ref</div>
+                                @endif
+                                @if((float)($customer->total_discount ?? 0) <= 0 && (float)($customer->total_referral_bonus ?? 0) <= 0 && (float)($customer->referral_earned ?? 0) <= 0)
+                                    <span class="text-muted">—</span>
+                                @endif
+                            </td>
                             <td class="text-end fw-semibold {{ $profit >= 0 ? 'text-credit' : 'text-debit' }}" data-sort-val="{{ $profit }}">
                                 @if($profit > 0.009)
                                     <span class="badge-soft badge-soft--success">+{{ money($profit) }}</span>
@@ -421,7 +464,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="10" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
+                        <tr><td colspan="11" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -440,10 +483,11 @@
                         <th data-col="3">Phone</th>
                         <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
                         <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6" class="text-end">Profit / Loss <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="7">Rating <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="8" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="9" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="6" class="text-end">Disc / Ref <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="7" class="text-end">Net Profit <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="8">Rating <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="9" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="10" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -498,6 +542,20 @@
                             <td class="small">{{ $customer->phone }}</td>
                             <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
                             <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
+                            <td class="text-end small" data-sort-val="{{ (float)($customer->total_discount ?? 0) + (float)($customer->total_referral_bonus ?? 0) }}">
+                                @if((float)($customer->total_discount ?? 0) > 0)
+                                    <div class="text-warning-emphasis fw-semibold">D: {{ money($customer->total_discount) }}</div>
+                                @endif
+                                @if((float)($customer->total_referral_bonus ?? 0) > 0)
+                                    <div class="text-info-emphasis fw-semibold">R: {{ money($customer->total_referral_bonus) }}</div>
+                                @endif
+                                @if((float)($customer->referral_earned ?? 0) > 0)
+                                    <div class="text-success small">+{{ money($customer->referral_earned) }} ref</div>
+                                @endif
+                                @if((float)($customer->total_discount ?? 0) <= 0 && (float)($customer->total_referral_bonus ?? 0) <= 0 && (float)($customer->referral_earned ?? 0) <= 0)
+                                    <span class="text-muted">—</span>
+                                @endif
+                            </td>
                             <td class="text-end fw-semibold {{ $profit >= 0 ? 'text-credit' : 'text-debit' }}" data-sort-val="{{ $profit }}">
                                 @if($profit > 0.009)
                                     <span class="badge-soft badge-soft--success">+{{ money($profit) }}</span>
@@ -523,7 +581,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="10" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
+                        <tr><td colspan="11" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>

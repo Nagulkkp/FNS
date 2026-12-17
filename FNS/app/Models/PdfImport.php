@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToSheet;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PdfImport extends Model
 {
+    use BelongsToSheet;
+
     protected $fillable = [
+        'sheet_id',
         'user_id',
         'original_filename',
         'stored_path',

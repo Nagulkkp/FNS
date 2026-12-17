@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToSheet;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,9 +13,10 @@ use Illuminate\Notifications\Notifiable;
 class Customer extends Model
 {
     /** @use HasFactory<\Database\Factories\CustomerFactory> */
-    use HasFactory, Notifiable;
+    use BelongsToSheet, HasFactory, Notifiable;
 
     protected $fillable = [
+        'sheet_id',
         'customer_code',
         'name',
         'phone',
@@ -55,6 +57,11 @@ class Customer extends Model
     public function ledgers(): HasMany
     {
         return $this->hasMany(Ledger::class);
+    }
+
+    public function referralsGivenLedgers(): HasMany
+    {
+        return $this->hasMany(Ledger::class, 'referral_customer_id');
     }
 
     public function transactions(): HasManyThrough

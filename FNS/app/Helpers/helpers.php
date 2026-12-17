@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Setting;
+use App\Models\Sheet;
+use App\Support\SheetContext;
 
 if (! function_exists('app_setting')) {
     /**
@@ -118,6 +120,20 @@ if (! function_exists('money')) {
     function money(float|int|string|null $amount): string
     {
         return currency_symbol() . number_format((float) $amount, 2);
+    }
+}
+
+if (! function_exists('active_sheet')) {
+    function active_sheet(): Sheet
+    {
+        return SheetContext::active();
+    }
+}
+
+if (! function_exists('active_sheet_id')) {
+    function active_sheet_id(): int
+    {
+        return SheetContext::activeId();
     }
 }
 

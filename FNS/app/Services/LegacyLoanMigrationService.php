@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\SheetContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -15,8 +16,11 @@ class LegacyLoanMigrationService
      */
     public function pendingCustomerCount(): int
     {
+        $sheetId = SheetContext::activeId();
+
         return (int) DB::table('ledgers')
             ->join('transactions', 'transactions.ledger_id', '=', 'ledgers.id')
+            ->where('ledgers.sheet_id', $sheetId)
             ->where('ledgers.ledger_type', 'customer')
             ->where('ledgers.is_loan', false)
             ->where('ledgers.status', '!=', 'inactive')
@@ -41,8 +45,11 @@ class LegacyLoanMigrationService
     {
         $stats = ['migrated' => 0, 'skipped' => 0, 'failed' => 0, 'loans' => 0, 'splits' => 0];
 
+        $sheetId = SheetContext::activeId();
+
         $pendingCustIds = DB::table('ledgers')
             ->join('transactions', 'transactions.ledger_id', '=', 'ledgers.id')
+            ->where('ledgers.sheet_id', $sheetId)
             ->where('ledgers.ledger_type', 'customer')
             ->where('ledgers.is_loan', false)
             ->where('ledgers.status', '!=', 'inactive')
@@ -83,7 +90,8 @@ class LegacyLoanMigrationService
 
         DB::beginTransaction();
         try {
-            $now = now()->toDateTimeString();
+            $now     = now()->toDateTimeString();
+            $sheetId = SheetContext::activeId();
 
             $customers = DB::table('customers')
                 ->whereIn('id', $customerIds)
@@ -149,10 +157,13 @@ class LegacyLoanMigrationService
                 }
             }
 
-            // Reserve sequential unique ledger_no and transaction_no counters.
-            $nextLedgerNum = ((int) (DB::table('ledgers')->max('id') ?? 0)) + 1;
+            // Reserve sequential unique ledger_no and transaction_no counters per sheet.
+            $maxLedgerNo = DB::table('ledgers')->where('sheet_id', $sheetId)->max('ledger_no');
+            $maxLedgerNum = ($maxLedgerNo && preg_match('/(\d+)$/', (string) $maxLedgerNo, $m)) ? (int) $m[1] : 0;
+            $nextLedgerNum = max((int) DB::table('ledgers')->where('sheet_id', $sheetId)->count(), $maxLedgerNum) + 1;
             $existingLedgerNos = array_flip(
                 DB::table('ledgers')
+                    ->where('sheet_id', $sheetId)
                     ->where('ledger_no', 'like', 'LED-%')
                     ->pluck('ledger_no')
                     ->all()
@@ -179,6 +190,7 @@ class LegacyLoanMigrationService
 
                     $start = Carbon::parse($credit->transaction_date);
                     $ledgerRowsToInsert[] = [
+                        'sheet_id'         => $sheetId,
                         'ledger_no'        => $ledgerNo,
                         'customer_id'      => $cid,
                         'supplier_id'      => null,
@@ -220,6 +232,7 @@ class LegacyLoanMigrationService
             $newLoanIdByNo = [];
             foreach (array_chunk($newLedgerNos, $driver === 'sqlite' ? 400 : 1000) as $noChunk) {
                 $rows = DB::table('ledgers')
+                    ->where('sheet_id', $sheetId)
                     ->whereIn('ledger_no', $noChunk)
                     ->pluck('id', 'ledger_no');
                 foreach ($rows as $no => $lid) {
@@ -261,6 +274,7 @@ class LegacyLoanMigrationService
 
             $existingSplitNos = array_flip(
                 DB::table('transactions')
+                    ->where('sheet_id', $sheetId)
                     ->where('transaction_no', 'like', '%-S%')
                     ->pluck('transaction_no')
                     ->all()
@@ -343,6 +357,7 @@ class LegacyLoanMigrationService
                         $existingSplitNos[$splitNo] = true;
 
                         $splitInserts[] = [
+                            'sheet_id'         => $sheetId,
                             'transaction_no'   => $splitNo,
                             'ledger_id'        => $loanSlots[$loanIdx]['id'],
                             'transaction_type' => $reduction->transaction_type,

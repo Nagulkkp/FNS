@@ -30,12 +30,49 @@
     <h3 style="margin-bottom:2px;">Transaction Report</h3>
     <div class="muted">Period: {{ ucfirst($report['period']) }} &middot; {{ $report['from'] }} to {{ $report['to'] }}</div>
 
-    <table class="summary" style="margin-top:8px;width:60%;">
+    <table class="summary" style="margin-top:8px;width:65%;">
         <tr><td class="label">Credit Total</td><td class="val text-end">{{ money($report['credit_total']) }}</td></tr>
         <tr><td class="label">Debit Total</td><td class="val text-end">{{ money($report['debit_total']) }}</td></tr>
         <tr><td class="label">Collection Total</td><td class="val text-end">{{ money($report['collection_total']) }}</td></tr>
         <tr><td class="label">Balance Total</td><td class="val text-end">{{ money($report['balance_total']) }}</td></tr>
+        <tr><td class="label">Actual Principal Out</td><td class="val text-end">{{ money($report['actual_principal_total'] ?? 0) }}</td></tr>
+        <tr><td class="label">Discounts Given</td><td class="val text-end">{{ money($report['discount_total'] ?? 0) }}</td></tr>
+        <tr><td class="label">Referral Bonuses Paid</td><td class="val text-end">{{ money($report['referral_total'] ?? 0) }}</td></tr>
+        <tr><td class="label">Total Cash Given Out</td><td class="val text-end">{{ money($report['actual_cash_given_total'] ?? 0) }}</td></tr>
+        <tr><td class="label">Net Cash in Hand</td><td class="val text-end">{{ money($report['cash_in_hand_total'] ?? 0) }}</td></tr>
     </table>
+
+    @if(($report['incentive_loans'] ?? collect())->isNotEmpty())
+        <h4 style="margin-top:14px;margin-bottom:4px;color:#0f766e;">Discounts &amp; Referral Bonuses Breakdown</h4>
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Loan #</th>
+                    <th>Customer</th>
+                    <th class="text-end">Principal</th>
+                    <th class="text-end">Discount</th>
+                    <th class="text-end">Referral</th>
+                    <th>Referred By</th>
+                    <th class="text-end">Total Cash Out</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($report['incentive_loans'] as $il)
+                    <tr>
+                        <td>{{ optional($il->start_date)->format('d M Y') }}</td>
+                        <td>{{ $il->ledger_no }}</td>
+                        <td>{{ party_name($il->customer) }}</td>
+                        <td class="text-end">{{ money($il->effectivePrincipal()) }}</td>
+                        <td class="text-end">{{ money($il->discount_amount ?? 0) }}</td>
+                        <td class="text-end">{{ money($il->referral_bonus ?? 0) }}</td>
+                        <td>{{ $il->referrerCustomer ? party_name($il->referrerCustomer) : '—' }}</td>
+                        <td class="text-end">{{ money($il->totalCashOut()) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <table>
         <thead>

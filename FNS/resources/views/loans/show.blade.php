@@ -88,9 +88,37 @@
                 @php $unitLabel = match($loan->collection_type) { 'weekly' => 'wk', 'monthly' => 'mo', default => 'day' }; @endphp
                 <div class="col-md-3 mb-2"><span class="text-muted">Est. Installment:</span> <strong>{{ money($installment) }} / {{ $unitLabel }}</strong></div>
                 <div class="col-md-3 mb-2"><span class="text-muted">Next Due:</span> <strong>{{ $nextDue ? $nextDue->format('d M Y') : '—' }}</strong></div>
-                @if($loan->principal_amount)
-                    <div class="col-md-3 mb-2"><span class="text-muted">Principal:</span> <strong>{{ money($loan->principal_amount) }}</strong></div>
-                    <div class="col-md-3 mb-2"><span class="text-muted">Profit:</span> <strong>{{ money($loan->loan_amount - $loan->principal_amount) }}</strong></div>
+                @php
+                    $effPrincipal = $loan->effectivePrincipal();
+                    $discAmt      = (float) ($loan->discount_amount ?? 0);
+                    $refAmt       = (float) ($loan->referral_bonus ?? 0);
+                    $netProfit    = $loan->loan_amount - $effPrincipal - $discAmt - $refAmt;
+                @endphp
+                <div class="col-md-3 mb-2">
+                    <span class="text-muted">{{ $loan->principal_amount > 0 ? 'Principal:' : 'Est. Principal (80%):' }}</span>
+                    <strong>{{ money($effPrincipal) }}</strong>
+                </div>
+                @if($discAmt > 0)
+                    <div class="col-md-3 mb-2">
+                        <span class="text-muted">Discount Given:</span>
+                        <strong class="text-warning-emphasis">{{ money($discAmt) }}</strong>
+                    </div>
+                @endif
+                @if($refAmt > 0)
+                    <div class="col-md-3 mb-2">
+                        <span class="text-muted">Referral Bonus:</span>
+                        <strong class="text-info-emphasis">{{ money($refAmt) }}</strong>
+                        @if($loan->referrerCustomer)
+                            <span class="text-muted small">
+                                → <a href="{{ route('customers.show', $loan->referrerCustomer) }}" class="text-decoration-none">{{ party_name($loan->referrerCustomer) }}</a>
+                            </span>
+                        @endif
+                    </div>
+                @endif
+                <div class="col-md-3 mb-2"><span class="text-muted">Total Cash Out:</span> <strong>{{ money($loan->totalCashOut()) }}</strong></div>
+                <div class="col-md-3 mb-2"><span class="text-muted">Est. Net Profit:</span> <strong class="{{ $netProfit >= 0 ? 'text-success' : 'text-danger' }}">{{ money($netProfit) }}</strong></div>
+                @if($loan->incentive_note)
+                    <div class="col-12 mb-2"><span class="text-muted">Incentive Note:</span> <span>{{ $loan->incentive_note }}</span></div>
                 @endif
             </div>
 

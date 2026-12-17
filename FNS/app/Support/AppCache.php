@@ -26,11 +26,11 @@ class AppCache
     }
 
     /**
-     * Remember a value scoped by the active data version.
+     * Remember a value scoped by the active data version and active sheet.
      */
     public static function remember(string $key, int $seconds, callable $callback): mixed
     {
-        $scoped = 'fns:v' . self::version() . ':' . $key;
+        $scoped = 'fns:v' . self::version() . ':s' . SheetContext::activeId() . ':' . $key;
 
         return Cache::remember($scoped, $seconds, $callback);
     }

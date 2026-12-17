@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\SheetContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,11 +15,13 @@ class TransactionRequest extends FormRequest
 
     public function rules(): array
     {
+        $sheetId = SheetContext::activeId();
+
         return [
-            'ledger_id' => ['nullable', 'exists:ledgers,id'],
+            'ledger_id' => ['nullable', Rule::exists('ledgers', 'id')->where('sheet_id', $sheetId)],
             'ledger_type' => ['required_without:ledger_id', Rule::in(['customer', 'supplier'])],
-            'customer_id' => ['nullable', 'required_if:ledger_type,customer', 'exists:customers,id'],
-            'supplier_id' => ['nullable', 'required_if:ledger_type,supplier', 'exists:suppliers,id'],
+            'customer_id' => ['nullable', 'required_if:ledger_type,customer', Rule::exists('customers', 'id')->where('sheet_id', $sheetId)],
+            'supplier_id' => ['nullable', 'required_if:ledger_type,supplier', Rule::exists('suppliers', 'id')->where('sheet_id', $sheetId)],
             'transaction_type' => ['required', Rule::in(['credit', 'debit', 'payment'])],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:99999999'],
             'payment_method' => ['required', Rule::in(['cash', 'upi', 'bank', 'card', 'cheque'])],

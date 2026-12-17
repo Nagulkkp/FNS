@@ -7,6 +7,7 @@ use App\Http\Requests\CustomerRequest;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
 use App\Services\LedgerService;
+use App\Support\SheetContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -32,7 +33,7 @@ class CustomerController extends Controller
         $customer = DB::transaction(function () use ($data, $opening) {
             $customer = Customer::create([
                 ...$data,
-                'customer_code' => 'CUST-' . str_pad((string) ((Customer::max('id') ?? 0) + 1), 5, '0', STR_PAD_LEFT),
+                'customer_code' => SheetContext::nextCode(Customer::class, 'customer_code', 'CUST-', 5),
                 'opening_balance' => $opening,
                 'current_balance' => $opening,
                 'created_by' => auth()->id(),

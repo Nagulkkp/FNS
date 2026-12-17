@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToSheet;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,9 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Ledger extends Model
 {
     /** @use HasFactory<\Database\Factories\LedgerFactory> */
-    use HasFactory;
+    use BelongsToSheet, HasFactory;
 
     protected $fillable = [
+        'sheet_id',
         'ledger_no',
         'customer_id',
         'supplier_id',
@@ -22,6 +24,10 @@ class Ledger extends Model
         'is_loan',
         'total_amount',
         'principal_amount',
+        'discount_amount',
+        'referral_bonus',
+        'referral_customer_id',
+        'incentive_note',
         'collection_type',
         'period_days',
         'start_date',
@@ -39,6 +45,8 @@ class Ledger extends Model
             'is_loan' => 'boolean',
             'total_amount' => 'decimal:2',
             'principal_amount' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
+            'referral_bonus' => 'decimal:2',
             'period_days' => 'integer',
             'start_date' => 'date',
             'due_date' => 'date',
@@ -50,6 +58,11 @@ class Ledger extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function referrerCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'referral_customer_id');
     }
 
     public function supplier(): BelongsTo
@@ -171,9 +184,32 @@ class Ledger extends Model
     }
 
     /** SQL expression for effective lent principal (actual principal or 80% of total). */
-    public static function effectivePrincipalSql(): string
+    public static function effectivePrincipalSql(string $prefix = ''): string
     {
-        return 'CASE WHEN principal_amount > 0 THEN principal_amount ELSE total_amount * 0.8 END';
+        return "CASE WHEN {$prefix}principal_amount > 0 THEN {$prefix}principal_amount ELSE {$prefix}total_amount * 0.8 END";
+    }
+
+    /** SQL aggregate expression for net loan profit after principal, discount & referral bonus. */
+    public static function netProfitSql(string $prefix = ''): string
+    {
+        return "SUM({$prefix}paid_amount) - SUM(" . self::effectivePrincipalSql($prefix) . ") - SUM(COALESCE({$prefix}discount_amount, 0)) - SUM(COALESCE({$prefix}referral_bonus, 0))";
+    }
+
+    /** Effective actual principal disbursed (explicit principal or 80% of collectible loan). */
+    public function effectivePrincipal(): float
+    {
+        return (float) $this->principal_amount > 0
+            ? round((float) $this->principal_amount, 2)
+            : round((float) $this->total_amount * 0.8, 2);
+    }
+
+    /** Total actual cash given out for this loan (effective principal + discount + referral bonus). */
+    public function totalCashOut(): float
+    {
+        return round(
+            $this->effectivePrincipal() + (float) ($this->discount_amount ?? 0) + (float) ($this->referral_bonus ?? 0),
+            2
+        );
     }
 
     /**

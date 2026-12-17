@@ -14,6 +14,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\SheetController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\UserController;
@@ -49,6 +50,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('dashboard/secondary', [DashboardController::class, 'secondary'])->name('dashboard.secondary');
+
+    // Sheet switching (all active roles; Staff restricted to assigned sheets if set)
+    Route::post('sheets/{sheet}/switch', [SheetController::class, 'switch'])->name('sheets.switch');
 
     // Profile & password
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -137,6 +141,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('import', [ImportController::class, 'clearData'])->name('import.clear');
         Route::get('import/verify/{pdfImport}', [ImportController::class, 'verify'])->name('import.verify');
         Route::delete('import/{pdfImport}', [ImportController::class, 'destroyImport'])->name('import.destroy');
+
+        Route::get('sheets', [SheetController::class, 'index'])->name('sheets.index');
+        Route::post('sheets', [SheetController::class, 'store'])->name('sheets.store');
+        Route::put('sheets/{sheet}', [SheetController::class, 'update'])->name('sheets.update');
+        Route::delete('sheets/{sheet}', [SheetController::class, 'destroy'])->name('sheets.destroy');
 
         Route::resource('areas', AreaController::class)->except('show');
         Route::post('areas/reorder', [AreaController::class, 'reorder'])->name('areas.reorder');
