@@ -239,14 +239,39 @@
             <span class="text-muted small ms-1 me-1">|</span>
             <span class="small text-muted"><i class="bi bi-map"></i></span>
 
-            {{-- Area code pills --}}
+            @php
+                $selectedAreaIds = array_values(array_unique(array_filter(array_map(
+                    'intval',
+                    array_merge(
+                        (array) request('area_ids', []),
+                        request()->filled('area_id') ? explode(',', (string) request('area_id')) : []
+                    )
+                ))));
+            @endphp
+            @foreach($selectedAreaIds as $aid)
+                <input type="hidden" name="area_ids[]" value="{{ $aid }}">
+            @endforeach
+
+            @if(! empty($selectedAreaIds))
+                <a href="{{ request()->fullUrlWithQuery(['area_ids' => null, 'area_id' => null, 'page' => null]) }}"
+                   class="btn area-pill filter-pill btn-outline-danger" title="Clear selected areas">
+                    <i class="bi bi-x-circle me-1"></i>Clear Areas ({{ count($selectedAreaIds) }})
+                </a>
+            @endif
+
+            {{-- Area code pills (multi-select toggle) --}}
             @foreach($areas as $area)
-                @php $areaActive = request('area_id') == $area->id; @endphp
-                <a href="{{ request()->fullUrlWithQuery(['area_id' => $areaActive ? '' : $area->id, 'page' => null]) }}"
+                @php
+                    $areaActive  = in_array((int) $area->id, $selectedAreaIds, true);
+                    $nextAreaIds = $areaActive
+                        ? array_values(array_diff($selectedAreaIds, [(int) $area->id]))
+                        : array_values(array_merge($selectedAreaIds, [(int) $area->id]));
+                @endphp
+                <a href="{{ request()->fullUrlWithQuery(['area_ids' => $nextAreaIds ?: null, 'area_id' => null, 'page' => null]) }}"
                    class="btn area-pill filter-pill {{ $areaActive ? 'active btn-secondary' : 'btn-outline-secondary' }}">
-                    {{ $area->code }}
+                    @if($areaActive)<i class="bi bi-check2 me-1"></i>@endif{{ $area->code }}
                     @if($area->name)
-                        <span class="d-none d-md-inline text-muted" style="font-size:.7rem"> — {{ $area->name }}</span>
+                        <span class="d-none d-md-inline {{ $areaActive ? 'opacity-75' : 'text-muted' }}" style="font-size:.7rem"> — {{ $area->name }}</span>
                     @endif
                 </a>
             @endforeach

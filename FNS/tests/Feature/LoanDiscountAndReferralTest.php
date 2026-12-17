@@ -339,4 +339,24 @@ class LoanDiscountAndReferralTest extends TestCase
         $this->assertEquals(12500.00, (float) $loan->balance_amount);
         $this->assertEquals(12500.00, (float) $borrower->current_balance);
     }
+
+    public function test_customer_report_supports_multiple_area_selection(): void
+    {
+        $admin = $this->admin();
+        $a1    = Area::create(['code' => 'VV', 'name' => 'VV Route']);
+        $a2    = Area::create(['code' => 'MS2', 'name' => 'MS2 Route']);
+        $a3    = Area::create(['code' => 'YP1', 'name' => 'YP1 Route']);
+
+        Customer::factory()->create(['name' => 'VV Cust', 'area_id' => $a1->id]);
+        Customer::factory()->create(['name' => 'MS2 Cust', 'area_id' => $a2->id]);
+        Customer::factory()->create(['name' => 'YP1 Cust', 'area_id' => $a3->id]);
+
+        $this->actingAs($admin)
+            ->get(route('customers.report', ['area_ids' => [$a1->id, $a2->id]]))
+            ->assertOk()
+            ->assertSee('VV Cust')
+            ->assertSee('MS2 Cust')
+            ->assertDontSee('YP1 Cust')
+            ->assertSee('Clear Areas (2)');
+    }
 }

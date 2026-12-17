@@ -998,8 +998,16 @@ class CustomerController extends Controller
         if ($request->filled('referred_by')) {
             $query->whereLike('referred_by', '%' . trim($request->referred_by) . '%');
         }
-        if ($request->filled('area_id')) {
-            $query->where('area_id', $request->area_id);
+        $selectedAreaIds = array_values(array_unique(array_filter(array_map(
+            'intval',
+            array_merge(
+                (array) $request->input('area_ids', []),
+                $request->filled('area_id') ? explode(',', (string) $request->input('area_id')) : []
+            )
+        ))));
+
+        if (! empty($selectedAreaIds)) {
+            $query->whereIn('area_id', $selectedAreaIds);
         }
         if ($request->boolean('nill')) {
             $query->where('has_missing_amount', true);
