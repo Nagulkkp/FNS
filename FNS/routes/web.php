@@ -106,6 +106,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('loans/{loan}', [LoanController::class, 'show'])->name('loans.show');
         Route::get('loans/{loan}/edit', [LoanController::class, 'edit'])->name('loans.edit');
         Route::put('loans/{loan}', [LoanController::class, 'update'])->name('loans.update');
+        Route::delete('loans/{loan}', [LoanController::class, 'destroy'])->name('loans.destroy');
         Route::post('loans/{loan}/complete', [LoanController::class, 'complete'])->name('loans.complete');
         Route::post('loans/{loan}/inactivate', [LoanController::class, 'inactivate'])->name('loans.inactivate');
         Route::post('loans/{loan}/reactivate', [LoanController::class, 'reactivate'])->name('loans.reactivate');

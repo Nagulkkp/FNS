@@ -93,6 +93,7 @@ class TransactionController extends Controller
                 ->where('is_loan', true)
                 ->where('ledger_type', 'customer')
                 ->where('status', '!=', 'inactive')
+                ->where('total_amount', '>', 0)
                 ->where(fn ($w) => $w->where('discount_amount', '>', 0)->orWhere('referral_bonus', '>', 0))
                 ->whereHas('customer', fn ($c) => $c->where('is_hidden', false)
                     ->when($request->filled('area_id'), fn ($a) => $a->where('area_id', $request->area_id)))

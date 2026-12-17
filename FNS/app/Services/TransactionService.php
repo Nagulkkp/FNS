@@ -100,6 +100,7 @@ class TransactionService
                 }
             }
 
+            $wasCredit = $transaction->transaction_type === 'credit';
             $transaction->update([
                 'transaction_type' => $data['transaction_type'] ?? $transaction->transaction_type,
                 'amount' => $data['amount'] ?? $transaction->amount,
@@ -112,7 +113,12 @@ class TransactionService
                 'is_active' => array_key_exists('is_active', $data) ? $data['is_active'] : $transaction->is_active,
             ]);
 
-            $this->ledgerService->recalculate($transaction->ledger);
+            $ledger = $transaction->ledger;
+            if ($ledger && $ledger->is_loan && ($wasCredit || $transaction->transaction_type === 'credit')) {
+                $this->syncLoanStatusWithCredits($ledger);
+            }
+
+            $this->ledgerService->recalculate($ledger->fresh());
 
             return $transaction;
         });
@@ -126,7 +132,13 @@ class TransactionService
     {
         return DB::transaction(function () use ($transaction, $isActive) {
             $transaction->update(['is_active' => $isActive]);
-            $this->ledgerService->recalculate($transaction->ledger);
+
+            $ledger = $transaction->ledger;
+            if ($ledger && $ledger->is_loan && $transaction->transaction_type === 'credit') {
+                $this->syncLoanStatusWithCredits($ledger);
+            }
+
+            $this->ledgerService->recalculate($ledger->fresh());
 
             return $transaction;
         });
@@ -134,14 +146,51 @@ class TransactionService
 
     /**
      * Delete a transaction and recalculate balances.
+     * Deleting a loan's disbursal credit cleans up the orphan loan + discount/referral.
      */
     public function delete(Transaction $transaction): void
     {
         DB::transaction(function () use ($transaction) {
-            $ledger = $transaction->ledger;
+            $ledger      = $transaction->ledger;
+            $deletedType = $transaction->transaction_type;
             $transaction->delete();
+
+            if ($ledger && $ledger->is_loan) {
+                if (! $ledger->transactions()->exists()) {
+                    $ledger->delete();
+                    $this->ledgerService->recalculateParty($ledger);
+
+                    return;
+                }
+
+                if ($deletedType === 'credit' && ! $ledger->transactions()->where('transaction_type', 'credit')->exists()) {
+                    $ledger->update([
+                        'principal_amount'     => null,
+                        'discount_amount'      => 0,
+                        'referral_bonus'       => 0,
+                        'referral_customer_id' => null,
+                        'incentive_note'       => null,
+                        'status'               => 'inactive',
+                    ]);
+                }
+            }
+
             $this->ledgerService->recalculate($ledger->fresh());
         });
+    }
+
+    private function syncLoanStatusWithCredits(Ledger $ledger): void
+    {
+        $hasActiveCredit = $ledger->transactions()
+            ->where('is_active', true)
+            ->where('transaction_type', 'credit')
+            ->exists();
+
+        if (! $hasActiveCredit && $ledger->status !== 'inactive') {
+            $ledger->update(['status' => 'inactive']);
+        } elseif ($hasActiveCredit && $ledger->status === 'inactive') {
+            $ledger->update(['status' => 'active']);
+        }
     }
 
     private function resolveLedger(array $data): Ledger

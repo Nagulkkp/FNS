@@ -142,6 +142,11 @@
                         <button class="btn btn-outline-primary btn-sm"><i class="bi bi-play-circle me-1"></i>Reactivate Loan</button>
                     </form>
                 @endif
+                <form action="{{ route('loans.destroy', $loan) }}" method="POST" class="d-inline ms-auto"
+                      onsubmit="return confirm('Delete loan {{ $loan->ledger_no }}? All its transactions, discount & referral bonus will be deleted permanently.')">
+                    @csrf @method('DELETE')
+                    <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash3 me-1"></i>Delete Loan</button>
+                </form>
             </div>
         </div>
     </div>

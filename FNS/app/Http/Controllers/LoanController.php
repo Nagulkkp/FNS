@@ -168,4 +168,16 @@ class LoanController extends Controller
 
         return back()->with('success', "Loan {$loan->ledger_no} reactivated.");
     }
+
+    public function destroy(Ledger $loan): RedirectResponse
+    {
+        abort_unless($loan->is_loan, 404);
+
+        $customerId = $loan->customer_id;
+        $ledgerNo   = $loan->ledger_no;
+        $this->loanService->delete($loan);
+
+        return redirect()->route('customers.show', $customerId)
+            ->with('success', "Loan {$ledgerNo} and all its discount/referral records deleted.");
+    }
 }

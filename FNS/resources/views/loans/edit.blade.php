@@ -160,13 +160,22 @@
                     </div>
                 </div>
 
-                <div class="mt-4 d-flex gap-2">
+                <div class="mt-4 d-flex gap-2 flex-wrap align-items-center">
                     <button class="btn btn-brand">
                         <i class="bi bi-check-lg me-1"></i> Save Changes
                     </button>
                     <a href="{{ route('customers.show', $loan->customer_id) }}" class="btn btn-soft">Cancel</a>
                 </div>
             </form>
+            <div class="mt-3 pt-3 border-top d-flex justify-content-end">
+                <form action="{{ route('loans.destroy', $loan) }}" method="POST" class="d-inline"
+                      onsubmit="return confirm('Delete loan {{ $loan->ledger_no }}? All its transactions, discount & referral bonus will be deleted permanently.')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-trash3 me-1"></i> Delete Loan
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
 @endsection

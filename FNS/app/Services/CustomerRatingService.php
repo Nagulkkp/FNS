@@ -71,6 +71,8 @@ class CustomerRatingService
         return AppCache::remember('ratings:' . md5(implode(',', $sorted)), 120, function () use ($sorted) {
             $loansByCustomer = Ledger::query()
                 ->loans()
+                ->where('status', '!=', 'inactive')
+                ->where('total_amount', '>', 0)
                 ->whereIn('customer_id', $sorted)
                 ->get()
                 ->groupBy('customer_id');

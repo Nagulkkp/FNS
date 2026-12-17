@@ -1571,6 +1571,10 @@
                     + '<input type="hidden" name="_token" value="' + csrfToken + '">'
                     + '<button class="dropdown-item text-primary"><i class="bi bi-play-circle me-2"></i>Reactivate</button></form>';
             }
+            html += '<form action="/loans/' + lid + '" method="POST" data-no-pjax onsubmit="return confirm(\'Delete this loan and all its transactions, discount & referral bonus permanently?\')">'
+                + '<input type="hidden" name="_token" value="' + csrfToken + '">'
+                + '<input type="hidden" name="_method" value="DELETE">'
+                + '<button class="dropdown-item text-danger"><i class="bi bi-trash3 me-2"></i>Delete Loan</button></form>';
             return html;
         }
 

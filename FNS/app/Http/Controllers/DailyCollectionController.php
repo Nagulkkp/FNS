@@ -438,6 +438,7 @@ class DailyCollectionController extends Controller
                 ->where('ledgers.is_loan', true)
                 ->where('ledgers.ledger_type', 'customer')
                 ->where('ledgers.status', '!=', 'inactive')
+                ->where('ledgers.total_amount', '>', 0)
                 ->where('customers.is_hidden', false)
                 ->where('ledgers.start_date', '>=', $todayStr)
                 ->where('ledgers.start_date', '<', $tomorrowStr)

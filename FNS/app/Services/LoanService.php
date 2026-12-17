@@ -216,4 +216,17 @@ class LoanService
         $loan->update(['status' => 'active']);
         $this->ledgerService->recalculate($loan->fresh());
     }
+
+    /**
+     * Permanently delete a loan along with its transactions, discount, and
+     * referral bonus records, then recalculate the owning customer's balance.
+     */
+    public function delete(Ledger $loan): void
+    {
+        DB::transaction(function () use ($loan) {
+            $loan->transactions()->delete();
+            $loan->delete();
+            $this->ledgerService->recalculateParty($loan);
+        });
+    }
 }

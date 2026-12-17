@@ -636,4 +636,128 @@ class LoanDiscountAndReferralTest extends TestCase
         $this->assertEquals(12500.00, (float) $loan->balance_amount);
         $this->assertEquals(12500.00, (float) $borrower->current_balance);
     }
+
+    public function test_deleting_loan_or_disbursal_txn_removes_discount_and_referral_everywhere(): void
+    {
+        $admin     = $this->admin();
+        $borrower  = Customer::factory()->create(['name' => 'Del Borrower']);
+        $referrer  = Customer::factory()->create(['name' => 'Del Referrer']);
+        $loanSvc   = app(LoanService::class);
+
+        // Case A: deleting disbursal credit transaction removes orphan loan + incentives everywhere
+        $loan1 = $loanSvc->create($borrower, [
+            'amount'               => 12500,
+            'principal'            => 9500,
+            'discount_amount'      => 500,
+            'referral_bonus'       => 500,
+            'referral_customer_id' => $referrer->id,
+            'incentive_note'       => 'Should disappear on delete',
+            'collection_type'      => 'weekly',
+            'period_days'          => 70,
+            'start_date'           => today()->toDateString(),
+        ]);
+
+        $txn1 = $loan1->transactions()->where('transaction_type', 'credit')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->delete(route('transactions.destroy', $txn1))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('ledgers', ['id' => $loan1->id]);
+        $this->assertEquals(0.00, (float) $borrower->fresh()->current_balance);
+
+        $this->actingAs($admin)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertDontSee('Should disappear on delete')
+            ->assertDontSee($loan1->ledger_no);
+
+        $this->actingAs($admin)
+            ->get(route('customers.show', $referrer))
+            ->assertOk()
+            ->assertDontSee('Referral Bonuses Earned');
+
+        $this->actingAs($admin)
+            ->get(route('customers.report', ['profit_filter' => 'loss']))
+            ->assertOk()
+            ->assertDontSee('Del Borrower');
+
+        // Case B: deleting a loan directly via DELETE loans.destroy deletes transactions + discount/referral
+        $loan2 = $loanSvc->create($borrower, [
+            'amount'               => 12500,
+            'principal'            => 9500,
+            'discount_amount'      => 400,
+            'referral_bonus'       => 300,
+            'referral_customer_id' => $referrer->id,
+            'incentive_note'       => 'Direct loan delete',
+            'collection_type'      => 'weekly',
+            'period_days'          => 70,
+            'start_date'           => today()->toDateString(),
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('loans.destroy', $loan2))
+            ->assertRedirect(route('customers.show', $borrower->id));
+
+        $this->assertDatabaseMissing('ledgers', ['id' => $loan2->id]);
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertEquals(0.00, (float) $borrower->fresh()->current_balance);
+
+        $dash = app(DashboardService::class)->stats();
+        $this->assertSame(0.0, $dash['total_discount_given']);
+        $this->assertSame(0.0, $dash['total_referral_bonus']);
+        $this->assertSame(0.0, $dash['today_cash_given']);
+    }
+
+    public function test_customer_profit_matches_principal_discount_referral_and_80pct_legacy_examples(): void
+    {
+        $admin    = $this->admin();
+        $loanSvc  = app(LoanService::class);
+        $referrer = Customer::factory()->create(['name' => 'Ref Partner']);
+        $today    = today()->toDateString();
+
+        // 1) 9500 + Discount 500 = 10000 cash out, 12500 collected => +2500 profit
+        $cDisc = Customer::factory()->create(['name' => 'Cust Disc 2500']);
+        $l1 = $loanSvc->create($cDisc, [
+            'amount' => 12500, 'principal' => 9500, 'discount_amount' => 500,
+            'collection_type' => 'weekly', 'period_days' => 70, 'start_date' => $today,
+        ]);
+        $loanSvc->recordCollection($l1, ['amount' => 12500, 'transaction_date' => $today]);
+
+        // 2) 9500 + Referral 500 = 10000 cash out, 12500 collected => +2500 profit
+        $cRef = Customer::factory()->create(['name' => 'Cust Ref 2500']);
+        $l2 = $loanSvc->create($cRef, [
+            'amount' => 12500, 'principal' => 9500, 'referral_bonus' => 500,
+            'referral_customer_id' => $referrer->id,
+            'collection_type' => 'weekly', 'period_days' => 70, 'start_date' => $today,
+        ]);
+        $loanSvc->recordCollection($l2, ['amount' => 12500, 'transaction_date' => $today]);
+
+        // 3) 9500 actual only (no disc/ref), 12500 collected => +3000 profit
+        $cPure = Customer::factory()->create(['name' => 'Cust Pure 3000']);
+        $l3 = $loanSvc->create($cPure, [
+            'amount' => 12500, 'principal' => 9500,
+            'collection_type' => 'weekly', 'period_days' => 70, 'start_date' => $today,
+        ]);
+        $loanSvc->recordCollection($l3, ['amount' => 12500, 'transaction_date' => $today]);
+
+        // 4) Legacy loans without actual principal: 12500 (80%=10000 => +2500), 5000 (4000 => +1000), 20000 (16000 => +4000)
+        $cLeg = Customer::factory()->create(['name' => 'Cust Legacy Default']);
+        foreach ([12500, 5000, 20000] as $amt) {
+            $ll = $loanSvc->create($cLeg, [
+                'amount' => $amt, 'collection_type' => 'weekly', 'period_days' => 70, 'start_date' => $today,
+            ]);
+            $loanSvc->recordCollection($ll, ['amount' => $amt, 'transaction_date' => $today]);
+        }
+
+        $this->actingAs($admin)->get(route('customers.report', ['profit_filter' => 'profitable']))
+            ->assertOk()
+            ->assertSee('Cust Disc 2500')
+            ->assertSee('2,500.00')
+            ->assertSee('Cust Ref 2500')
+            ->assertSee('Cust Pure 3000')
+            ->assertSee('3,000.00')
+            ->assertSee('Cust Legacy Default')
+            ->assertSee('7,500.00');
+    }
 }
