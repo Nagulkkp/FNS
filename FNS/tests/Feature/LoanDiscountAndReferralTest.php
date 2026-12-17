@@ -473,13 +473,33 @@ class LoanDiscountAndReferralTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder([$oldLoan->ledger_number, $newLoan->ledger_number]);
 
-        // Collections default recent first, support oldest
+        // Collections always follow Area Master route order by default (even when Area 2 has newer loan)
+        $routeArea1 = Area::create(['code' => 'R1', 'name' => 'First Route', 'sort_order' => 1]);
+        $routeArea2 = Area::create(['code' => 'R2', 'name' => 'Second Route', 'sort_order' => 2]);
+        $cOld->update(['area_id' => $routeArea1->id]);
+        $cNew->update(['area_id' => $routeArea2->id]);
+
         $this->actingAs($admin)->get(route('collections.index'))
             ->assertOk()
-            ->assertSeeInOrder(['Zeta New', 'Alpha Old']);
+            ->assertSeeInOrder(['R1 — First Route', 'Alpha Old', 'R2 — Second Route', 'Zeta New']);
+
+        // Even with sort=recent/oldest, areas stay in Area Master route order
+        $this->actingAs($admin)->get(route('collections.index', ['sort' => 'recent']))
+            ->assertOk()
+            ->assertSeeInOrder(['R1 — First Route', 'R2 — Second Route']);
+
+        // Within same area, recent & oldest reorder loans while preserving area order
+        $cSameAreaRecent = Customer::factory()->create(['name' => 'Beta SameArea', 'area_id' => $routeArea1->id]);
+        $sameAreaNewLoan = $loanService->create($cSameAreaRecent, [
+            'amount' => 4000, 'principal' => 3200, 'collection_type' => 'weekly', 'period_days' => 70,
+            'start_date' => today()->toDateString(),
+        ]);
+        $this->actingAs($admin)->get(route('collections.index', ['sort' => 'recent']))
+            ->assertOk()
+            ->assertSeeInOrder([$sameAreaNewLoan->ledger_number, $oldLoan->ledger_number]);
         $this->actingAs($admin)->get(route('collections.index', ['sort' => 'oldest']))
             ->assertOk()
-            ->assertSeeInOrder(['Alpha Old', 'Zeta New']);
+            ->assertSeeInOrder([$oldLoan->ledger_number, $sameAreaNewLoan->ledger_number]);
 
         // Suppliers default newest first, support oldest
         $sOld = Supplier::factory()->create(['name' => 'Old Supplier', 'created_at' => now()->subDays(10)]);

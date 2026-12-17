@@ -120,11 +120,11 @@
                 @endforeach
             </select>
 
-            @php $dcSort = request('sort', 'recent'); @endphp
+            @php $dcSort = request('sort', 'route'); @endphp
             <select name="sort" class="form-select" title="Order By">
+                <option value="route"          @selected($dcSort === 'route')>Route Order (Area)</option>
                 <option value="recent"         @selected($dcSort === 'recent')>Recent First</option>
                 <option value="oldest"         @selected($dcSort === 'oldest')>Oldest First</option>
-                <option value="route"          @selected($dcSort === 'route')>Route Order (Area)</option>
                 <option value="remaining_desc" @selected($dcSort === 'remaining_desc')>Remaining High → Low</option>
                 <option value="remaining_asc"  @selected($dcSort === 'remaining_asc')>Remaining Low → High</option>
                 <option value="name_asc"       @selected($dcSort === 'name_asc')>Name A → Z</option>

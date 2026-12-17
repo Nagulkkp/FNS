@@ -94,10 +94,14 @@ class DailyCollectionController extends Controller
                     ->where('transaction_date', '>=', $request->collection_date)
                     ->where('transaction_date', '<', Carbon::parse($request->collection_date)->addDay()->toDateString())));
 
-        $sort = (string) $request->input('sort', 'recent');
+        $sort = (string) $request->input('sort', 'route');
         $loans = $query->get();
 
         $loans = match ($sort) {
+            'recent'         => $loans->sortBy([
+                fn ($a, $b) => strcmp((string) $b->start_date?->toDateString(), (string) $a->start_date?->toDateString()),
+                fn ($a, $b) => $b->id <=> $a->id,
+            ])->values(),
             'oldest'         => $loans->sortBy([
                 fn ($a, $b) => strcmp((string) $a->start_date?->toDateString(), (string) $b->start_date?->toDateString()),
                 fn ($a, $b) => $a->id <=> $b->id,
@@ -105,14 +109,10 @@ class DailyCollectionController extends Controller
             'remaining_desc' => $loans->sortByDesc(fn ($l) => (float) $l->balance_amount)->values(),
             'remaining_asc'  => $loans->sortBy(fn ($l) => (float) $l->balance_amount)->values(),
             'name_asc'       => $loans->sortBy(fn ($a, $b) => strcasecmp($a->customer?->name ?? '', $b->customer?->name ?? ''))->values(),
-            'route'          => $loans->sortBy([
+            default          => $loans->sortBy([
                 fn ($a, $b) => ($a->customer?->area?->sort_order ?? 9999) <=> ($b->customer?->area?->sort_order ?? 9999),
                 fn ($a, $b) => strcasecmp($a->customer?->area?->code ?? '~', $b->customer?->area?->code ?? '~'),
                 fn ($a, $b) => strcasecmp($a->customer?->name ?? '', $b->customer?->name ?? ''),
-            ])->values(),
-            default          => $loans->sortBy([
-                fn ($a, $b) => strcmp((string) $b->start_date?->toDateString(), (string) $a->start_date?->toDateString()),
-                fn ($a, $b) => $b->id <=> $a->id,
             ])->values(),
         };
 
@@ -187,9 +187,29 @@ class DailyCollectionController extends Controller
             'count'           => $loans->count(),
         ];
 
+        $areaOrderMeta = [];
+        foreach ($loans as $l) {
+            $area  = $l->customer?->area;
+            $label = $area?->code
+                ? $area->code . ($area->name ? ' — ' . $area->name : '')
+                : 'No Area';
+            if (! isset($areaOrderMeta[$label])) {
+                $areaOrderMeta[$label] = [
+                    'sort' => $area ? (int) ($area->sort_order ?? 9999) : 999999,
+                    'code' => $area?->code ?? '~',
+                ];
+            }
+        }
+
         $grouped = $loans->groupBy(fn ($l) => $l->customer?->area?->code
             ? $l->customer->area->code . ($l->customer->area->name ? ' — ' . $l->customer->area->name : '')
-            : 'No Area');
+            : 'No Area')
+            ->sortKeysUsing(function ($a, $b) use ($areaOrderMeta) {
+                $ma = $areaOrderMeta[$a] ?? ['sort' => 999999, 'code' => '~'];
+                $mb = $areaOrderMeta[$b] ?? ['sort' => 999999, 'code' => '~'];
+
+                return ($ma['sort'] <=> $mb['sort']) ?: strcasecmp($ma['code'], $mb['code']);
+            });
 
         if ($request->ajax() || $request->expectsJson()) {
             return response()->json([
