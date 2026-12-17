@@ -60,11 +60,14 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('customers/report/export', [CustomerController::class, 'reportExport'])->name('customers.report.export')->middleware('can:manage-customers');
     Route::get('customers/report/export/pdf', [CustomerController::class, 'reportPdfExport'])->name('customers.report.export.pdf')->middleware('can:manage-customers');
     Route::get('customers/report/export/excel', [CustomerController::class, 'reportExcelExport'])->name('customers.report.export.excel')->middleware('can:manage-customers');
+    Route::get('customers/sync-unpaid-nill/preview', [CustomerController::class, 'previewUnpaidNill'])->name('customers.sync-nill.preview')->middleware('can:manage-customers');
+    Route::post('customers/sync-unpaid-nill', [CustomerController::class, 'syncUnpaidNill'])->name('customers.sync-nill')->middleware('can:manage-customers');
     Route::patch('customers/bulk-hide', [CustomerController::class, 'bulkToggleHidden'])->name('customers.bulk-hide')->middleware('can:manage-customers');
     Route::patch('customers/{customer}/toggle-hidden', [CustomerController::class, 'toggleHidden'])->name('customers.toggle-hidden')->middleware('can:manage-customers');
     Route::patch('customers/{customer}/toggle-status', [CustomerController::class, 'toggleStatus'])->name('customers.toggle-status')->middleware('can:manage-customers');
     Route::patch('customers/{customer}/location', [CustomerController::class, 'updateLocation'])->name('customers.update-location')->middleware('can:manage-customers');
     Route::patch('customers/{customer}/area', [CustomerController::class, 'updateArea'])->name('customers.update-area')->middleware('can:manage-customers');
+    Route::patch('customers/{customer}/collectability', [CustomerController::class, 'updateCollectability'])->name('customers.update-collectability')->middleware('can:manage-customers');
     Route::get('customers/{customer}/panel', [CustomerController::class, 'transactionsPanel'])->name('customers.panel')->middleware('can:manage-customers');
     Route::get('customers/{customer}/inactive-transactions', [CustomerController::class, 'inactiveTransactions'])->name('customers.inactive-transactions')->middleware('can:manage-customers');
     Route::resource('customers', CustomerController::class)->middleware('can:manage-customers');

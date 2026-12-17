@@ -63,6 +63,17 @@
             <option value="inactive" @selected(old('status', $customer->status ?? '')==='inactive')>Inactive</option>
         </select>
     </div>
+    <div class="col-md-6">
+        <label class="form-label">Payment Collectability Flag</label>
+        <select name="payment_flag" id="paymentFlagSelect" class="form-select @error('payment_flag') is-invalid @enderror">
+            @php $curFlag = old('payment_flag', $customer->payment_flag ?? ''); @endphp
+            <option value="" @selected($curFlag === '')>Auto Detect (based on payment history)</option>
+            <option value="reliable" @selected($curFlag === 'reliable')>Will Pay / Trusted (Green)</option>
+            <option value="partial_chance" @selected($curFlag === 'partial_chance')>Chance to Pay / Irregular (Amber)</option>
+            <option value="not_payable" @selected($curFlag === 'not_payable')>Won't Pay / Missing / Nill (Red)</option>
+        </select>
+        @error('payment_flag')<div class="invalid-feedback">{{ $message }}</div>@enderror
+    </div>
     <div class="col-md-6 d-flex align-items-center pt-4">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" id="hasMissingAmount" name="has_missing_amount" value="1"
@@ -72,6 +83,21 @@
             </label>
         </div>
     </div>
+    <script>
+    (function () {
+        var sel = document.getElementById('paymentFlagSelect');
+        var chk = document.getElementById('hasMissingAmount');
+        if (!sel || !chk) return;
+        sel.addEventListener('change', function () {
+            if (this.value === 'not_payable') chk.checked = true;
+            else if (this.value === 'reliable' || this.value === 'partial_chance') chk.checked = false;
+        });
+        chk.addEventListener('change', function () {
+            if (this.checked) sel.value = 'not_payable';
+            else if (sel.value === 'not_payable') sel.value = '';
+        });
+    })();
+    </script>
 
     {{-- Free Leaflet + OpenStreetMap Exact Location Picker --}}
     <div class="col-12">

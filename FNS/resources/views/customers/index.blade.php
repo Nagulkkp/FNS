@@ -46,9 +46,29 @@
                 <span class="khata-total-val text-success tabular-nums" id="khataYoullGet">{{ money($youllGetTotal) }}</span>
                 <i class="bi bi-arrow-up-right text-success" style="font-size:.8rem"></i>
             </div>
+            @if(!empty($headerBreakdown))
+                <div class="d-flex align-items-center gap-2 flex-wrap w-100 pt-1 border-top border-light-subtle" style="font-size:.72rem">
+                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle tabular-nums" title="Will Pay (Trusted active)">
+                        <i class="bi bi-shield-check me-1"></i>Will Pay: <strong id="khataReliableTotal">{{ money($headerBreakdown['reliable_amount'] ?? 0) }}</strong> (<span id="khataReliableCount">{{ $headerBreakdown['reliable_count'] ?? 0 }}</span>)
+                    </span>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle tabular-nums" title="Chance to Pay (Delayed / irregular)">
+                        <i class="bi bi-hourglass-split me-1"></i>Chance: <strong id="khataChanceTotal">{{ money($headerBreakdown['chance_amount'] ?? 0) }}</strong> (<span id="khataChanceCount">{{ $headerBreakdown['chance_count'] ?? 0 }}</span>)
+                    </span>
+                    <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle tabular-nums" title="Won't Pay / Missing (Nill)">
+                        <i class="bi bi-slash-circle me-1"></i>Won't Pay: <strong id="khataNotPayableTotal">{{ money($headerBreakdown['not_payable_amount'] ?? 0) }}</strong> (<span id="khataNotPayableCount">{{ $headerBreakdown['not_payable_count'] ?? 0 }}</span>)
+                    </span>
+                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle tabular-nums" title="Realistic Collectable = Will Pay + Chance">
+                        <i class="bi bi-cash-coin me-1"></i>Active Collectable: <strong id="khataActiveCollectable">{{ money($headerBreakdown['active_collectable_amount'] ?? 0) }}</strong>
+                    </span>
+                </div>
+            @endif
             <div class="d-none d-xl-flex align-items-center gap-1 ms-2 preset-pills">
                 @php $custTodayStr = now()->toDateString(); @endphp
-                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request()->boolean('missing') && !request()->filled('from') && !request()->filled('to') ? 'is-active' : '' }}">All</a>
+                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request('trust_flag') && !request('unpaid_filter') && !request('unpaid_since') && !request()->boolean('missing') && !request()->filled('from') && !request()->filled('to') ? 'is-active' : '' }}">All</a>
+                <a href="{{ route('customers.index', ['trust_flag' => 'reliable']) }}" class="preset-pill {{ request('trust_flag') === 'reliable' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'reliable' ? '' : 'color:#15803d;border-color:#bbf7d0' }}">Will Pay</a>
+                <a href="{{ route('customers.index', ['trust_flag' => 'partial_chance']) }}" class="preset-pill {{ request('trust_flag') === 'partial_chance' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'partial_chance' ? '' : 'color:#b45309;border-color:#fde68a' }}">Chance</a>
+                <a href="{{ route('customers.index', ['trust_flag' => 'not_payable']) }}" class="preset-pill {{ request('trust_flag') === 'not_payable' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'not_payable' ? '' : 'color:#b91c1c;border-color:#fecaca' }}">Won't Pay / Nill</a>
+                <a href="{{ route('customers.index', ['unpaid_filter' => '6_months']) }}" class="preset-pill {{ request('unpaid_filter') === '6_months' ? 'is-active' : '' }}">6m+ Unpaid</a>
                 <a href="{{ route('customers.index', ['from' => $custTodayStr, 'to' => $custTodayStr]) }}" class="preset-pill {{ request('from') === $custTodayStr && request('to') === $custTodayStr ? 'is-active' : '' }}">Added Today</a>
                 <a href="{{ route('customers.index', ['filter' => 'get']) }}" class="preset-pill {{ request('filter') === 'get' ? 'is-active' : '' }}">You'll Get</a>
                 <a href="{{ route('customers.index', ['filter' => 'give']) }}" class="preset-pill {{ request('filter') === 'give' ? 'is-active' : '' }}">You'll Give</a>
@@ -56,8 +76,8 @@
                 <a href="{{ route('customers.index', ['filter' => 'opening']) }}" class="preset-pill {{ request('filter') === 'opening' ? 'is-active' : '' }}">Opening Bal</a>
                 <a href="{{ route('customers.index', ['missing' => 1]) }}" class="preset-pill {{ request()->boolean('missing') ? 'is-active' : '' }}">Missing</a>
             </div>
-            <a href="{{ route('reports.index') }}" class="btn btn-outline-secondary btn-sm ms-auto khata-report-btn">
-                <i class="bi bi-file-bar-graph me-1"></i> View Report
+            <a href="{{ route('customers.report', request()->only(['area_id', 'trust_flag', 'unpaid_filter', 'unpaid_since'])) }}" class="btn btn-outline-secondary btn-sm ms-auto khata-report-btn">
+                <i class="bi bi-file-bar-graph me-1"></i> Collectability Report
             </a>
         </div>
 
@@ -66,6 +86,9 @@
             $custFilterCount = collect([
                 request('area_id'),
                 request('filter'),
+                request('trust_flag'),
+                request('unpaid_filter'),
+                request('unpaid_since'),
                 request('from'),
                 request('to'),
                 $sortBy ?: null,
@@ -171,6 +194,31 @@
                             <option value="balance_desc" @selected($sortBy==='balance_desc')>Amount ↓</option>
                             <option value="balance_asc"  @selected($sortBy==='balance_asc')>Amount ↑</option>
                         </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small text-muted mb-1">Trust / Collectability</label>
+                        <select name="trust_flag" class="form-select form-select-sm">
+                            <option value="">All Flags</option>
+                            <option value="reliable"       @selected(request('trust_flag')==='reliable')>Will Pay (Trusted)</option>
+                            <option value="partial_chance" @selected(request('trust_flag')==='partial_chance')>Chance to Pay</option>
+                            <option value="not_payable"    @selected(request('trust_flag')==='not_payable')>Won't Pay / Nill</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small text-muted mb-1">Unpaid Duration</label>
+                        <select name="unpaid_filter" class="form-select form-select-sm">
+                            <option value="">Any Duration</option>
+                            <option value="recent_30" @selected(request('unpaid_filter')==='recent_30')>Active (Paid &lt;30d)</option>
+                            <option value="30_plus"   @selected(request('unpaid_filter')==='30_plus')>Unpaid 30+ Days</option>
+                            <option value="60_plus"   @selected(request('unpaid_filter')==='60_plus')>Unpaid 60+ Days</option>
+                            <option value="90_plus"   @selected(request('unpaid_filter')==='90_plus')>Unpaid 90+ Days</option>
+                            <option value="6_months"  @selected(request('unpaid_filter')==='6_months')>Unpaid 6+ Months</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-muted mb-1">No Payment Since (Date Cutoff)</label>
+                        <input type="date" name="unpaid_since" value="{{ request('unpaid_since') }}"
+                               max="{{ now()->toDateString() }}" class="form-control form-control-sm">
                     </div>
                     <div class="col-12 d-flex gap-3 flex-wrap pt-1">
                         <label class="khata-flag-check">
@@ -627,6 +675,13 @@ var activeItem = null;
         if (pag) pag.innerHTML = data.pagination;
         var yg = document.getElementById('khataYoullGive'); if (yg) yg.textContent = data.youllGive;
         var yt = document.getElementById('khataYoullGet');  if (yt) yt.textContent = data.youllGet;
+        var rt = document.getElementById('khataReliableTotal'); if (rt && data.reliableTotal !== undefined) rt.textContent = data.reliableTotal;
+        var rc = document.getElementById('khataReliableCount'); if (rc && data.reliableCount !== undefined) rc.textContent = data.reliableCount;
+        var ct = document.getElementById('khataChanceTotal');   if (ct && data.chanceTotal !== undefined)   ct.textContent = data.chanceTotal;
+        var cc = document.getElementById('khataChanceCount');   if (cc && data.chanceCount !== undefined)   cc.textContent = data.chanceCount;
+        var nt = document.getElementById('khataNotPayableTotal'); if (nt && data.notPayableTotal !== undefined) nt.textContent = data.notPayableTotal;
+        var nc = document.getElementById('khataNotPayableCount'); if (nc && data.notPayableCount !== undefined) nc.textContent = data.notPayableCount;
+        var ac = document.getElementById('khataActiveCollectable'); if (ac && data.activeCollectable !== undefined) ac.textContent = data.activeCollectable;
         var bd = document.getElementById('khataTabBadge');   if (bd) bd.textContent = data.total;
         if (typeof updateBulkBar === 'function') updateBulkBar();
     }

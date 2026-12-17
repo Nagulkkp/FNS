@@ -58,6 +58,21 @@
                         @if($customer->has_missing_amount)
                             <span class="badge-soft badge-soft--warning"><i class="bi bi-exclamation-triangle-fill"></i> Nill / Missing Amount</span>
                         @endif
+                        @if(!empty($collectabilityInfo['meta']))
+                            <button type="button"
+                                    class="{{ $collectabilityInfo['meta']['soft_class'] }} border-0"
+                                    style="cursor:pointer"
+                                    data-change-flag
+                                    data-cust-id="{{ $customer->id }}"
+                                    data-cust-name="{{ party_name($customer) }}"
+                                    data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                                    title="Trust Flag ({{ $collectabilityInfo['is_manual'] ? 'Manual' : 'Auto' }}) — click to update">
+                                {{ $collectabilityInfo['meta']['label'] }}
+                                @if(($collectabilityInfo['days_unpaid'] ?? null) !== null)
+                                    · {{ $collectabilityInfo['days_unpaid'] }}d unpaid
+                                @endif
+                            </button>
+                        @endif
                     </div>
                     <span class="badge-soft {{ $customer->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">{{ ucfirst($customer->status) }}</span>
                     @if($customer->latitude && $customer->longitude)

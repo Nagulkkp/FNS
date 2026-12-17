@@ -25,9 +25,11 @@ class CustomerRequest extends FormRequest
             'status'          => ['required', Rule::in(['active', 'inactive'])],
             'area_id'         => ['nullable', 'exists:areas,id'],
             'referred_by'     => ['nullable', 'string', 'max:100'],
-            'latitude'        => ['nullable', 'numeric', 'min:-90', 'max:90'],
-            'longitude'       => ['nullable', 'numeric', 'min:-180', 'max:180'],
-            'landmark'        => ['nullable', 'string', 'max:255'],
+            'latitude'           => ['nullable', 'numeric', 'min:-90', 'max:90'],
+            'longitude'          => ['nullable', 'numeric', 'min:-180', 'max:180'],
+            'landmark'           => ['nullable', 'string', 'max:255'],
+            'has_missing_amount' => ['nullable', 'boolean'],
+            'payment_flag'       => ['nullable', Rule::in(['reliable', 'partial_chance', 'not_payable'])],
         ];
     }
 

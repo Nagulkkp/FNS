@@ -31,6 +31,21 @@
                 @if($customer->has_missing_amount)
                     <span class="badge bg-warning text-dark" style="font-size:.62rem"><i class="bi bi-exclamation-triangle-fill"></i> Nill</span>
                 @endif
+                @if(!empty($collectabilityInfo['meta']))
+                    <button type="button"
+                            class="{{ $collectabilityInfo['meta']['soft_class'] }} border-0"
+                            style="font-size:.64rem;cursor:pointer"
+                            data-change-flag
+                            data-cust-id="{{ $customer->id }}"
+                            data-cust-name="{{ party_name($customer) }}"
+                            data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                            title="Trust Flag ({{ $collectabilityInfo['is_manual'] ? 'Manual' : 'Auto' }}) — click to change">
+                        {{ $collectabilityInfo['meta']['label'] }}
+                        @if(($collectabilityInfo['days_unpaid'] ?? null) !== null && $bal > 0.009)
+                            · {{ $collectabilityInfo['days_unpaid'] }}d unpaid
+                        @endif
+                    </button>
+                @endif
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap mt-1 small text-muted" style="font-size:.73rem">
                 @if($customer->phone && $customer->phone !== '0000000000')

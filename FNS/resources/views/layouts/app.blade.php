@@ -76,6 +76,9 @@
     {{-- Quick Customer Area Change modal --}}
     @include('layouts.partials.change-area-modal')
 
+    {{-- Quick Customer Collectability / Trust Flag modal --}}
+    @include('layouts.partials.change-collectability-modal')
+
     {{-- Global floating toast notifications (top-right desktop / top-center mobile pill) --}}
     <div id="fnsToastContainer" class="fns-toast-container" aria-live="polite" aria-atomic="true"></div>
 
@@ -719,6 +722,87 @@
         })
         .catch(function () {
             alert('Failed to update customer area.');
+        })
+        .finally(function () {
+            saveBtn.disabled = false;
+        });
+    });
+})();
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Global Quick Customer Collectability / Trust Flag Modal Handler
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+    var modalEl = document.getElementById('changeCollectabilityModal');
+    if (!modalEl) return;
+
+    var formEl     = document.getElementById('changeCollectabilityForm');
+    var custIdInp  = document.getElementById('changeFlagCustomerId');
+    var custNameEl = document.getElementById('changeFlagCustName');
+    var saveBtn    = document.getElementById('changeFlagSaveBtn');
+    var csrfToken  = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+    window.openChangeCollectabilityModal = function (opts) {
+        if (!opts || !opts.id) return;
+        custIdInp.value = opts.id;
+        custNameEl.textContent = opts.name || 'Customer';
+        var curManual = opts.manualFlag !== undefined ? String(opts.manualFlag) : '';
+        formEl.querySelectorAll('input[name="payment_flag_opt"]').forEach(function (radio) {
+            radio.checked = radio.value === curManual;
+        });
+        var bsModal = window.bootstrap && bootstrap.Modal.getOrCreateInstance(modalEl);
+        bsModal && bsModal.show();
+    };
+
+    document.addEventListener('click', function (e) {
+        var trigger = e.target.closest('[data-change-flag]');
+        if (!trigger) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.openChangeCollectabilityModal({
+            id: trigger.dataset.custId,
+            name: trigger.dataset.custName,
+            manualFlag: trigger.dataset.manualFlag || '',
+        });
+    });
+
+    formEl && formEl.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var cid = custIdInp.value;
+        if (!cid) return;
+        var checked = formEl.querySelector('input[name="payment_flag_opt"]:checked');
+        var val = checked ? checked.value : '';
+        saveBtn.disabled = true;
+
+        fetch('/customers/' + cid + '/collectability', {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrfToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                _method: 'PATCH',
+                payment_flag: val === '' ? null : val
+            })
+        })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
+        .then(function (data) {
+            var bsModal = window.bootstrap && bootstrap.Modal.getInstance(modalEl);
+            bsModal && bsModal.hide();
+            if (window.showToast) {
+                window.showToast('Updated flag to ' + (data.meta && data.meta.label ? data.meta.label : 'Auto') + '.', 'success');
+            }
+            if (window.App) {
+                window.App.savePageState && window.App.savePageState();
+                window.App.navigate(window.location.href, { push: false });
+            } else {
+                window.location.reload();
+            }
+        })
+        .catch(function () {
+            alert('Failed to update customer payment flag.');
         })
         .finally(function () {
             saveBtn.disabled = false;

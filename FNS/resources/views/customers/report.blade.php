@@ -16,7 +16,29 @@
 @section('content')
 
 {{-- ── Page header ── --}}
-<x-page-header title="Customer Report" subtitle="Multi-filter customer analysis" icon="bi-people">
+<x-page-header title="Customer Report" subtitle="Collectability flags, unpaid tracking &amp; profit analysis" icon="bi-people">
+    <div class="dropdown">
+        <button class="btn btn-outline-primary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-share me-1"></i> Share
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end" data-no-pjax>
+            <li>
+                <button type="button" class="dropdown-item" id="reportShareNativeBtn">
+                    <i class="bi bi-send me-2 text-primary"></i> Share Summary / App
+                </button>
+            </li>
+            <li>
+                <a class="dropdown-item" id="reportShareWaBtn" href="#" target="_blank" rel="noopener">
+                    <i class="bi bi-whatsapp me-2 text-success"></i> Share via WhatsApp
+                </a>
+            </li>
+            <li>
+                <button type="button" class="dropdown-item" id="reportCopyLinkBtn">
+                    <i class="bi bi-link-45deg me-2 text-secondary"></i> Copy Filtered Link
+                </button>
+            </li>
+        </ul>
+    </div>
     <div class="dropdown">
         <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
             <i class="bi bi-download me-1"></i> Export
@@ -44,6 +66,22 @@
         <i class="bi bi-arrow-left me-1"></i> Back to Customers
     </a>
 </x-page-header>
+
+@if(($unpaidPreview['updated_count'] ?? 0) > 0)
+    <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 mb-3 border-warning-subtle">
+        <div class="small">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            <strong>{{ $unpaidPreview['updated_count'] }}</strong> customer(s) unpaid for 6+ months need sync
+            (6m+ Total: <strong>{{ money($unpaidPreview['total_amount'] ?? 0) }}</strong>).
+            @if(($unpaidPreview['names_appended'] ?? 0) > 0)
+                <strong>{{ $unpaidPreview['names_appended'] }}</strong> will get <code>"nill"</code> added &amp; marked Missing / Won't Pay.
+            @endif
+        </div>
+        <button type="button" class="btn btn-warning btn-sm fw-semibold" id="openSyncUnpaidNillBtn">
+            <i class="bi bi-check2-circle me-1"></i> Mark 6m+ Unpaid as Nill
+        </button>
+    </div>
+@endif
 
 {{-- ── Filter bar ── --}}
 <form method="GET" id="filterForm">
@@ -123,7 +161,45 @@
             </div>
         </div>
 
-        {{-- Row 3: Toggle filters (Profit/Loss/Nill) + Area pills --}}
+        {{-- Row 3: Toggle filters (Trust Flag + Unpaid Duration) --}}
+        <div class="d-flex align-items-center flex-wrap gap-2 mb-2 pb-2 border-bottom border-light-subtle">
+            @php
+                $trustFilter  = request('trust_flag', '');
+                $unpaidFilter = request('unpaid_filter', '');
+            @endphp
+            <span class="small fw-semibold text-muted"><i class="bi bi-shield-check"></i> Trust Flag:</span>
+            <a href="{{ request()->fullUrlWithQuery(['trust_flag' => $trustFilter === 'reliable' ? '' : 'reliable', 'page' => null]) }}"
+               class="btn btn-sm filter-pill {{ $trustFilter === 'reliable' ? 'active btn-success' : 'btn-outline-success' }}">
+                <i class="bi bi-check-circle-fill"></i> Will Pay
+            </a>
+            <a href="{{ request()->fullUrlWithQuery(['trust_flag' => $trustFilter === 'partial_chance' ? '' : 'partial_chance', 'page' => null]) }}"
+               class="btn btn-sm filter-pill {{ $trustFilter === 'partial_chance' ? 'active btn-warning' : 'btn-outline-warning' }}">
+                <i class="bi bi-hourglass-split"></i> Chance to Pay
+            </a>
+            <a href="{{ request()->fullUrlWithQuery(['trust_flag' => $trustFilter === 'not_payable' ? '' : 'not_payable', 'page' => null]) }}"
+               class="btn btn-sm filter-pill {{ $trustFilter === 'not_payable' ? 'active btn-danger' : 'btn-outline-danger' }}">
+                <i class="bi bi-slash-circle-fill"></i> Won't Pay / Nill
+            </a>
+
+            <span class="text-muted small ms-1 me-1">|</span>
+            <select name="unpaid_filter" class="form-select form-select-sm" style="width:auto;min-width:155px" onchange="this.form.requestSubmit()">
+                <option value="">All Unpaid Durations</option>
+                <option value="recent_30" @selected($unpaidFilter === 'recent_30')>Active (Paid &lt;30d)</option>
+                <option value="30_plus"   @selected($unpaidFilter === '30_plus')>Unpaid 30+ Days</option>
+                <option value="60_plus"   @selected($unpaidFilter === '60_plus')>Unpaid 60+ Days</option>
+                <option value="90_plus"   @selected($unpaidFilter === '90_plus')>Unpaid 90+ Days</option>
+                <option value="6_months"  @selected($unpaidFilter === '6_months')>Unpaid 6+ Months</option>
+            </select>
+            <div class="d-flex align-items-center gap-1">
+                <span class="small text-muted">No pay since:</span>
+                <input type="date" name="unpaid_since" value="{{ request('unpaid_since') }}"
+                       max="{{ now()->toDateString() }}" class="form-control form-control-sm" style="width:auto"
+                       onchange="this.form.requestSubmit()">
+            </div>
+            <input type="hidden" name="trust_flag" value="{{ $trustFilter }}">
+        </div>
+
+        {{-- Row 4: Toggle filters (Profit/Loss/Nill) + Area pills --}}
         <div class="d-flex align-items-center flex-wrap gap-2">
 
             {{-- Profit / Loss filter --}}
@@ -165,10 +241,14 @@
 
 {{-- ── Summary stats ── --}}
 <div class="summary-grid mb-3">
-    <x-summary-tile :value="$customers->total()" label="Matching Customers"   tone="blue"    icon="bi-people" />
-    <x-summary-tile :value="$stats['profitable']" label="Profitable Customers" tone="success" icon="bi-graph-up-arrow" />
-    <x-summary-tile :value="$stats['loss']"       label="Loss Customers"       tone="danger"  icon="bi-graph-down-arrow" />
-    <x-summary-tile :value="$stats['nill']"       label="With Missing Amount"  tone="warning" icon="bi-exclamation-triangle" />
+    <x-summary-tile :value="$customers->total()" label="Matching Customers" tone="blue" icon="bi-people" />
+    <x-summary-tile :value="money($headerBreakdown['active_collectable_amount'] ?? 0)" hint="Will Pay + Chance (Realistic Recovery)" label="Active Collectable" tone="brand" icon="bi-cash-coin" />
+    <x-summary-tile :value="money($headerBreakdown['reliable_amount'] ?? 0)" :hint="($headerBreakdown['reliable_count'] ?? 0).' trusted customers'" label="Will Pay (Trusted)" tone="success" icon="bi-shield-check" :href="request()->fullUrlWithQuery(['trust_flag' => 'reliable', 'page' => null])" />
+    <x-summary-tile :value="money($headerBreakdown['chance_amount'] ?? 0)" :hint="($headerBreakdown['chance_count'] ?? 0).' delayed / irregular'" label="Chance to Pay" tone="warning" icon="bi-hourglass-split" :href="request()->fullUrlWithQuery(['trust_flag' => 'partial_chance', 'page' => null])" />
+    <x-summary-tile :value="money($headerBreakdown['not_payable_amount'] ?? 0)" :hint="($headerBreakdown['not_payable_count'] ?? 0).' missing / 6m+ nill'" label="Won't Pay / Nill" tone="danger" icon="bi-slash-circle" :href="request()->fullUrlWithQuery(['trust_flag' => 'not_payable', 'page' => null])" />
+    <x-summary-tile :value="money($headerBreakdown['youll_get'] ?? 0)" :hint="($headerBreakdown['filtered_count'] ?? 0).' filtered customers'" label="Filtered Total Balance" tone="blue" icon="bi-wallet2" />
+    <x-summary-tile :value="$stats['profitable']" label="Profitable (All Time)" tone="success" icon="bi-graph-up-arrow" />
+    <x-summary-tile :value="$stats['loss']"       label="Loss (All Time)"       tone="danger"  icon="bi-graph-down-arrow" />
 </div>
 
 {{-- ── Customer list ── --}}
@@ -180,6 +260,8 @@
                 $bal = (float) $customer->current_balance;
                 $avatarBg = $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280');
                 $r = $ratings[$customer->id] ?? null;
+                $col = ($collectability ?? [])[$customer->id] ?? null;
+                $colMeta = $col['meta'] ?? null;
             @endphp
             <a href="{{ route('customers.show', $customer) }}"
                class="khata-item text-decoration-none">
@@ -194,10 +276,23 @@
                         @if($customer->has_missing_amount)
                             <span class="badge bg-warning text-dark" style="font-size:.62rem"><i class="bi bi-exclamation-triangle-fill"></i> Nill</span>
                         @endif
+                        @if($colMeta)
+                            <span role="button" tabindex="0"
+                                  class="{{ $colMeta['soft_class'] }}"
+                                  style="font-size:.6rem;padding:.1rem .38rem;cursor:pointer"
+                                  data-change-flag
+                                  data-cust-id="{{ $customer->id }}"
+                                  data-cust-name="{{ party_name($customer) }}"
+                                  data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                                  title="Click to update Trust Flag">{{ $colMeta['short'] }}</span>
+                        @endif
                         <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
                     </div>
-                    <div class="small text-muted d-flex align-items-center gap-2" style="font-size:.72rem">
+                    <div class="small text-muted d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem">
                         <span>{{ $customer->phone }}</span>
+                        @if(($col['days_unpaid'] ?? null) !== null)
+                            <span class="{{ $col['days_unpaid'] >= 90 ? 'text-danger fw-semibold' : '' }}">Unpaid {{ $col['days_unpaid'] }}d</span>
+                        @endif
                         @if($r && ($r['rated'] ?? false))
                             <x-rating-stars :rating="$r" :show-popover="false" :show-percent="true" bare />
                         @endif
@@ -235,13 +330,14 @@
                     <tr>
                         <th data-col="0">Customer <span class="sort-icon text-muted small"></span></th>
                         <th data-col="1">Area <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="2">Phone</th>
-                        <th data-col="3" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="4" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="5" class="text-end">Profit / Loss <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6">Rating <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="7" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="8" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="2">Trust Flag / Unpaid</th>
+                        <th data-col="3">Phone</th>
+                        <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="6" class="text-end">Profit / Loss <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="7">Rating <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="8" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="9" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -251,6 +347,8 @@
                             $profit = (float) $customer->loan_profit;
                             $avatarBg = $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280');
                             $r = $ratings[$customer->id] ?? null;
+                            $col = ($collectability ?? [])[$customer->id] ?? null;
+                            $colMeta = $col['meta'] ?? null;
                         @endphp
                         <tr>
                             <td>
@@ -271,6 +369,30 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
+                            <td>
+                                @if($colMeta)
+                                    <button type="button"
+                                            class="{{ $colMeta['soft_class'] }} border-0"
+                                            style="font-size:.68rem;cursor:pointer"
+                                            data-change-flag
+                                            data-cust-id="{{ $customer->id }}"
+                                            data-cust-name="{{ party_name($customer) }}"
+                                            data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                                            title="Click to update Trust Flag ({{ $col['is_manual'] ? 'Manual' : 'Auto' }})">
+                                        {{ $colMeta['label'] }}
+                                    </button>
+                                @endif
+                                @if(!empty($col['last_payment_date']))
+                                    <div class="small text-muted mt-1" style="font-size:.7rem">
+                                        Paid {{ \Carbon\Carbon::parse($col['last_payment_date'])->format('d M Y') }}
+                                        @if(($col['days_unpaid'] ?? null) !== null)
+                                            · <span class="{{ $col['days_unpaid'] >= 90 ? 'text-danger fw-semibold' : '' }}">{{ $col['days_unpaid'] }}d ago</span>
+                                        @endif
+                                    </div>
+                                @elseif(($col['days_unpaid'] ?? null) !== null)
+                                    <div class="small text-danger mt-1" style="font-size:.7rem">No payments · {{ $col['days_unpaid'] }}d</div>
+                                @endif
+                            </td>
                             <td class="small">{{ $customer->phone }}</td>
                             <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
                             <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
@@ -299,7 +421,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -314,13 +436,14 @@
                     <tr>
                         <th data-col="0">Customer <span class="sort-icon text-muted small"></span></th>
                         <th data-col="1">Area <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="2">Phone</th>
-                        <th data-col="3" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="4" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="5" class="text-end">Profit / Loss <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="6">Rating <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="7" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
-                        <th data-col="8" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="2">Trust Flag / Unpaid</th>
+                        <th data-col="3">Phone</th>
+                        <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="6" class="text-end">Profit / Loss <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="7">Rating <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="8" class="text-end">Outstanding <span class="sort-icon text-muted small"></span></th>
+                        <th data-col="9" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -330,6 +453,8 @@
                             $profit = (float) $customer->loan_profit;
                             $avatarBg = $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280');
                             $r = $ratings[$customer->id] ?? null;
+                            $col = ($collectability ?? [])[$customer->id] ?? null;
+                            $colMeta = $col['meta'] ?? null;
                         @endphp
                         <tr>
                             <td>
@@ -348,6 +473,28 @@
                                     <span class="area-badge" style="font-size:.65rem;padding:.15rem .4rem">{{ $customer->area->code }}</span>
                                 @else <span class="text-muted">—</span> @endif
                             </td>
+                            <td>
+                                @if($colMeta)
+                                    <button type="button"
+                                            class="{{ $colMeta['soft_class'] }} border-0"
+                                            style="font-size:.68rem;cursor:pointer"
+                                            data-change-flag
+                                            data-cust-id="{{ $customer->id }}"
+                                            data-cust-name="{{ party_name($customer) }}"
+                                            data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                                            title="Click to update Trust Flag">
+                                        {{ $colMeta['label'] }}
+                                    </button>
+                                @endif
+                                @if(!empty($col['last_payment_date']))
+                                    <div class="small text-muted mt-1" style="font-size:.7rem">
+                                        Paid {{ \Carbon\Carbon::parse($col['last_payment_date'])->format('d M Y') }}
+                                        @if(($col['days_unpaid'] ?? null) !== null)
+                                            · <span class="{{ $col['days_unpaid'] >= 90 ? 'text-danger fw-semibold' : '' }}">{{ $col['days_unpaid'] }}d ago</span>
+                                        @endif
+                                    </div>
+                                @endif
+                            </td>
                             <td class="small">{{ $customer->phone }}</td>
                             <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
                             <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
@@ -376,7 +523,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -385,6 +532,40 @@
 @endif
 
 <x-pagination :paginator="$customers" label="customers" />
+
+{{-- ── Sync 6m+ Unpaid as Nill Confirmation Modal ── --}}
+<div class="modal fade" id="syncUnpaidNillModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold">
+                    <i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>
+                    Mark 6+ Months Unpaid Customers as Nill / Won't Pay
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2">
+                    Customers below have an outstanding balance and no payment recorded in the last 6+ months.
+                    If <code>"nill"</code> is not already in their name, it will be appended, and they will be marked as
+                    <strong>Won't Pay / Missing (Nill)</strong>.
+                </p>
+                <div id="syncNillPreviewBody" class="table-responsive" style="max-height:300px;overflow:auto">
+                    <div class="text-center py-4 text-muted small">Loading preview…</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <form method="POST" action="{{ route('customers.sync-nill') }}" class="m-0">
+                    @csrf
+                    <button type="submit" class="btn btn-warning btn-sm fw-semibold" id="confirmSyncNillBtn">
+                        <i class="bi bi-check2-circle me-1"></i> Confirm &amp; Update Customers
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -410,6 +591,83 @@
             if (val !== 'custom') form.requestSubmit();
         });
     });
+
+    // Share report controls
+    const shareTitle = 'MFNS Customer Collectability Report';
+    const shareText  = @json(
+        'MFNS Customer Report'
+        . ' · Customers: ' . ($headerBreakdown['filtered_count'] ?? $customers->total())
+        . ' · Active Collectable: ' . money($headerBreakdown['active_collectable_amount'] ?? 0)
+        . ' (Will Pay: ' . money($headerBreakdown['reliable_amount'] ?? 0)
+        . ', Chance: ' . money($headerBreakdown['chance_amount'] ?? 0) . ')'
+        . " · Won't Pay/Nill: " . money($headerBreakdown['not_payable_amount'] ?? 0)
+    );
+    const shareUrl = window.location.href;
+    const waBtn    = document.getElementById('reportShareWaBtn');
+    if (waBtn) {
+        waBtn.href = 'https://wa.me/?text=' + encodeURIComponent(shareText + '\n' + shareUrl);
+    }
+    const nativeBtn = document.getElementById('reportShareNativeBtn');
+    if (nativeBtn) {
+        nativeBtn.addEventListener('click', function () {
+            if (navigator.share) {
+                navigator.share({ title: shareTitle, text: shareText, url: shareUrl }).catch(function () {});
+            } else if (navigator.clipboard) {
+                navigator.clipboard.writeText(shareText + '\n' + shareUrl).then(function () {
+                    window.showToast && window.showToast('Summary copied for sharing.', 'success');
+                });
+            }
+        });
+    }
+    const copyBtn = document.getElementById('reportCopyLinkBtn');
+    if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(shareUrl).then(function () {
+                    window.showToast && window.showToast('Filtered report link copied.', 'success');
+                });
+            }
+        });
+    }
+
+    // 6-month unpaid Nill preview modal
+    const openSyncBtn = document.getElementById('openSyncUnpaidNillBtn');
+    const syncModalEl = document.getElementById('syncUnpaidNillModal');
+    const previewBody = document.getElementById('syncNillPreviewBody');
+    const previewUrl  = @json(route('customers.sync-nill.preview'));
+
+    if (openSyncBtn && syncModalEl) {
+        openSyncBtn.addEventListener('click', function () {
+            const m = window.bootstrap && bootstrap.Modal.getOrCreateInstance(syncModalEl);
+            m && m.show();
+            if (previewBody) previewBody.innerHTML = '<div class="text-center py-4 text-muted small">Loading preview…</div>';
+            fetch(previewUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(r => r.json())
+                .then(res => {
+                    if (!previewBody) return;
+                    const list = res.candidates || [];
+                    if (!list.length) {
+                        previewBody.innerHTML = '<div class="text-center py-4 text-muted small">No pending 6+ month unpaid customers left to mark.</div>';
+                        return;
+                    }
+                    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                    let html = '<table class="table table-sm table-bordered align-middle mb-0 small"><thead class="table-light"><tr><th>Customer</th><th>New Name</th><th class="text-end">Balance</th><th>Last Paid</th></tr></thead><tbody>';
+                    list.forEach(function (item) {
+                        html += '<tr>'
+                            + '<td>' + esc(item.current_name) + '</td>'
+                            + '<td><strong>' + esc(item.proposed_name) + '</strong>' + (item.needs_name_nill ? ' <span class="badge bg-warning text-dark">+nill</span>' : ' <span class="badge bg-secondary-subtle text-secondary-emphasis">has nill</span>') + '</td>'
+                            + '<td class="text-end fw-semibold">₹' + Number(item.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 }) + '</td>'
+                            + '<td>' + esc(item.last_payment_date || 'Never') + '</td>'
+                            + '</tr>';
+                    });
+                    html += '</tbody></table>';
+                    previewBody.innerHTML = html;
+                })
+                .catch(function () {
+                    if (previewBody) previewBody.innerHTML = '<div class="text-danger small text-center py-3">Failed to load preview.</div>';
+                });
+        });
+    }
 })();
 </script>
 @endpush

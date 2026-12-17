@@ -18,6 +18,9 @@
     .badge { display:inline-block; padding:2px 6px; border-radius:4px; font-size:8px; font-weight:700; }
     .badge-profit { background:#dcfce7; color:#15803d; }
     .badge-loss   { background:#fee2e2; color:#b91c1c; }
+    .badge-trust-reliable       { background:#dcfce7; color:#15803d; }
+    .badge-trust-partial_chance { background:#fef3c7; color:#b45309; }
+    .badge-trust-not_payable    { background:#fee2e2; color:#b91c1c; }
     .footer { margin-top: 14px; font-size: 8px; color: #9ca3af; text-align: right; }
     .title-bar { margin-bottom: 12px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
     .summary { display: inline-block; margin-right: 16px; font-size: 9px; }
@@ -27,10 +30,12 @@
 <body>
 
 <div class="title-bar">
-    <h1>Customer Profit / Loss Report</h1>
+    <h1>Customer Collectability &amp; Profit Report</h1>
     <div class="meta">
         Generated: {{ now()->format('d M Y, h:i A') }}
-        @if($filter) &nbsp;·&nbsp; Filter: <strong>{{ ucfirst($filter) }} customers</strong> @endif
+        @if(!empty($filter)) &nbsp;·&nbsp; Profit: <strong>{{ ucfirst($filter) }}</strong> @endif
+        @if(!empty($trustFlag)) &nbsp;·&nbsp; Flag: <strong>{{ \App\Services\CustomerCollectabilityService::meta($trustFlag)['label'] }}</strong> @endif
+        @if(!empty($unpaidFilter)) &nbsp;·&nbsp; Unpaid: <strong>{{ str_replace('_', ' ', $unpaidFilter) }}</strong> @endif
         &nbsp;·&nbsp; Total: <strong>{{ $customers->count() }}</strong> customers
     </div>
     @php
@@ -38,12 +43,19 @@
         $totalLoss     = abs($customers->where('loan_profit', '<=', 0)->sum('loan_profit'));
         $profitCount   = $customers->where('loan_profit', '>', 0)->count();
         $lossCount     = $customers->where('loan_profit', '<=', 0)->count();
+        $hb            = $headerBreakdown ?? [];
     @endphp
     <div>
         <span class="summary">Profitable: <b style="color:#16a34a">{{ $profitCount }}</b></span>
         <span class="summary">Loss: <b style="color:#dc2626">{{ $lossCount }}</b></span>
         <span class="summary">Total Profit: <b style="color:#16a34a">₹{{ number_format($totalProfit, 2) }}</b></span>
         <span class="summary">Total Loss: <b style="color:#dc2626">₹{{ number_format($totalLoss, 2) }}</b></span>
+        @if(!empty($hb))
+            <span class="summary">Active Collectable: <b style="color:#0f766e">₹{{ number_format((float) ($hb['active_collectable_amount'] ?? 0), 2) }}</b></span>
+            <span class="summary">Will Pay: <b style="color:#15803d">₹{{ number_format((float) ($hb['reliable_amount'] ?? 0), 2) }} ({{ $hb['reliable_count'] ?? 0 }})</b></span>
+            <span class="summary">Chance: <b style="color:#b45309">₹{{ number_format((float) ($hb['chance_amount'] ?? 0), 2) }} ({{ $hb['chance_count'] ?? 0 }})</b></span>
+            <span class="summary">Won't Pay / Nill: <b style="color:#b91c1c">₹{{ number_format((float) ($hb['not_payable_amount'] ?? 0), 2) }} ({{ $hb['not_payable_count'] ?? 0 }})</b></span>
+        @endif
     </div>
 </div>
 
@@ -54,6 +66,8 @@
             <th>Customer</th>
             <th>Area</th>
             <th>Phone</th>
+            <th>Trust Flag</th>
+            <th>Last Paid</th>
             <th class="num">Total Lent</th>
             <th class="num">Collected</th>
             <th class="num">Profit / Loss</th>
@@ -66,7 +80,10 @@
         @foreach($customers as $i => $c)
             @php
                 $profit = (float) $c->loan_profit;
-                $r = $ratings[$c->id] ?? [];
+                $r   = $ratings[$c->id] ?? [];
+                $col = ($collectability ?? [])[$c->id] ?? null;
+                $flagKey = $col['flag'] ?? 'reliable';
+                $flagLabel = $col['meta']['label'] ?? 'Will Pay';
             @endphp
             <tr>
                 <td>{{ $i + 1 }}</td>
@@ -76,6 +93,19 @@
                 </td>
                 <td>{{ $c->area?->code ?? '—' }}</td>
                 <td>{{ $c->phone }}</td>
+                <td>
+                    <span class="badge badge-trust-{{ $flagKey }}">{{ $flagLabel }}</span>
+                </td>
+                <td>
+                    @if(!empty($col['last_payment_date']))
+                        {{ \Carbon\Carbon::parse($col['last_payment_date'])->format('d M Y') }}
+                        @if(($col['days_unpaid'] ?? null) !== null)
+                            <br><span style="color:#6b7280;font-size:8px">{{ $col['days_unpaid'] }}d ago</span>
+                        @endif
+                    @else
+                        <span style="color:#9ca3af">No payment</span>
+                    @endif
+                </td>
                 <td class="num">₹{{ number_format((float)$c->total_lent, 2) }}</td>
                 <td class="num">₹{{ number_format((float)$c->total_collected, 2) }}</td>
                 <td class="num {{ $profit >= 0 ? 'profit' : 'loss' }}">
@@ -86,7 +116,7 @@
                         {{ $profit >= 0 ? 'Profit' : 'Loss' }}
                     </span>
                 </td>
-                <td>{{ $r['label'] ?? 'Unrated' }} {{ $r['percent'] !== null ? '('.$r['percent'].'%)' : '' }}</td>
+                <td>{{ $r['label'] ?? 'Unrated' }} {{ isset($r['percent']) && $r['percent'] !== null ? '('.$r['percent'].'%)' : '' }}</td>
                 <td class="num {{ ($r['outstanding'] ?? 0) > 0 ? 'loss' : '' }}">
                     {{ ($r['outstanding'] ?? 0) > 0 ? '₹'.number_format($r['outstanding'], 2) : '—' }}
                 </td>

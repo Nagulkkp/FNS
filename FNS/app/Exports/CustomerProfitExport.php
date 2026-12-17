@@ -15,12 +15,14 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
     public function __construct(
         private $customers,
         private array $ratings,
+        private array $collectability = [],
     ) {}
 
     public function collection()
     {
         return $this->customers->map(function ($c) {
             $r      = $this->ratings[$c->id] ?? [];
+            $col    = $this->collectability[$c->id] ?? [];
             $profit = round((float) $c->loan_profit, 2);
 
             return [
@@ -29,6 +31,9 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
                 $c->area?->code ?? '—',
                 $c->phone,
                 $c->referred_by ?? '—',
+                $col['meta']['label'] ?? '—',
+                $col['last_payment_date'] ?? '—',
+                $col['days_unpaid'] ?? '—',
                 round((float) $c->total_lent, 2),
                 round((float) $c->total_collected, 2),
                 $profit,
@@ -50,6 +55,7 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
 
         return [
             'Code', 'Name', 'Area', 'Phone', 'Referred By',
+            'Trust Flag', 'Last Paid', 'Days Unpaid',
             "Total Lent ({$sym})", "Total Collected ({$sym})", "Profit / Loss ({$sym})", 'Status',
             'Rating', 'Rating %', 'Recommended Limit', 'Outstanding',
             'Avg Repayment (days)', 'Completed Loans', 'Active Loans',

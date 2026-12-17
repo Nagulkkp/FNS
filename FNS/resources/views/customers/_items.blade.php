@@ -2,6 +2,8 @@
     @php
         $bal = $customer->current_balance;
         $pct = $returnPercentages[$customer->id] ?? null;
+        $colInfo = ($collectability ?? [])[$customer->id] ?? null;
+        $colMeta = $colInfo['meta'] ?? null;
     @endphp
     {{-- Desktop: opens right panel via AJAX --}}
     <div class="khata-customer-item d-none d-lg-flex"
@@ -40,6 +42,16 @@
                         title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
                 @if($customer->has_missing_amount)
                     <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
+                @endif
+                @if($colMeta)
+                    <button type="button"
+                            class="{{ $colMeta['soft_class'] }} border-0"
+                            style="font-size:.6rem;padding:.1rem .38rem;cursor:pointer"
+                            data-change-flag
+                            data-cust-id="{{ $customer->id }}"
+                            data-cust-name="{{ party_name($customer) }}"
+                            data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                            title="Trust Flag: {{ $colMeta['label'] }} ({{ $colInfo['is_manual'] ? 'Manual' : 'Auto' }}) — click to change">{{ $colMeta['short'] }}</button>
                 @endif
                 @if($customer->is_hidden)
                     <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
@@ -81,6 +93,9 @@
             </div>
             <div class="small text-muted mt-1 d-flex align-items-center gap-1 flex-wrap" style="font-size:.72rem">
                 <span>{{ $customer->last_txn_at ? \Carbon\Carbon::parse($customer->last_txn_at)->diffForHumans() : '—' }}</span>
+                @if(($colInfo['days_unpaid'] ?? null) !== null && $colInfo['days_unpaid'] >= 30 && $bal > 0.009)
+                    <span class="text-danger fw-semibold" style="font-size:.68rem">· {{ $colInfo['days_unpaid'] }}d unpaid</span>
+                @endif
                 @if(request()->filled('from') || request()->filled('to'))
                     @php
                         $effectiveAdded = ($customer->pdf_import_id && ! empty($customer->first_txn_date))
@@ -173,6 +188,17 @@
                             title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
                     @if($customer->has_missing_amount)
                         <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
+                    @endif
+                    @if($colMeta)
+                        <button type="button"
+                                class="{{ $colMeta['soft_class'] }} border-0"
+                                style="font-size:.6rem;padding:.1rem .38rem;cursor:pointer"
+                                data-change-flag
+                                data-cust-id="{{ $customer->id }}"
+                                data-cust-name="{{ party_name($customer) }}"
+                                data-manual-flag="{{ $customer->payment_flag ?? '' }}"
+                                onclick="event.stopPropagation()"
+                                title="Click to change Trust Flag">{{ $colMeta['short'] }}</button>
                     @endif
                     @if($customer->is_hidden)
                         <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>

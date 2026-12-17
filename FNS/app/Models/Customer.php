@@ -28,6 +28,7 @@ class Customer extends Model
         'longitude',
         'landmark',
         'has_missing_amount',
+        'payment_flag',
         'is_hidden',
         'referred_by',
         'created_by',

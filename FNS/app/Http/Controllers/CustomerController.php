@@ -8,6 +8,7 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Transaction;
+use App\Services\CustomerCollectabilityService;
 use App\Services\CustomerRatingService;
 use App\Services\LedgerService;
 use App\Services\TodayCollectionReportService;
@@ -26,6 +27,7 @@ class CustomerController extends Controller
     public function __construct(
         private LedgerService $ledgerService,
         private CustomerRatingService $ratingService,
+        private CustomerCollectabilityService $collectabilityService,
     ) {}
 
     public function index(Request $request)
@@ -42,8 +44,11 @@ class CustomerController extends Controller
         $firstTxnSql = '(SELECT MIN(t.transaction_date) FROM transactions t INNER JOIN ledgers l ON l.id = t.ledger_id WHERE l.customer_id = customers.id AND t.is_active = true)';
         $effectiveDateSql = "CASE WHEN customers.pdf_import_id IS NOT NULL THEN COALESCE({$firstTxnSql}, {$createdDateSql}) ELSE {$createdDateSql} END";
 
-        $fromDate = $request->filled('from') ? Carbon::parse($request->from)->toDateString() : null;
-        $toDate   = $request->filled('to')   ? Carbon::parse($request->to)->toDateString()   : null;
+        $fromDate     = $request->filled('from') ? Carbon::parse($request->from)->toDateString() : null;
+        $toDate       = $request->filled('to')   ? Carbon::parse($request->to)->toDateString()   : null;
+        $unpaidFilter = $request->input('unpaid_filter', '');
+        $unpaidSince  = $request->filled('unpaid_since') ? Carbon::parse($request->unpaid_since)->toDateString() : null;
+        $trustFlag    = $request->input('trust_flag', '');
 
         $query = Customer::query()
             ->select('customers.*')
@@ -65,6 +70,8 @@ class CustomerController extends Controller
             ->when($fromDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) >= ?", [$fromDate]))
             ->when($toDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) <= ?", [$toDate]));
 
+        CustomerCollectabilityService::applyUnpaidFilter($query, $unpaidFilter, $unpaidSince);
+
         // Balance filter
         match ($request->input('filter')) {
             'give'    => $query->where('current_balance', '<', 0),
@@ -73,6 +80,26 @@ class CustomerController extends Controller
             'opening' => $query->whereRaw('ABS(opening_balance) >= 0.01'),
             default   => null,
         };
+
+        $isUnfiltered = ! $hiddenOnly && ! $showHidden
+            && ! $request->filled('status') && ! $request->boolean('show_inactive')
+            && ! $request->filled('area_id') && ! $request->boolean('missing')
+            && ! $request->filled('filter')
+            && ! $request->filled('from') && ! $request->filled('to')
+            && ! $unpaidFilter && ! $unpaidSince && ! $trustFlag
+            && ! $request->filled('search');
+
+        $eval = $isUnfiltered
+            ? AppCache::remember('customers:default_collectability_eval', 120, fn () => $this->collectabilityService->evaluateForQuery($query, null))
+            : $this->collectabilityService->evaluateForQuery($query, $trustFlag);
+
+        if ($eval['matching_ids'] !== null) {
+            $query->whereIn('customers.id', $eval['matching_ids'] ?: [0]);
+        }
+
+        $headerBreakdown = $eval['totals'];
+        $youllGiveTotal  = $headerBreakdown['youll_give'];
+        $youllGetTotal   = $headerBreakdown['youll_get'];
 
         $userLat = $request->filled('user_lat') && is_numeric($request->input('user_lat')) ? (float) $request->input('user_lat') : null;
         $userLng = $request->filled('user_lng') && is_numeric($request->input('user_lng')) ? (float) $request->input('user_lng') : null;
@@ -171,77 +198,30 @@ class CustomerController extends Controller
         $customerIds = $customers->pluck('id')->all();
         $returnPercentages = $this->hydrateStatsAndReturnPercentages($customers, $customerIds);
         $ratings = $this->ratingService->byIds($customerIds);
-
-        // Filter-aware totals: cached for unfiltered default view, live aggregate when filtered
-        $isUnfiltered = ! $hiddenOnly && ! $showHidden
-            && ! $request->filled('status') && ! $request->boolean('show_inactive')
-            && ! $request->filled('area_id') && ! $request->boolean('missing')
-            && ! $request->filled('filter')
-            && ! $request->filled('from') && ! $request->filled('to')
-            && ! $request->filled('search');
-
-        $totalsAgg = $isUnfiltered
-            ? AppCache::remember('customers:default_totals', 120, function () {
-                $row = Customer::visible()
-                    ->where('status', 'active')
-                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
-                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
-                    ->first();
-
-                return [
-                    'give_total' => (float) ($row->give_total ?? 0),
-                    'get_total'  => (float) ($row->get_total ?? 0),
-                ];
-            })
-            : (function () use ($hiddenOnly, $showHidden, $request, $fromDate, $toDate, $effectiveDateSql) {
-                $q = Customer::query()
-                    ->when($hiddenOnly, fn ($q) => $q->where('is_hidden', true))
-                    ->when(! $hiddenOnly && ! $showHidden, fn ($q) => $q->visible())
-                    ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-                    ->when(! $request->filled('status') && ! $request->boolean('show_inactive'),
-                        fn ($q) => $q->where('status', 'active'))
-                    ->when($request->filled('area_id'), fn ($q) => $q->where('area_id', $request->area_id))
-                    ->when($request->boolean('missing'), fn ($q) => $q->where('has_missing_amount', true))
-                    ->when($fromDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) >= ?", [$fromDate]))
-                    ->when($toDate, fn ($q) => $q->whereRaw("({$effectiveDateSql}) <= ?", [$toDate]))
-                    ->search($request->input('search'));
-
-                match ($request->input('filter')) {
-                    'give'    => $q->where('current_balance', '<', 0),
-                    'get'     => $q->where('current_balance', '>', 0),
-                    'settled' => $q->whereRaw('ABS(current_balance) < 0.01'),
-                    'opening' => $q->whereRaw('ABS(opening_balance) >= 0.01'),
-                    default   => null,
-                };
-
-                $row = $q->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as give_total')
-                    ->selectRaw('COALESCE(SUM(CASE WHEN current_balance > 0 THEN current_balance ELSE 0 END), 0) as get_total')
-                    ->first();
-
-                return [
-                    'give_total' => (float) ($row->give_total ?? 0),
-                    'get_total'  => (float) ($row->get_total ?? 0),
-                ];
-            })();
-
-        $youllGiveTotal = $totalsAgg['give_total'];
-        $youllGetTotal  = $totalsAgg['get_total'];
+        $collectability = $this->collectabilityService->classifyMany($customers->getCollection(), $ratings);
 
         // AJAX (filter / search / pagination) — return only the pieces that change.
         if ($request->ajax()) {
             return response()->json([
-                'list'       => view('customers._items', compact('customers', 'returnPercentages', 'ratings'))->render(),
-                'pagination' => \Illuminate\Support\Facades\Blade::render(
+                'list'                  => view('customers._items', compact('customers', 'returnPercentages', 'ratings', 'collectability'))->render(),
+                'pagination'            => \Illuminate\Support\Facades\Blade::render(
                     '<x-pagination :paginator="$paginator" label="customers" />',
                     ['paginator' => $customers]
                 ),
-                'youllGive'  => money($youllGiveTotal),
-                'youllGet'   => money($youllGetTotal),
-                'total'      => $customers->total(),
+                'youllGive'             => money($youllGiveTotal),
+                'youllGet'              => money($youllGetTotal),
+                'reliableTotal'         => money($headerBreakdown['reliable_amount']),
+                'reliableCount'         => $headerBreakdown['reliable_count'],
+                'chanceTotal'           => money($headerBreakdown['chance_amount']),
+                'chanceCount'           => $headerBreakdown['chance_count'],
+                'notPayableTotal'       => money($headerBreakdown['not_payable_amount']),
+                'notPayableCount'       => $headerBreakdown['not_payable_count'],
+                'activeCollectable'     => money($headerBreakdown['active_collectable_amount']),
+                'total'                 => $customers->total(),
             ]);
         }
 
-        return view('customers.index', compact('customers', 'areas', 'youllGiveTotal', 'youllGetTotal', 'returnPercentages', 'ratings', 'showHidden', 'hiddenOnly'));
+        return view('customers.index', compact('customers', 'areas', 'youllGiveTotal', 'youllGetTotal', 'headerBreakdown', 'returnPercentages', 'ratings', 'collectability', 'showHidden', 'hiddenOnly'));
     }
 
     /**
@@ -365,12 +345,14 @@ class CustomerController extends Controller
         $opening = (float) ($data['opening_balance'] ?? 0);
 
         $customer = DB::transaction(function () use ($data, $opening, $request) {
+            [$paymentFlag, $hasMissing] = $this->resolveFlagAndMissing($request, $data);
             $customer = Customer::create([
                 ...$data,
                 'customer_code'      => $this->generateCode(),
                 'opening_balance'    => $opening,
                 'current_balance'    => $opening,
-                'has_missing_amount' => $request->boolean('has_missing_amount'),
+                'has_missing_amount' => $hasMissing,
+                'payment_flag'       => $paymentFlag,
                 'created_by'         => auth()->id(),
             ]);
 
@@ -379,6 +361,8 @@ class CustomerController extends Controller
 
             return $customer;
         });
+
+        AppCache::bump();
 
         return redirect()->route('customers.show', $customer)
             ->with('success', 'Customer created successfully.');
@@ -481,7 +465,9 @@ class CustomerController extends Controller
             'profit'            => $totalCollected - $totalLent,
         ];
 
-        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'ledgerRunningBalMap', 'refDays', 'loanSummary'));
+        $collectabilityInfo = $this->collectabilityService->classifyMany(collect([$customer]), [$customer->id => $rating])[$customer->id];
+
+        return view('customers.show', compact('customer', 'transactions', 'inactiveCount', 'rating', 'collectabilityInfo', 'loans', 'defaultLoanId', 'plMap', 'currentBalance', 'runningBalMap', 'ledgerRunningBalMap', 'refDays', 'loanSummary'));
     }
 
     /**
@@ -527,9 +513,11 @@ class CustomerController extends Controller
             $oldOpening = (float) $customer->opening_balance;
             $newOpening = (float) ($data['opening_balance'] ?? 0);
 
+            [$paymentFlag, $hasMissing] = $this->resolveFlagAndMissing($request, $data);
             $customer->update([
                 ...$data,
-                'has_missing_amount' => $request->boolean('has_missing_amount'),
+                'has_missing_amount' => $hasMissing,
+                'payment_flag'       => $paymentFlag,
             ]);
 
             // Adjust current balance for any change in opening balance.
@@ -537,6 +525,8 @@ class CustomerController extends Controller
             $customer->opening_balance = $newOpening;
             $customer->save();
         });
+
+        AppCache::bump();
 
         $rawReturn = $request->input('return_to');
         $safeReturn = (is_string($rawReturn) && str_starts_with($rawReturn, '/') && ! str_starts_with($rawReturn, '//'))
@@ -623,9 +613,107 @@ class CustomerController extends Controller
         return back()->with('success', 'Customer area updated.');
     }
 
+    /**
+     * Quick-update a customer's 3-tier Payment Reliability / Collectability flag (AJAX or form).
+     */
+    public function updateCollectability(Request $request, Customer $customer): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'payment_flag' => ['nullable', 'string', 'in:' . implode(',', CustomerCollectabilityService::FLAGS)],
+        ]);
+
+        $flag = $data['payment_flag'] ?: null;
+        $hasMissing = $flag === CustomerCollectabilityService::FLAG_NOT_PAYABLE;
+
+        $customer->update([
+            'payment_flag'       => $flag,
+            'has_missing_amount' => $hasMissing,
+        ]);
+        AppCache::bump();
+
+        $classified = $this->collectabilityService->classifyMany(collect([$customer->fresh()]))[$customer->id];
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok'                 => true,
+                'customer_id'        => $customer->id,
+                'flag'               => $classified['flag'],
+                'has_missing_amount' => (bool) $hasMissing,
+                'is_manual'          => $classified['is_manual'],
+                'meta'               => $classified['meta'],
+            ]);
+        }
+
+        return back()->with('success', 'Customer payment flag updated.');
+    }
+
+    /**
+     * Preview active customers with positive balance who have not paid for 6+ months.
+     */
+    public function previewUnpaidNill(Request $request): JsonResponse
+    {
+        $months = max(1, (int) $request->input('months', CustomerCollectabilityService::UNPAID_NILL_MONTHS));
+        $preview = $this->collectabilityService->syncUnpaidAsNill(true, $months);
+
+        return response()->json([
+            'ok'                 => true,
+            'months'             => $months,
+            'matched_count'      => $preview['matched_count'],
+            'updated_count'      => $preview['updated_count'],
+            'names_appended'     => $preview['names_appended'],
+            'already_named_nill' => $preview['already_named_nill'],
+            'total_amount'       => $preview['total_amount'],
+            'total_formatted'    => money($preview['total_amount']),
+            'candidates'         => array_slice($preview['candidates'], 0, 50),
+        ]);
+    }
+
+    /**
+     * Append "nill" (if missing) and mark 6+ month unpaid customers as Missing / Won't Pay.
+     */
+    public function syncUnpaidNill(Request $request): JsonResponse|RedirectResponse
+    {
+        $months = max(1, (int) $request->input('months', CustomerCollectabilityService::UNPAID_NILL_MONTHS));
+        $result = $this->collectabilityService->syncUnpaidAsNill(false, $months);
+
+        $msg = $result['updated_count'] > 0
+            ? "Marked {$result['updated_count']} customer(s) unpaid for {$months}+ months as Nill / Won't Pay ({$result['names_appended']} name(s) updated with 'nill')."
+            : "All {$result['matched_count']} unpaid customer(s) ({$months}+ months) are already marked as Nill / Won't Pay.";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'ok'      => true,
+                'message' => $msg,
+                ...$result,
+            ]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    private function resolveFlagAndMissing(CustomerRequest $request, array $data): array
+    {
+        $flag = $data['payment_flag'] ?? null;
+        if ($flag === '') {
+            $flag = null;
+        }
+
+        if ($flag === CustomerCollectabilityService::FLAG_NOT_PAYABLE) {
+            return [CustomerCollectabilityService::FLAG_NOT_PAYABLE, true];
+        }
+        if (in_array($flag, [CustomerCollectabilityService::FLAG_RELIABLE, CustomerCollectabilityService::FLAG_CHANCE], true)) {
+            return [$flag, false];
+        }
+
+        $hasMissing = $request->boolean('has_missing_amount');
+
+        return [$hasMissing ? CustomerCollectabilityService::FLAG_NOT_PAYABLE : null, $hasMissing];
+    }
+
     public function transactionsPanel(Customer $customer)
     {
         $customer->setRelation('area', $customer->area_id ? Area::allOrdered()->firstWhere('id', $customer->area_id) : null);
+        $collectabilityInfo = $this->collectabilityService->classifyMany(collect([$customer]))[$customer->id];
 
         // Load active transactions on non-inactive ledgers chronologically to compute running balance
         $allTxns = $customer->transactions()
@@ -675,7 +763,7 @@ class CustomerController extends Controller
             ->orderBy('start_date')
             ->get(['id', 'ledger_no', 'balance_amount', 'collection_type']);
 
-        return view('customers.panel', compact('customer', 'transactions', 'balanceMap', 'activeLoans'));
+        return view('customers.panel', compact('customer', 'transactions', 'balanceMap', 'activeLoans', 'collectabilityInfo'));
     }
 
     public function toggleHidden(Customer $customer): RedirectResponse
@@ -702,11 +790,15 @@ class CustomerController extends Controller
 
     public function report(Request $request)
     {
-        $query = $this->reportQuery($request);
+        $reportData = $this->reportQueryWithMeta($request);
+        $query      = $reportData['query'];
+        $headerBreakdown = $reportData['eval']['totals'];
 
         $customers = $query->orderBy('name')->paginate(per_page())->withQueryString();
 
-        $ratings = $this->ratingService->byIds($customers->pluck('id')->all());
+        $ratings        = $this->ratingService->byIds($customers->pluck('id')->all());
+        $collectability = $this->collectabilityService->classifyMany($customers->getCollection(), $ratings);
+        $unpaidPreview  = $this->collectabilityService->syncUnpaidAsNill(true, 6);
 
         $areas     = Area::allOrdered();
         $referrers = Customer::whereNotNull('referred_by')
@@ -731,20 +823,31 @@ class CustomerController extends Controller
             'loss'       => (int) ($profitAgg->loss_count ?? 0),
         ];
 
-        return view('customers.report', compact('customers', 'areas', 'referrers', 'stats', 'ratings'));
+        return view('customers.report', compact(
+            'customers',
+            'areas',
+            'referrers',
+            'stats',
+            'ratings',
+            'collectability',
+            'headerBreakdown',
+            'unpaidPreview'
+        ));
     }
 
     /**
-     * Stream matching customers as CSV with profit columns.
+     * Stream matching customers as CSV with profit & collectability columns.
      */
     public function reportExport(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
     {
-        $customers = $this->reportQuery($request)->orderBy('name')->get();
-        $ratings   = $this->ratingService->byIds($customers->pluck('id')->all());
+        $reportData     = $this->reportQueryWithMeta($request);
+        $customers      = $reportData['query']->orderBy('name')->get();
+        $ratings        = $this->ratingService->byIds($customers->pluck('id')->all());
+        $collectability = $this->collectabilityService->classifyMany($customers, $ratings);
 
         $filename = 'customer-report-' . now()->format('Y-m-d') . '.csv';
 
-        return response()->streamDownload(function () use ($customers, $ratings) {
+        return response()->streamDownload(function () use ($customers, $ratings, $collectability) {
             $out = fopen('php://output', 'w');
             $csvSafe = static function (mixed $v): string {
                 $s = (string) ($v ?? '');
@@ -753,18 +856,23 @@ class CustomerController extends Controller
             };
             fputcsv($out, [
                 'Code', 'Name', 'Area', 'Phone', 'Referred By',
+                'Trust Flag', 'Last Payment Date', 'Days Unpaid',
                 'Total Lent', 'Total Collected', 'Profit / Loss',
                 'Rating %', 'Rating', 'Recommended Limit', 'Outstanding',
                 'Avg Repayment (days)', 'Completed Loans', 'Active Loans',
             ]);
             foreach ($customers as $c) {
                 $r = $ratings[$c->id] ?? [];
+                $col = $collectability[$c->id] ?? [];
                 fputcsv($out, [
                     $csvSafe($c->customer_code),
                     $csvSafe(party_name($c)),
                     $csvSafe($c->area?->code),
                     $csvSafe($c->phone),
                     $csvSafe($c->referred_by),
+                    $csvSafe($col['meta']['label'] ?? 'Will Pay'),
+                    $csvSafe($col['last_payment_date'] ?? ''),
+                    $col['days_unpaid'] ?? '',
                     round((float) $c->total_lent, 2),
                     round((float) $c->total_collected, 2),
                     round((float) $c->loan_profit, 2),
@@ -783,12 +891,24 @@ class CustomerController extends Controller
 
     public function reportPdfExport(Request $request)
     {
-        $customers = $this->reportQuery($request)->orderBy('name')->get();
-        $ratings   = $this->ratingService->byIds($customers->pluck('id')->all());
-        $filter    = $request->input('profit_filter', '');
+        $reportData      = $this->reportQueryWithMeta($request);
+        $customers       = $reportData['query']->orderBy('name')->get();
+        $ratings         = $this->ratingService->byIds($customers->pluck('id')->all());
+        $collectability  = $this->collectabilityService->classifyMany($customers, $ratings);
+        $headerBreakdown = $reportData['eval']['totals'];
+        $filter          = $request->input('profit_filter', '');
+        $trustFlag       = $request->input('trust_flag', '');
+        $unpaidFilter    = $request->input('unpaid_filter', '');
 
-        $pdf = Pdf::loadView('customers.report-pdf', compact('customers', 'ratings', 'filter'))
-                  ->setPaper('a4', 'landscape');
+        $pdf = Pdf::loadView('customers.report-pdf', compact(
+            'customers',
+            'ratings',
+            'collectability',
+            'headerBreakdown',
+            'filter',
+            'trustFlag',
+            'unpaidFilter'
+        ))->setPaper('a4', 'landscape');
 
         $label = $filter ? "-{$filter}" : '';
         return $pdf->download('customer-profit-report' . $label . '-' . now()->format('Y-m-d') . '.pdf');
@@ -796,15 +916,35 @@ class CustomerController extends Controller
 
     public function reportExcelExport(Request $request)
     {
-        $customers = $this->reportQuery($request)->orderBy('name')->get();
-        $ratings   = $this->ratingService->byIds($customers->pluck('id')->all());
-        $filter    = $request->input('profit_filter', '');
+        $reportData     = $this->reportQueryWithMeta($request);
+        $customers      = $reportData['query']->orderBy('name')->get();
+        $ratings        = $this->ratingService->byIds($customers->pluck('id')->all());
+        $collectability = $this->collectabilityService->classifyMany($customers, $ratings);
+        $filter         = $request->input('profit_filter', '');
 
         $label = $filter ? "-{$filter}" : '';
         return Excel::download(
-            new CustomerProfitExport($customers, $ratings),
+            new CustomerProfitExport($customers, $ratings, $collectability),
             'customer-profit-report' . $label . '-' . now()->format('Y-m-d') . '.xlsx'
         );
+    }
+
+    /**
+     * Shared query builder for the customer report (screen + export), returning query + collectability header breakdown.
+     */
+    private function reportQueryWithMeta(Request $request): array
+    {
+        $baseQuery = $this->reportQuery($request);
+        $eval = $this->collectabilityService->evaluateForQuery(
+            clone $baseQuery,
+            $request->input('trust_flag', '')
+        );
+
+        if ($eval['matching_ids'] !== null) {
+            $baseQuery->whereIn('customers.id', $eval['matching_ids'] ?: [0]);
+        }
+
+        return ['query' => $baseQuery, 'eval' => $eval];
     }
 
     /**
@@ -839,6 +979,13 @@ class CustomerController extends Controller
         }
         if ($request->boolean('nill')) {
             $query->where('has_missing_amount', true);
+        }
+
+        // Unpaid duration / cutoff filter
+        $unpaidFilter = $request->input('unpaid_filter', '');
+        $unpaidSince  = $request->filled('unpaid_since') ? \Carbon\Carbon::parse($request->unpaid_since)->toDateString() : null;
+        if ($unpaidFilter !== '' || $unpaidSince !== null) {
+            CustomerCollectabilityService::applyUnpaidFilter($query, $unpaidFilter, $unpaidSince);
         }
 
         // Profit / Loss filter
