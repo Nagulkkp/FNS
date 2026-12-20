@@ -46,9 +46,9 @@
         </button>
     </div>
 
-    {{-- ── Summary cards (always visible on md+, collapsible on mobile) ── --}}
-    <div class="collapse dc-summary-collapse mb-3" id="dcSummaryCollapse">
-        <div class="summary-grid">
+    {{-- ── Summary cards (compact strip on md+, collapsible on mobile) ── --}}
+    <div class="collapse dc-summary-collapse mb-2" id="dcSummaryCollapse">
+        <div class="summary-grid dc-summary-compact">
             <x-summary-tile id="sumGiven"       :value="money($summary['total_given'])"       label="Total Loan Given"        tone="blue"    icon="bi-cash-stack" />
             <x-summary-tile id="sumCollected"   :value="money($summary['total_collected'])"   label="Total Collected"         tone="success" icon="bi-cash-coin" />
             <x-summary-tile id="sumOutstanding" :value="money($summary['total_outstanding'])" label="Total Outstanding"       tone="danger"  icon="bi-wallet2" />
@@ -70,7 +70,7 @@
             || request()->filled('loan_min') || request()->filled('loan_max')
             || request()->filled('remaining_min') || request()->filled('remaining_max');
     @endphp
-    <form method="GET" id="collectionFilter" class="khata-filter-area mb-3" data-no-pjax>
+    <form method="GET" id="collectionFilter" class="khata-filter-area dc-compact-filter mb-2" data-no-pjax>
 
         {{-- Search row --}}
         <div class="khata-search-row">
@@ -88,7 +88,7 @@
         </div>
 
         {{-- Primary filters inline in one row --}}
-        <div class="khata-filter-inline mt-2">
+        <div class="khata-filter-inline mt-1">
             <select name="area_ids[]" class="form-select">
                 <option value="">All Areas</option>
                 @foreach($areas as $area)
@@ -171,7 +171,7 @@
         $dcTodayTarget = max(0.01, (float) $summary['todays_collection'] + (float) $summary['todays_remaining']);
         $dcTodayPct    = min(100, (int) round(((float) $summary['todays_collection'] / $dcTodayTarget) * 100));
     @endphp
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 px-1">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1 px-1 dc-controls-bar">
         <span class="small text-muted tabular-nums">
             Showing <strong id="visibleRowCount">0</strong> of <strong id="totalRowCount">0</strong> loans
         </span>
@@ -245,11 +245,82 @@
 
 @push('styles')
 <style>
+    /* ── Compact header, KPI strip & filter chrome (md+) ────────── */
+    @media (min-width: 768px) {
+        .page-header { margin-bottom: .4rem !important; gap: .6rem !important; }
+        .page-header__titles { display: flex; align-items: baseline; gap: .6rem; flex-wrap: nowrap; min-width: 0; }
+        .page-header__title { font-size: 1.05rem !important; white-space: nowrap; }
+        .page-header__subtitle { font-size: .72rem !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .dc-summary-compact {
+            display: grid !important;
+            grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)) !important;
+            gap: .35rem !important;
+        }
+        .dc-summary-compact .summary-tile {
+            padding: .34rem .55rem !important;
+            min-height: 0 !important;
+            gap: .45rem !important;
+            border-radius: .55rem !important;
+        }
+        .dc-summary-compact .summary-tile__icon {
+            width: 24px !important;
+            height: 24px !important;
+            font-size: .78rem !important;
+            flex-shrink: 0;
+        }
+        .dc-summary-compact .summary-tile__value {
+            font-size: .84rem !important;
+            line-height: 1.15 !important;
+        }
+        .dc-summary-compact .summary-tile__label {
+            font-size: .56rem !important;
+            line-height: 1.15 !important;
+            margin-top: 1px !important;
+        }
+        .dc-summary-compact .summary-tile__hint {
+            display: none !important;
+        }
+
+        .dc-compact-filter {
+            padding: .4rem .65rem !important;
+        }
+        .dc-compact-filter .khata-search-row { margin-bottom: 0 !important; }
+        .dc-compact-filter .form-control,
+        .dc-compact-filter .form-select,
+        .dc-compact-filter .btn-sm {
+            height: 30px !important;
+            min-height: 30px !important;
+            font-size: .75rem !important;
+            padding-top: .15rem !important;
+            padding-bottom: .15rem !important;
+        }
+        .dc-compact-filter .input-group-text {
+            height: 30px !important;
+            padding: .15rem .5rem !important;
+        }
+        .dc-controls-bar .dc-entry-date-bar {
+            padding: .15rem .45rem !important;
+        }
+        .dc-controls-bar .dc-entry-date-input,
+        .dc-controls-bar .btn-sm {
+            height: 28px !important;
+            min-height: 28px !important;
+            font-size: .74rem !important;
+            padding-top: .12rem !important;
+            padding-bottom: .12rem !important;
+        }
+        .dc-controls-bar .period-summary-pill {
+            padding: .2rem .6rem !important;
+            font-size: .72rem !important;
+        }
+    }
+
     /* ── Scrollable table container ──────────────────────────────── */
     .collection-scroll-wrap {
         overflow: auto;
-        max-height: calc(100svh - 360px);
-        min-height: 280px;
+        max-height: calc(100svh - 215px);
+        min-height: 380px;
     }
     .coll-row-highlight > td {
         background: #ecfdf5 !important;
@@ -320,7 +391,7 @@
 
     /* ── Area group rows ─────────────────────────────────────────── */
     .collection-area-row td { background: var(--tint-slate); color: var(--ink-slate); font-size: .8rem; letter-spacing: .02em; }
-    .collection-table td, .collection-table th { vertical-align: middle; white-space: nowrap; padding: .55rem .5rem; font-size: .84rem; }
+    .collection-table td, .collection-table th { vertical-align: middle; white-space: nowrap; padding: .36rem .48rem; font-size: .82rem; }
 
     /* ── Area toggle ─────────────────────────────────────────────── */
     .collection-area-toggle { cursor: pointer; user-select: none; }

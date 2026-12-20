@@ -419,9 +419,12 @@
                                         $loanColor = $loan->status === 'completed' ? 'success' : ($loan->isOverdue() ? 'danger' : ($loan->status === 'inactive' ? 'muted' : 'blue'));
                                         $pl = $plMap->get($loan->ledger_no);
                                     @endphp
-                                    <tr>
+                                    <tr class="loan-summary-row {{ (string) $defaultLoanId === (string) $loan->id ? 'table-primary-subtle' : '' }}" data-summary-loan-id="{{ $loan->id }}">
                                         <td class="small">
-                                            <a href="{{ route('loans.show', $loan) }}" class="fw-semibold text-decoration-none">{{ $loan->ledger_no }}</a>
+                                            <button type="button"
+                                                    class="btn btn-link btn-sm p-0 fw-semibold text-decoration-none loan-id-select-btn"
+                                                    data-loan-id="{{ $loan->id }}"
+                                                    title="Click to show transactions for {{ $loan->ledger_no }} below">{{ $loan->ledger_no }}</button>
                                             @if((float) ($loan->principal_amount ?? 0) > 0 || (float) ($loan->discount_amount ?? 0) > 0 || (float) ($loan->referral_bonus ?? 0) > 0)
                                                 <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
                                                     @if((float) ($loan->principal_amount ?? 0) > 0)
@@ -518,15 +521,18 @@
                         @if($loans->isNotEmpty())
                             <div class="d-flex gap-1 flex-wrap" id="loan-filter-tabs">
                                 @foreach($loans as $loan)
+                                    @php $isDefaultTab = (string) $defaultLoanId === (string) $loan->id; @endphp
                                     <button
-                                        class="btn btn-sm loan-tab"
+                                        type="button"
+                                        class="btn btn-sm loan-tab {{ $isDefaultTab ? 'btn-primary' : 'btn-outline-secondary' }}"
                                         data-loan-id="{{ $loan->id }}"
                                         title="{{ optional($loan->start_date)->format('d M Y') }}{{ $loan->due_date ? ' – '.optional($loan->due_date)->format('d M Y') : '' }}"
                                         style="font-size:.72rem;padding:.2rem .6rem;line-height:1.4"
                                     >{{ $loan->ledger_no }}</button>
                                 @endforeach
                                 <button
-                                    class="btn btn-sm loan-tab"
+                                    type="button"
+                                    class="btn btn-sm loan-tab {{ $defaultLoanId === 'all' ? 'btn-primary' : 'btn-outline-secondary' }}"
                                     data-loan-id="all"
                                     style="font-size:.72rem;padding:.2rem .6rem;line-height:1.4"
                                 >All History</button>
@@ -552,8 +558,9 @@
                                         $allBal = $runningBalMap[$txn->id] ?? 0;
                                         $ledgerBal = $ledgerRunningBalMap[$txn->id] ?? $allBal;
                                         $entryBal = $defaultLoanId === 'all' ? $allBal : $ledgerBal;
+                                        $hideOnInit = $defaultLoanId !== 'all' && (string) $txn->ledger_id !== (string) $defaultLoanId;
                                     @endphp
-                                    <div class="passbook-entry {{ $entryMod }} txn-row" data-loan-id="{{ $txn->ledger_id }}">
+                                    <div class="passbook-entry {{ $entryMod }} txn-row" data-loan-id="{{ $txn->ledger_id }}" @if($hideOnInit) style="display:none" @endif>
                                         <div class="d-flex align-items-start justify-content-between gap-2">
                                             <div class="flex-grow-1 min-w-0">
                                                 <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
@@ -659,8 +666,9 @@
                                                 $allBal      = $runningBalMap[$txn->id] ?? 0;
                                                 $ledgerBal   = $ledgerRunningBalMap[$txn->id] ?? $allBal;
                                                 $entryBal    = $defaultLoanId === 'all' ? $allBal : $ledgerBal;
+                                                $hideOnInit  = $defaultLoanId !== 'all' && (string) $txn->ledger_id !== (string) $defaultLoanId;
                                             @endphp
-                                            <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}">
+                                            <tr class="txn-row" data-loan-id="{{ $txn->ledger_id }}" @if($hideOnInit) style="display:none" @endif>
                                                 <td class="small tabular-nums" data-sort-val="{{ ($txn->collected_at ?? $txn->created_at)->timestamp }}">
                                                     <div class="fw-medium">{{ $txn->transaction_date->format('d M Y') }}</div>
                                                     <div class="text-muted" style="font-size:.7rem">{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))->format('h:i A') }}</div>
@@ -716,6 +724,12 @@
                                         @empty
                                             <tr><td colspan="8" class="p-0"><x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." /></td></tr>
                                         @endforelse
+                                        <tr id="ledger-empty-table-row" style="display:none">
+                                            <td colspan="8" class="text-center text-muted py-4 small">
+                                                <i class="bi bi-inbox fs-4 d-block mb-1 opacity-50"></i>
+                                                No entries recorded for this loan yet.
+                                            </td>
+                                        </tr>
                                         @if((float) $customer->opening_balance != 0.0)
                                             <tr class="txn-row table-light" data-loan-id="all-opening" style="display:none">
                                                 <td class="small text-muted">—</td>
@@ -741,6 +755,15 @@
                 </div>
             </div>
 
+            <div id="ledger-empty-mobile-msg" class="d-md-none text-center text-muted py-4 small" style="display:none">
+                <i class="bi bi-inbox fs-4 d-block mb-1 opacity-50"></i>
+                No entries recorded for this loan yet.
+            </div>
+        </div>
+    </div>
+@endsection
+
+@push('scripts')
             <script>
             (function () {
                 const LIMIT = 15;
@@ -750,13 +773,18 @@
                 let mobileExpanded = false;
 
                 function applyToList(tbodyId, cardListId, loanId, tblExp, mobExp) {
-                    applyFilter(tbodyId,   loanId, tblExp, 'show-more-table-wrap',  'table-hidden-count',  'table-btn-label',  'table-chevron');
-                    applyFilter(cardListId, loanId, mobExp, 'show-more-mobile-wrap', 'mobile-hidden-count', 'mobile-btn-label', 'mobile-chevron');
+                    const tblVisible = applyFilter(tbodyId, loanId, tblExp, 'show-more-table-wrap', 'table-hidden-count', 'table-btn-label', 'table-chevron');
+                    const mobVisible = applyFilter(cardListId, loanId, mobExp, 'show-more-mobile-wrap', 'mobile-hidden-count', 'mobile-btn-label', 'mobile-chevron');
+
+                    const emptyTbl = document.getElementById('ledger-empty-table-row');
+                    if (emptyTbl) emptyTbl.style.display = (tblVisible === 0 && document.querySelectorAll('#' + tbodyId + ' .txn-row').length > 0) ? '' : 'none';
+                    const emptyMob = document.getElementById('ledger-empty-mobile-msg');
+                    if (emptyMob) emptyMob.style.display = (mobVisible === 0 && document.querySelectorAll('#' + cardListId + ' .txn-row').length > 0) ? '' : 'none';
                 }
 
                 function applyFilter(containerId, loanId, expanded, wrapId, countId, labelId, chevronId) {
                     const container = document.getElementById(containerId);
-                    if (!container) return;
+                    if (!container) return 0;
                     const rows = container.querySelectorAll('.txn-row');
                     const isAll = loanId === 'all';
                     let visible = 0, hidden = 0;
@@ -788,7 +816,7 @@
                         }
                     });
                     const wrap = document.getElementById(wrapId);
-                    if (!wrap) return;
+                    if (!wrap) return visible;
                     if (hidden > 0 || expanded) {
                         wrap.style.display = '';
                         const lbl = document.getElementById(labelId);
@@ -806,13 +834,17 @@
                     } else {
                         wrap.style.display = 'none';
                     }
+                    return visible;
                 }
 
                 function setActiveTabs(loanId) {
                     document.querySelectorAll('.loan-tab').forEach(function (btn) {
                         const active = btn.dataset.loanId === loanId;
-                        btn.classList.toggle('btn-primary',          active);
+                        btn.classList.toggle('btn-primary', active);
                         btn.classList.toggle('btn-outline-secondary', !active);
+                    });
+                    document.querySelectorAll('.loan-summary-row').forEach(function (tr) {
+                        tr.classList.toggle('table-primary-subtle', tr.dataset.summaryLoanId === loanId);
                     });
                 }
 
@@ -831,7 +863,7 @@
                     }
                 }
 
-                // Tab clicks
+                // Tab clicks inside Ledger History
                 var tabs = document.getElementById('loan-filter-tabs');
                 if (tabs) {
                     tabs.addEventListener('click', function (e) {
@@ -839,6 +871,17 @@
                         if (btn) go(btn.dataset.loanId, false, false);
                     });
                 }
+
+                // Loan ID clicks inside the top Loans summary table switch Ledger History below
+                document.querySelectorAll('.loan-id-select-btn').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        go(btn.dataset.loanId, false, false);
+                        var tabsEl = document.getElementById('loan-filter-tabs');
+                        if (tabsEl) {
+                            tabsEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }
+                    });
+                });
 
                 // Show more/less — table
                 var tblBtn = document.getElementById('show-more-table-btn');
@@ -856,10 +899,8 @@
                     });
                 }
 
-                // Initialise on load
+                // Initialise on load (works on both full page load AND PJAX navigation!)
                 go(defaultLoanId, false, false);
             })();
             </script>
-        </div>
-    </div>
-@endsection
+@endpush

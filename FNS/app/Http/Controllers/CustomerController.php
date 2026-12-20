@@ -430,7 +430,8 @@ class CustomerController extends Controller
         $loans = $ledgers->where('is_loan', true)->values();
         $rating = $this->ratingService->fromLoans($loans, collect($lastCollection));
 
-        $defaultLoanId  = $loans->first()?->id ?? 'all';
+        $activeLoan     = $loans->first(fn ($l) => $l->status === 'active');
+        $defaultLoanId  = $activeLoan?->id ?? $loans->first()?->id ?? 'all';
         $plMap          = collect($rating['per_loan'] ?? [])->keyBy('ledger_no');
         $currentBalance = round((float) $customer->opening_balance + $credits - $debits - $payments, 2);
         $refDays        = !empty($rating['per_loan']) ? max(array_column($rating['per_loan'], 'period_days')) : 100;
