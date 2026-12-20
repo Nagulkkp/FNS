@@ -765,7 +765,7 @@ class LocationAndRouteReportTest extends TestCase
             ->get(route('reports.today-collections'))
             ->assertOk()
             ->getContent();
-        $this->assertStringContainsString('var visitedSourceStops = (userLocationStop && collectedStops.length >= 1)', $routeHtml);
-        $this->assertStringContainsString('OSRM Road Route (From You)', $routeHtml);
+        $this->assertStringContainsString('var visitedSourceStops = (userLocationStop && orderedVisitedStops.length >= 1)', $routeHtml);
+        $this->assertStringContainsString('OSRM Single Route (From You)', $routeHtml);
     }
 }

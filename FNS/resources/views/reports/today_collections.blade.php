@@ -1247,12 +1247,26 @@
                     });
                 }
             } else {
-                // ── COLLECTION DATE ROUTE: Visited stops + Google Blue road route from You -> #1 -> #2 -> ... ──
-                var visitedLatLngs = [];
-                collectedStops.forEach(function (stop, idx) {
+                // ── COLLECTION DATE ROUTE: Deduplicated visited stops in ONE single nearest-neighbor route
+                // (identical clean non-overlapping path style to Customer Wise Route). ──
+                var uniqueVisitedMap = {};
+                var uniqueVisitedStops = [];
+                collectedStops.forEach(function (stop) {
+                    if (!isValidCoordStop(stop)) return;
+                    var cidKey = String(stop.customer_id);
+                    if (uniqueVisitedMap[cidKey]) return;
+                    uniqueVisitedMap[cidKey] = true;
+                    uniqueVisitedStops.push(stop);
+                });
+
+                var startRef = userLocationStop || (uniqueVisitedStops.length ? uniqueVisitedStops[0] : null);
+                var orderedVisitedStops = (uniqueVisitedStops.length >= 2 && startRef)
+                    ? orderStopsNearestFrom(uniqueVisitedStops, parseFloat(startRef.latitude), parseFloat(startRef.longitude))
+                    : uniqueVisitedStops.slice();
+
+                orderedVisitedStops.forEach(function (stop, idx) {
                     var latLng = [stop.latitude, stop.longitude];
                     allLatLngs.push(latLng);
-                    visitedLatLngs.push(latLng);
                     activeRouteStops.push(stop);
 
                     var icon = L.divIcon({
@@ -1275,7 +1289,7 @@
                         + '<div class="fw-bold mb-1">#' + (idx + 1) + ' · <a href="' + escapeHtml(stop.profile_url) + '" class="text-decoration-none">' + escapeHtml(stop.customer_name) + '</a>' + srcLabel + '</div>'
                         + (stop.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(stop.landmark) + '</div>' : '')
                         + '<div class="small">Amount Collected: <strong class="text-success">' + escapeHtml(stop.amount_formatted) + '</strong></div>'
-                        + '<div class="small">Collection Time: <strong>' + escapeHtml(stop.collected_time) + '</strong></div>'
+                        + '<div class="small">Collection Time: <strong>' + escapeHtml(stop.collected_time) + '</strong> (Visit #' + escapeHtml(stop.visit_order || (idx + 1)) + ')</div>'
                         + prevLine
                         + (punc.label ? '<div class="mt-1"><span class="badge ' + escapeHtml(punc.badge_class || 'bg-secondary') + '">' + escapeHtml(punc.label) + '</span></div>' : '')
                         + '<div class="d-flex gap-1 mt-2">'
@@ -1350,10 +1364,10 @@
                     });
                 }
 
-                // ONE single continuous route line: Your Current Location -> #1 -> #2 -> #3 -> ... -> #N
-                var visitedSourceStops = (userLocationStop && collectedStops.length >= 1)
-                    ? [userLocationStop].concat(collectedStops)
-                    : collectedStops;
+                // ONE single continuous nearest-neighbor route line: Your Current Location -> #1 -> #2 -> ... -> #N
+                var visitedSourceStops = (userLocationStop && orderedVisitedStops.length >= 1)
+                    ? [userLocationStop].concat(orderedVisitedStops)
+                    : orderedVisitedStops;
                 var visitedValidCoords = visitedSourceStops.filter(isValidCoordStop).map(function (s) {
                     return [s.latitude, s.longitude];
                 });
@@ -1363,7 +1377,7 @@
                     createGoogleBlueRouteLayer(visitedValidCoords, true).addTo(routeLineGroup);
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
-                        badgeEl.textContent = 'Linking OSRM road route…';
+                        badgeEl.textContent = 'Linking OSRM single route…';
                     }
                 } else if (badgeEl) {
                     badgeEl.className = 'badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle';
@@ -1371,23 +1385,7 @@
                 }
 
                 var visitedPromise = hasVisitedRoute
-                    ? fetchOsrmRoadRoute(visitedSourceStops, function (offset, legs) {
-                        var legShift = (visitedSourceStops.length > collectedStops.length) ? -1 : 0;
-                        legs.forEach(function (leg, legIdx) {
-                            var globalLegIdx = offset + legIdx + legShift;
-                            if (globalLegIdx < 0) return;
-                            var legKm = (leg.distance / 1000).toFixed(2);
-                            var cell = document.querySelector('[data-leg-cell="' + globalLegIdx + '"]');
-                            if (cell) {
-                                cell.dataset.sortVal = legKm;
-                                cell.innerHTML = '<span class="fw-semibold">' + legKm + ' km</span>';
-                            }
-                            var mCell = document.querySelector('[data-leg-mobile-cell="' + globalLegIdx + '"]');
-                            if (mCell) {
-                                mCell.innerHTML = '<strong>' + legKm + ' km</strong> from prev';
-                            }
-                        });
-                    }).then(function (res) {
+                    ? fetchOsrmRoadRoute(visitedSourceStops).then(function (res) {
                         if (seq !== renderSeq) return null;
                         if (res.coords.length >= 2) {
                             routeLineGroup.clearLayers();
@@ -1406,7 +1404,7 @@
                             ? 'badge bg-primary-subtle text-primary-emphasis border border-primary-subtle'
                             : 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
                         badgeEl.textContent = vRes.osrmOk
-                            ? (userLocationStop ? 'OSRM Road Route (From You)' : 'OSRM Road Route')
+                            ? (userLocationStop ? 'OSRM Single Route (From You)' : 'OSRM Single Route')
                             : 'Haversine Fallback';
                     }
                 });
