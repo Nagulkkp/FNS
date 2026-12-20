@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\ReportExport;
+use App\Exports\RouteReportExport;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Supplier;
@@ -108,15 +109,74 @@ class ReportController extends Controller
 
     public function todayCollections(Request $request)
     {
+        [$report, $routeMode, $areas, $statusFilter] = $this->resolveRouteReport($request);
+
+        return view('reports.today_collections', compact('report', 'areas', 'routeMode', 'statusFilter'));
+    }
+
+    public function exportTodayCollectionsPdf(Request $request)
+    {
+        [$report, $routeMode, $areas, $statusFilter, $rows, $areaLabel, $filenameBase] = $this->resolveRouteReport($request);
+
+        $pdf = Pdf::loadView('reports.today_collections_pdf', [
+            'report'       => $report,
+            'routeMode'    => $routeMode,
+            'rows'         => $rows,
+            'areaLabel'    => $areaLabel,
+            'statusFilter' => $statusFilter,
+            'setting'      => app_setting(),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download($filenameBase . '.pdf');
+    }
+
+    public function exportTodayCollectionsExcel(Request $request)
+    {
+        [$report, $routeMode, $areas, $statusFilter, $rows, $areaLabel, $filenameBase] = $this->resolveRouteReport($request);
+
+        return Excel::download(
+            new RouteReportExport($rows, $routeMode, $report['date'], $statusFilter),
+            $filenameBase . '.xlsx'
+        );
+    }
+
+    /**
+     * Resolve shared route report data, filtered export rows, and download filename.
+     *
+     * @return array{0:array,1:string,2:\Illuminate\Support\Collection,3:string,4:array,5:string,6:string}
+     */
+    private function resolveRouteReport(Request $request): array
+    {
         $routeMode = $request->input('route_mode') === 'customer' ? 'customer' : 'collection_date';
+        $areaId = $request->filled('area_id') ? (int) $request->area_id : null;
+        $statusFilter = in_array($request->input('status'), ['all', 'paid', 'pending', 'missing', 'settled', 'mapped', 'unmapped'], true)
+            ? (string) $request->input('status')
+            : 'all';
 
         $report = $this->todayCollectionReportService->generate(
             $request->input('date'),
-            $request->filled('area_id') ? (int) $request->area_id : null,
+            $areaId,
         );
 
         $areas = Area::allOrdered();
+        $selectedArea = $areaId ? $areas->firstWhere('id', $areaId) : null;
+        $areaLabel = $selectedArea
+            ? trim($selectedArea->code . ($selectedArea->name ? ' — ' . $selectedArea->name : ''))
+            : 'All Areas';
 
-        return view('reports.today_collections', compact('report', 'areas', 'routeMode'));
+        $rows = $routeMode === 'customer'
+            ? TodayCollectionReportService::filterCustomerRouteByStatus($report['customer_route'], $statusFilter)
+            : $report['timeline'];
+
+        $filenameBase = ($routeMode === 'customer' ? 'customer-route-' : 'collection-route-') . $report['date'];
+        if ($selectedArea && $selectedArea->code) {
+            $slugArea = preg_replace('/[^a-z0-9]+/i', '-', strtolower($selectedArea->code));
+            $filenameBase .= '-' . trim($slugArea, '-');
+        }
+        if ($routeMode === 'customer' && $statusFilter !== 'all') {
+            $filenameBase .= '-' . $statusFilter;
+        }
+
+        return [$report, $routeMode, $areas, $statusFilter, $rows, $areaLabel, $filenameBase];
     }
 }

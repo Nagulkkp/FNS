@@ -504,4 +504,172 @@ class LocationAndRouteReportTest extends TestCase
         $this->assertStringContainsString('class="btn btn-light btn-sm btn-tap d-none d-lg-inline-flex"', $txnHtml);
         $this->assertStringContainsString('class="btn btn-light btn-sm btn-tap only-mobile-flex "', $txnHtml);
     }
+
+    public function test_customer_wise_route_covers_all_statuses_and_exports_pdf_and_excel(): void
+    {
+        $staff = $this->staff();
+        $area1 = Area::create(['code' => 'A1', 'name' => 'Alpha Area', 'sort_order' => 1]);
+        $area2 = Area::create(['code' => 'B2', 'name' => 'Beta Area', 'sort_order' => 2]);
+
+        $paidCust = Customer::factory()->create([
+            'name'            => 'Paid Mapped',
+            'phone'           => '9840011111',
+            'area_id'         => $area1->id,
+            'address'         => '12 Main Road',
+            'landmark'        => 'Near Bus Stand',
+            'latitude'        => 13.08100000,
+            'longitude'       => 80.22100000,
+            'current_balance' => 0,
+        ]);
+        $pendingCust = Customer::factory()->create([
+            'name'            => 'Pending Unmapped',
+            'phone'           => '9840022222',
+            'area_id'         => $area1->id,
+            'address'         => '45 Cross Street',
+            'latitude'        => null,
+            'longitude'       => null,
+            'opening_balance' => 1500,
+            'current_balance' => 1500,
+        ]);
+        $missingCust = Customer::factory()->create([
+            'name'               => 'Missing Nill Customer',
+            'phone'              => '9840033333',
+            'area_id'            => $area2->id,
+            'address'            => '90 Bazaar Lane',
+            'has_missing_amount' => true,
+            'latitude'           => null,
+            'longitude'          => null,
+            'opening_balance'    => 500,
+            'current_balance'    => 500,
+        ]);
+        $settledCust = Customer::factory()->create([
+            'name'            => 'Settled Customer',
+            'phone'           => '9840044444',
+            'area_id'         => $area2->id,
+            'latitude'        => 13.09500000,
+            'longitude'       => 80.23500000,
+            'current_balance' => 0,
+        ]);
+        $hiddenCust = Customer::factory()->create([
+            'name'      => 'Hidden Secret Customer',
+            'is_hidden' => true,
+            'area_id'   => $area1->id,
+        ]);
+
+        $today = today()->toDateString();
+        app(TransactionService::class)->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $paidCust->id,
+            'transaction_type' => 'payment',
+            'amount'           => 500,
+            'transaction_date' => $today,
+            'collected_at'     => today()->setTime(10, 0),
+        ]);
+
+        \App\Support\AppCache::bump();
+        $report = app(TodayCollectionReportService::class)->generate($today);
+        $names = array_column($report['customer_route'], 'customer_name');
+
+        $this->assertContains('Paid Mapped', $names);
+        $this->assertContains('Pending Unmapped', $names);
+        $this->assertContains('Missing Nill Customer', $names);
+        $this->assertContains('Settled Customer', $names);
+        $this->assertNotContains('Hidden Secret Customer', $names);
+
+        $paidRow = collect($report['customer_route'])->firstWhere('customer_id', $paidCust->id);
+        $this->assertSame('paid', $paidRow['route_status']);
+        $this->assertSame('9840011111', $paidRow['phone']);
+        $this->assertSame('Alpha Area', $paidRow['area_name']);
+        $this->assertStringContainsString('12 Main Road', $paidRow['location_text']);
+        $this->assertStringContainsString('Near Bus Stand', $paidRow['location_text']);
+        $this->assertStringContainsString('https://www.google.com/maps/dir/?api=1&destination=13.08100000,80.22100000', $paidRow['navigation_url']);
+
+        $pendingRow = collect($report['customer_route'])->firstWhere('customer_id', $pendingCust->id);
+        $this->assertSame('pending', $pendingRow['route_status']);
+        $this->assertFalse($pendingRow['has_location']);
+        $this->assertNull($pendingRow['navigation_url']);
+
+        $missingRow = collect($report['customer_route'])->firstWhere('customer_id', $missingCust->id);
+        $this->assertSame('missing', $missingRow['route_status']);
+        $this->assertTrue($missingRow['has_missing_amount']);
+
+        $this->assertSame(4, $report['customer_route_counts']['all']);
+        $this->assertSame(1, $report['customer_route_counts']['paid']);
+        $this->assertSame(1, $report['customer_route_counts']['pending']);
+        $this->assertSame(1, $report['customer_route_counts']['missing']);
+        $this->assertSame(1, $report['customer_route_counts']['settled']);
+        $this->assertSame(2, $report['customer_route_counts']['mapped']);
+        $this->assertSame(2, $report['customer_route_counts']['unmapped']);
+
+        // Customer Wise page includes status chips, download buttons, share controls, and pending/missing/unmapped rows
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections', ['route_mode' => 'customer', 'date' => $today]))
+            ->assertOk()
+            ->assertSee('customerStatusFilterBar', false)
+            ->assertSee('routePdfExportBtn', false)
+            ->assertSee('routeExcelExportBtn', false)
+            ->assertSee('shareRouteNativeBtn', false)
+            ->assertSee('shareRouteWhatsappBtn', false)
+            ->assertSee('copyRouteTextBtn', false)
+            ->assertSee('copyRouteLinkBtn', false)
+            ->assertSee('Pending Unmapped')
+            ->assertSee('Missing Nill Customer')
+            ->assertSee('Settled Customer')
+            ->assertDontSee('Hidden Secret Customer');
+
+        // PDF exports succeed for both Collection Wise and Customer Wise (and filtered status)
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections.pdf', ['route_mode' => 'collection_date', 'date' => $today]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections.pdf', ['route_mode' => 'customer', 'date' => $today]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections.pdf', ['route_mode' => 'customer', 'date' => $today, 'status' => 'missing']))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Excel exports succeed for both modes
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections.excel', ['route_mode' => 'collection_date', 'date' => $today]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $this->actingAs($staff)
+            ->get(route('reports.today-collections.excel', ['route_mode' => 'customer', 'date' => $today]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        // Collection Wise PDF view contains clickable Google Maps URLs, phone, area & address
+        $pdfHtml = view('reports.today_collections_pdf', [
+            'report'       => $report,
+            'routeMode'    => 'collection_date',
+            'rows'         => $report['timeline'],
+            'areaLabel'    => 'All Areas',
+            'statusFilter' => 'all',
+            'setting'      => \App\Models\Setting::current(),
+        ])->render();
+        $this->assertStringContainsString('9840011111', $pdfHtml);
+        $this->assertStringContainsString('Alpha Area', $pdfHtml);
+        $this->assertStringContainsString('12 Main Road', $pdfHtml);
+        $this->assertStringContainsString('href="https://www.google.com/maps/dir/?api=1&amp;destination=13.081,80.221"', $pdfHtml);
+
+        $custPdfHtml = view('reports.today_collections_pdf', [
+            'report'       => $report,
+            'routeMode'    => 'customer',
+            'rows'         => $report['customer_route'],
+            'areaLabel'    => 'All Areas',
+            'statusFilter' => 'all',
+            'setting'      => \App\Models\Setting::current(),
+        ])->render();
+        $this->assertStringContainsString('Pending Unmapped', $custPdfHtml);
+        $this->assertStringContainsString('Missing Nill Customer', $custPdfHtml);
+        $this->assertStringContainsString('Settled Customer', $custPdfHtml);
+        $this->assertStringContainsString('No GPS', $custPdfHtml);
+        $this->assertStringContainsString('href="https://www.google.com/maps/dir/?api=1&amp;destination=13.08100000,80.22100000"', $custPdfHtml);
+    }
 }

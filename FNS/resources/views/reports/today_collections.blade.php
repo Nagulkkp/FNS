@@ -8,9 +8,58 @@
     $prevDateStr    = $selectedCarbon->copy()->subDay()->toDateString();
     $nextDateStr    = $selectedCarbon->copy()->addDay()->toDateString();
     $todayStr       = today()->toDateString();
+    $statusFilter   = $statusFilter ?? 'all';
+    $customerCounts = $report['customer_route_counts'] ?? [
+        'all' => count($report['customer_route']),
+        'paid' => 0, 'pending' => 0, 'missing' => 0, 'settled' => 0,
+        'mapped' => count($report['customer_route']), 'unmapped' => 0,
+    ];
+    $exportParams = array_filter([
+        'date'       => $report['date'],
+        'area_id'    => request('area_id'),
+        'route_mode' => $routeMode,
+        'status'     => ($routeMode === 'customer' && $statusFilter !== 'all') ? $statusFilter : null,
+    ]);
+    $pdfExportUrl   = route('reports.today-collections.pdf', $exportParams);
+    $excelExportUrl = route('reports.today-collections.excel', $exportParams);
+    $sharePageUrl   = route('reports.today-collections', $exportParams);
 @endphp
 
 <x-page-header title="Today's Collection & Route Report" subtitle="Chronological visit route, punctuality & travel distance" icon="bi-geo-alt-fill">
+    <a href="{{ $pdfExportUrl }}" id="routePdfExportBtn" data-base-url="{{ route('reports.today-collections.pdf') }}" data-no-pjax class="btn btn-soft btn-sm text-danger" title="Download Route Report as PDF with clickable Google Maps links">
+        <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+    </a>
+    <a href="{{ $excelExportUrl }}" id="routeExcelExportBtn" data-base-url="{{ route('reports.today-collections.excel') }}" data-no-pjax class="btn btn-soft btn-sm text-success" title="Download Route Report as Excel with clickable Google Maps links">
+        <i class="bi bi-file-earmark-excel me-1"></i> Excel
+    </a>
+    <div class="btn-group">
+        <button type="button" class="btn btn-brand btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" id="routeShareMenuBtn">
+            <i class="bi bi-share me-1"></i> Share
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li>
+                <button type="button" class="dropdown-item small" id="shareRouteNativeBtn">
+                    <i class="bi bi-file-earmark-arrow-up me-2 text-brand"></i>Share PDF / Report
+                </button>
+            </li>
+            <li>
+                <button type="button" class="dropdown-item small" id="shareRouteWhatsappBtn">
+                    <i class="bi bi-whatsapp me-2 text-success"></i>Share via WhatsApp
+                </button>
+            </li>
+            <li><hr class="dropdown-divider my-1"></li>
+            <li>
+                <button type="button" class="dropdown-item small" id="copyRouteTextBtn">
+                    <i class="bi bi-clipboard-check me-2 text-primary"></i>Copy Full Route Details
+                </button>
+            </li>
+            <li>
+                <button type="button" class="dropdown-item small" id="copyRouteLinkBtn">
+                    <i class="bi bi-link-45deg me-2 text-secondary"></i>Copy Report Link
+                </button>
+            </li>
+        </ul>
+    </div>
     <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
         <i class="bi bi-cash-coin me-1"></i> Daily Collection
     </a>
@@ -112,7 +161,7 @@
             <div class="summary-tile__label">Kilometers Travelled</div>
             <div class="summary-tile__hint">
                 <span id="distanceSourceBadge" class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.62rem">
-                    {{ (count($report['mapped_stops']) + ($routeMode === 'collection_date' ? count($report['pending_markers']) : count($report['customer_route']))) >= 2 ? 'Linking OSRM road route…' : 'Need 2+ mapped stops' }}
+                    {{ ($routeMode === 'customer' ? count($report['customer_route']) : count($report['mapped_stops'])) >= 2 ? 'Linking OSRM road route…' : 'Need 2+ mapped stops' }}
                 </span>
             </div>
         </div>
@@ -138,7 +187,11 @@
                     {{ $routeMode === 'customer' ? 'Customer Wise Route Map' : 'Collection Date Route Map' }}
                 </span>
                 <span class="text-muted small">
-                    ({{ $routeMode === 'customer' ? count($report['customer_route']) . ' mapped stops' : $selectedCarbon->format('d M Y') }})
+                    @if($routeMode === 'customer')
+                        ({{ $customerCounts['mapped'] }} mapped / {{ $customerCounts['all'] }} total)
+                    @else
+                        ({{ $selectedCarbon->format('d M Y') }} · {{ count($report['mapped_stops']) }} visited mapped)
+                    @endif
                 </span>
             </div>
             <div class="d-flex align-items-center gap-2 small flex-wrap">
@@ -154,7 +207,7 @@
                         <span class="route-legend-dot" style="background:#16a34a"></span> Visited (1, 2, 3…)
                     </span>
                     <button type="button" id="togglePendingPinsBtn" class="btn btn-soft btn-sm py-0 px-2" style="font-size:.72rem" title="Show/hide unvisited pending pins">
-                        <span class="route-legend-dot me-1" style="background:#dc2626"></span>Pending: On
+                        <span class="route-legend-dot me-1" style="background:#dc2626"></span>Pending: Off
                     </button>
                 @endif
                 <span class="d-inline-flex align-items-center gap-1">
@@ -219,57 +272,129 @@
     <div class="d-flex flex-column gap-3">
         @if($routeMode === 'customer')
             <div class="card">
-                <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
                     <div class="d-flex align-items-center gap-2">
                         <x-lucide name="navigation" size="18" class="text-brand" />
                         <span class="fw-semibold">Customer Wise Route</span>
-                        <span class="badge-soft badge-soft--brand ms-1">{{ count($report['customer_route']) }}</span>
+                        <span class="badge-soft badge-soft--brand ms-1" id="customerRouteVisibleCount">{{ $customerCounts['all'] }}</span>
                     </div>
-                    <span class="small text-muted">Area Master order</span>
+                    <span class="small text-muted">Area order · {{ $customerCounts['mapped'] }} mapped, {{ $customerCounts['unmapped'] }} no GPS</span>
+                </div>
+                <div class="px-3 py-2 border-bottom bg-light-subtle d-flex align-items-center gap-1 flex-wrap" id="customerStatusFilterBar">
+                    @php
+                        $chipDefs = [
+                            ['key' => 'all',      'label' => 'All',     'count' => $customerCounts['all'],      'activeCls' => 'btn-brand'],
+                            ['key' => 'pending',  'label' => 'Pending', 'count' => $customerCounts['pending'],  'activeCls' => 'btn-danger'],
+                            ['key' => 'paid',     'label' => 'Paid',    'count' => $customerCounts['paid'],     'activeCls' => 'btn-success'],
+                            ['key' => 'missing',  'label' => 'Missing', 'count' => $customerCounts['missing'],  'activeCls' => 'btn-warning'],
+                            ['key' => 'settled',  'label' => 'Settled', 'count' => $customerCounts['settled'],  'activeCls' => 'btn-secondary'],
+                            ['key' => 'unmapped', 'label' => 'No GPS',  'count' => $customerCounts['unmapped'], 'activeCls' => 'btn-dark'],
+                        ];
+                    @endphp
+                    @foreach($chipDefs as $chip)
+                        <button type="button"
+                                class="btn btn-sm py-0 px-2 rounded-pill customer-status-chip {{ $statusFilter === $chip['key'] ? $chip['activeCls'] : 'btn-soft' }}"
+                                style="font-size:.7rem"
+                                data-status-filter="{{ $chip['key'] }}"
+                                data-active-cls="{{ $chip['activeCls'] }}">
+                            {{ $chip['label'] }} <span class="ms-1 opacity-75">{{ $chip['count'] }}</span>
+                        </button>
+                    @endforeach
                 </div>
                 <div class="card-body p-0" id="customerRouteListBody" style="max-height:540px;overflow-y:auto;">
                     @forelse($report['customer_route'] as $cStop)
-                        <div class="px-3 py-2 border-bottom bg-white customer-route-row"
+                        @php
+                            $cBadgeCls = match ($cStop['route_status'] ?? 'settled') {
+                                'paid'    => 'bg-success',
+                                'missing' => 'bg-warning text-dark',
+                                'pending' => 'bg-danger',
+                                default   => 'bg-secondary',
+                            };
+                            $cIsVisible = match ($statusFilter) {
+                                'paid'     => !empty($cStop['collected_today']),
+                                'pending'  => !empty($cStop['is_pending']) && empty($cStop['has_missing_amount']),
+                                'missing'  => !empty($cStop['has_missing_amount']),
+                                'settled'  => empty($cStop['collected_today']) && empty($cStop['is_pending']) && empty($cStop['has_missing_amount']),
+                                'mapped'   => !empty($cStop['has_location']),
+                                'unmapped' => empty($cStop['has_location']),
+                                default    => true,
+                            };
+                        @endphp
+                        <div class="px-3 py-2 border-bottom bg-white customer-route-row {{ $cIsVisible ? '' : 'd-none' }}"
                              data-route-index="{{ $loop->index }}"
                              data-cust-id="{{ $cStop['customer_id'] }}"
                              data-lat="{{ $cStop['latitude'] }}"
-                             data-lng="{{ $cStop['longitude'] }}">
+                             data-lng="{{ $cStop['longitude'] }}"
+                             data-has-location="{{ $cStop['has_location'] ? '1' : '0' }}"
+                             data-paid="{{ $cStop['collected_today'] ? '1' : '0' }}"
+                             data-pending="{{ ($cStop['is_pending'] && !$cStop['has_missing_amount']) ? '1' : '0' }}"
+                             data-missing="{{ $cStop['has_missing_amount'] ? '1' : '0' }}"
+                             data-settled="{{ (!$cStop['collected_today'] && !$cStop['is_pending'] && !$cStop['has_missing_amount']) ? '1' : '0' }}">
                             <div class="d-flex justify-content-between align-items-start gap-2">
                                 <div class="d-flex align-items-start gap-2 min-w-0">
-                                    <span class="badge rounded-pill {{ $cStop['collected_today'] ? 'bg-success' : 'bg-primary' }} mt-1 flex-shrink-0 customer-route-badge">#{{ $cStop['route_order'] }}</span>
+                                    <span class="badge rounded-pill {{ $cBadgeCls }} mt-1 flex-shrink-0 customer-route-badge">#{{ $cStop['route_order'] }}</span>
                                     <div class="min-w-0">
                                         <div class="d-flex align-items-center gap-1 flex-wrap">
                                             @if($cStop['area_code'])
                                                 <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $cStop['area_code'] }}</span>
                                             @endif
                                             <a href="{{ $cStop['profile_url'] }}" class="fw-semibold text-dark text-decoration-none text-truncate">{{ $cStop['customer_name'] }}</a>
-                                            @if($cStop['collected_today'])
-                                                <span class="badge bg-success-subtle text-success-emphasis" style="font-size:.6rem">Visited</span>
+                                            <span class="badge {{ $cStop['collected_today'] ? 'bg-success-subtle text-success-emphasis' : ($cStop['has_missing_amount'] ? 'bg-warning-subtle text-warning-emphasis' : ($cStop['is_pending'] ? 'bg-danger-subtle text-danger-emphasis' : 'bg-secondary-subtle text-secondary-emphasis')) }}" style="font-size:.58rem">{{ $cStop['status_label'] }}</span>
+                                            @if(!$cStop['has_location'])
+                                                <span class="badge bg-light text-muted border" style="font-size:.58rem">No GPS</span>
                                             @endif
                                         </div>
-                                        @if($cStop['landmark'])
-                                            <div class="small text-muted text-truncate" style="font-size:.72rem">{{ $cStop['landmark'] }}</div>
+                                        <div class="small text-muted d-flex align-items-center gap-2 flex-wrap" style="font-size:.7rem">
+                                            @if($cStop['phone'])
+                                                <span><i class="bi bi-telephone me-1"></i>{{ $cStop['phone'] }}</span>
+                                            @endif
+                                            @if($cStop['area_name'])
+                                                <span>{{ $cStop['area_name'] }}</span>
+                                            @endif
+                                        </div>
+                                        @if($cStop['location_text'])
+                                            <div class="small text-muted text-truncate" style="font-size:.71rem" title="{{ $cStop['location_text'] }}"><i class="bi bi-geo-alt me-1"></i>{{ $cStop['location_text'] }}</div>
                                         @endif
                                     </div>
                                 </div>
                                 <div class="text-end flex-shrink-0">
                                     <div class="fw-bold small {{ $cStop['balance'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $cStop['balance_formatted'] }}</div>
-                                    <div class="small text-muted customer-route-dist" style="font-size:.68rem">
-                                        {{ $cStop['distance_from_prev_km'] !== null ? number_format($cStop['distance_from_prev_km'], 2) . ' km' : 'Start' }}
+                                    @if(($cStop['collected_amount_today'] ?? 0) > 0)
+                                        <div class="small text-success fw-semibold" style="font-size:.66rem">Paid: {{ $cStop['collected_amount_today_formatted'] }}</div>
+                                    @endif
+                                    <div class="small text-muted customer-route-dist" style="font-size:.66rem">
+                                        @if(!$cStop['has_location'])
+                                            Unmapped
+                                        @elseif($cStop['distance_from_prev_km'] !== null)
+                                            {{ number_format($cStop['distance_from_prev_km'], 2) . ' km' }}
+                                        @else
+                                            Start
+                                        @endif
                                     </div>
                                 </div>
                             </div>
                             <div class="cust-action-bar mt-2">
-                                <button type="button" class="btn-pill btn-pill--brand route-step-btn" style="height:26px;font-size:.7rem"
-                                        data-route-index="{{ $loop->index }}"
-                                        data-cust-id="{{ $cStop['customer_id'] }}"
-                                        data-lat="{{ $cStop['latitude'] }}"
-                                        data-lng="{{ $cStop['longitude'] }}">
-                                    <x-lucide name="zoom-in" size="12" /> Go / Zoom
-                                </button>
+                                @if($cStop['has_location'])
+                                    <button type="button" class="btn-pill btn-pill--brand route-step-btn" style="height:26px;font-size:.7rem"
+                                            data-cust-id="{{ $cStop['customer_id'] }}"
+                                            data-lat="{{ $cStop['latitude'] }}"
+                                            data-lng="{{ $cStop['longitude'] }}">
+                                        <x-lucide name="zoom-in" size="12" /> Go / Zoom
+                                    </button>
+                                @endif
+                                @if($cStop['tel_url'])
+                                    <a href="{{ $cStop['tel_url'] }}" rel="external" data-no-pjax class="btn-pill btn-pill--slate" style="height:26px;font-size:.7rem">
+                                        <x-lucide name="phone" size="12" /> Call
+                                    </a>
+                                @endif
                                 @if($cStop['navigation_url'])
                                     <a href="{{ $cStop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax class="btn-pill btn-pill--blue" style="height:26px;font-size:.7rem">
                                         <x-lucide name="navigation" size="12" /> Navigate
+                                    </a>
+                                @endif
+                                @if($cStop['whatsapp_url'])
+                                    <a href="{{ $cStop['whatsapp_url'] }}" target="_blank" rel="external noopener" data-no-pjax class="btn-pill btn-pill--green" style="height:26px;font-size:.7rem">
+                                        <x-lucide name="message-circle" size="12" /> WhatsApp
                                     </a>
                                 @endif
                                 <button type="button" class="btn-pill btn-pill--amber" style="height:26px;font-size:.7rem"
@@ -279,14 +404,14 @@
                                         data-cust-lat="{{ $cStop['latitude'] }}"
                                         data-cust-lng="{{ $cStop['longitude'] }}"
                                         data-cust-landmark="{{ $cStop['landmark'] }}">
-                                    <x-lucide name="map-pin" size="12" /> Change Pin
+                                    <x-lucide name="map-pin" size="12" /> {{ $cStop['has_location'] ? 'Change Pin' : 'Set Pin' }}
                                 </button>
                             </div>
                         </div>
                     @empty
                         <div class="text-center text-muted py-4 px-3">
                             <x-lucide name="map-pin" size="28" class="mb-2 opacity-25" />
-                            <div class="small">No mapped customers found for this area.</div>
+                            <div class="small">No customers found for this area.</div>
                         </div>
                     @endforelse
                 </div>
@@ -675,11 +800,12 @@
         if (!mapEl || mapEl.dataset.mapInitialized) return;
         mapEl.dataset.mapInitialized = '1';
 
-        var routeMode      = @json($routeMode);
-        var collectedStops = @json($report['mapped_stops']);
-        var pendingMarkers = @json($report['pending_markers']);
-        var customerRoute  = @json($report['customer_route']);
-        var phpFallbackKm  = @json($report['total_distance_km']);
+        var routeMode        = @json($routeMode);
+        var collectedStops   = @json($report['mapped_stops']);
+        var pendingMarkers   = @json($report['pending_markers']);
+        var customerRouteAll = @json($report['customer_route']);
+        var customerRoute    = customerRouteAll.filter(isValidCoordStop);
+        var phpFallbackKm    = @json($report['total_distance_km']);
 
         var osmStreet = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxNativeZoom: 19,
@@ -722,9 +848,9 @@
         var visitedPinsGroup  = L.layerGroup().addTo(map);
         var routeLineGroup    = L.layerGroup().addTo(map);
         var pendingLineGroup  = L.layerGroup().addTo(map);
-        var pendingLayerGroup = L.layerGroup().addTo(map);
+        var pendingLayerGroup = L.layerGroup();
         var activeLegLayer    = null;
-        var showPendingPins   = true;
+        var showPendingPins   = false;
         var liveUserDot       = null;
         var userLocationStop  = null;
         var guidedIdx         = -1;
@@ -981,7 +1107,7 @@
             activeMarkers = [];
             markersByCustomerId = {};
 
-            if (userLocationStop) {
+            if (userLocationStop && routeMode === 'customer') {
                 allLatLngs.push([userLocationStop.latitude, userLocationStop.longitude]);
             }
 
@@ -1000,10 +1126,12 @@
                     allLatLngs.push(latLng);
                     activeRouteStops.push(stop);
 
-                    var cls = stop.collected_today ? 'route-pin--collected' : 'route-pin--customer';
+                    var cls = stop.collected_today
+                        ? 'route-pin--collected'
+                        : (stop.has_missing_amount ? 'route-pin--pending' : 'route-pin--customer');
                     var icon = L.divIcon({
                         className: '',
-                        html: '<div class="route-pin ' + cls + '">' + (idx + 1) + '</div>',
+                        html: '<div class="route-pin ' + cls + '" style="' + (stop.has_missing_amount && !stop.collected_today ? 'background:#d97706;' : '') + '">' + (idx + 1) + '</div>',
                         iconSize: [28, 28],
                         iconAnchor: [14, 14],
                         popupAnchor: [0, -14]
@@ -1011,8 +1139,12 @@
 
                     var popupHtml = '<div style="min-width:220px">'
                         + '<div class="fw-bold mb-1">#' + (idx + 1) + ' · <a href="' + escapeHtml(stop.profile_url) + '" class="text-decoration-none">' + escapeHtml(stop.customer_name) + '</a></div>'
-                        + (stop.area_code ? '<div class="small mb-1"><span class="badge bg-secondary">' + escapeHtml(stop.area_code) + '</span> ' + (stop.collected_today ? '<span class="badge bg-success">Visited</span>' : '<span class="badge bg-primary">Route Stop</span>') + '</div>' : '')
-                        + (stop.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(stop.landmark) + '</div>' : '')
+                        + '<div class="small mb-1">'
+                        + (stop.area_code ? '<span class="badge bg-secondary me-1">' + escapeHtml(stop.area_code) + '</span>' : '')
+                        + '<span class="badge ' + (stop.collected_today ? 'bg-success' : (stop.has_missing_amount ? 'bg-warning text-dark' : (stop.is_pending ? 'bg-danger' : 'bg-secondary'))) + '">' + escapeHtml(stop.status_label || 'Route Stop') + '</span>'
+                        + '</div>'
+                        + (stop.phone ? '<div class="small mb-1"><i class="bi bi-telephone me-1"></i>' + escapeHtml(stop.phone) + '</div>' : '')
+                        + (stop.location_text ? '<div class="small text-muted mb-1">' + escapeHtml(stop.location_text) + '</div>' : '')
                         + '<div class="small">Balance: <strong class="' + (stop.balance > 0 ? 'text-danger' : 'text-muted') + '">' + escapeHtml(stop.balance_formatted) + '</strong></div>'
                         + '<div class="d-flex gap-1 mt-2">'
                         + '<button type="button" class="btn btn-brand btn-sm py-1 route-step-btn" data-route-index="' + idx + '" data-cust-id="' + stop.customer_id + '" data-lat="' + stop.latitude + '" data-lng="' + stop.longitude + '">Start Here</button>'
@@ -1020,9 +1152,7 @@
                         + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + stop.customer_id + '" data-cust-name="' + escapeHtml(stop.customer_name) + '" data-cust-lat="' + stop.latitude + '" data-cust-lng="' + stop.longitude + '" data-cust-landmark="' + escapeHtml(stop.landmark || '') + '">Pin</button>'
                         + '</div></div>';
 
-                    var tipStatus = stop.collected_today
-                        ? '<span class="text-success fw-semibold">Visited</span>'
-                        : '<span class="text-primary fw-semibold">Route Stop</span>';
+                    var tipStatus = '<span class="' + (stop.collected_today ? 'text-success' : (stop.has_missing_amount ? 'text-warning' : (stop.is_pending ? 'text-danger' : 'text-secondary'))) + ' fw-semibold">' + escapeHtml(stop.status_label || 'Route Stop') + '</span>';
                     var tipHtml = buildMarkerTooltip(stop, '#' + (idx + 1), tipStatus + ' · Bal: <strong>' + escapeHtml(stop.balance_formatted || '') + '</strong>');
                     var marker = L.marker(latLng, { icon: icon }).addTo(visitedPinsGroup)
                         .bindPopup(popupHtml)
@@ -1120,6 +1250,7 @@
                 }
 
                 // Pending stops ordered from current GPS ("You") -> 1st customer -> 2nd -> ...
+                // Only plotted on the map when the user explicitly toggles "Pending: On".
                 var orderedPending = userLocationStop
                     ? orderStopsNearestFrom(pendingMarkers, userLocationStop.latitude, userLocationStop.longitude)
                     : pendingMarkers.slice();
@@ -1129,78 +1260,81 @@
                 }
 
                 var pendingRouteStops = [];
-                if (userLocationStop && orderedPending.length > 0) {
-                    pendingRouteStops = [userLocationStop].concat(orderedPending);
-                } else if (collectedStops.length > 0 && orderedPending.length > 0) {
-                    pendingRouteStops = [collectedStops[collectedStops.length - 1]].concat(orderedPending);
-                } else {
-                    pendingRouteStops = orderedPending.slice();
-                }
-
-                var pendingLatLngs = pendingRouteStops.filter(isValidCoordStop).map(function (s) {
-                    return [s.latitude, s.longitude];
-                });
-                if (pendingLatLngs.length >= 2) {
-                    createGoogleBlueRouteLayer(pendingLatLngs, true).addTo(pendingLineGroup);
-                }
-
-                orderedPending.forEach(function (cust, pIdx) {
-                    var latLng = [cust.latitude, cust.longitude];
-                    allLatLngs.push(latLng);
-                    var routeIdx = activeRouteStops.length;
-                    activeRouteStops.push(cust);
-
-                    var pinNum = userLocationStop ? (pIdx + 1) : (cust.pending_order || (pIdx + 1));
-                    var icon = L.divIcon({
-                        className: '',
-                        html: '<div class="route-pin route-pin--pending">' + pinNum + '</div>',
-                        iconSize: [22, 22],
-                        iconAnchor: [11, 11],
-                        popupAnchor: [0, -12]
-                    });
-
-                    var popupHtml = '<div style="min-width:215px">'
-                        + '<div class="fw-bold mb-1">#' + pinNum + ' · <a href="' + escapeHtml(cust.profile_url) + '" class="text-decoration-none">' + escapeHtml(cust.customer_name) + '</a></div>'
-                        + '<div class="mb-1"><span class="badge bg-danger">Pending Today</span>' + (cust.area_code ? ' <span class="badge bg-secondary">' + escapeHtml(cust.area_code) + '</span>' : '') + '</div>'
-                        + (cust.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(cust.landmark) + '</div>' : '')
-                        + '<div class="small">Balance Due: <strong class="text-danger">' + escapeHtml(cust.balance_formatted) + '</strong></div>'
-                        + '<div class="d-flex gap-1 mt-2">'
-                        + '<button type="button" class="btn btn-brand btn-sm py-1 route-step-btn" data-route-index="' + routeIdx + '" data-cust-id="' + cust.customer_id + '" data-lat="' + cust.latitude + '" data-lng="' + cust.longitude + '">Focus</button>'
-                        + '<a href="' + escapeHtml(cust.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
-                        + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Pin</button>'
-                        + '</div></div>';
-
-                    var tipHtml = buildMarkerTooltip(cust, '#' + pinNum, '<span class="text-danger fw-semibold">Pending</span> · Due: <strong>' + escapeHtml(cust.balance_formatted || '') + '</strong>');
-                    var marker = L.marker(latLng, { icon: icon }).addTo(pendingLayerGroup)
-                        .bindPopup(popupHtml)
-                        .bindTooltip(tipHtml, { direction: 'top', offset: [0, -12], opacity: 0.98, className: 'route-pin-tooltip' });
-                    marker.on('click', function () {
-                        if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
-                    });
-                    activeMarkers.push(marker);
-                    if (!markersByCustomerId[String(cust.customer_id)]) {
-                        markersByCustomerId[String(cust.customer_id)] = marker;
+                if (showPendingPins) {
+                    if (userLocationStop && orderedPending.length > 0) {
+                        pendingRouteStops = [userLocationStop].concat(orderedPending);
+                    } else if (collectedStops.length > 0 && orderedPending.length > 0) {
+                        pendingRouteStops = [collectedStops[collectedStops.length - 1]].concat(orderedPending);
+                    } else {
+                        pendingRouteStops = orderedPending.slice();
                     }
-                });
 
-                var visitedSourceStops = (orderedPending.length === 0 && userLocationStop && collectedStops.length >= 1)
-                    ? [userLocationStop].concat(collectedStops)
-                    : collectedStops;
+                    var pendingLatLngs = pendingRouteStops.filter(isValidCoordStop).map(function (s) {
+                        return [s.latitude, s.longitude];
+                    });
+                    if (pendingLatLngs.length >= 2) {
+                        createGoogleBlueRouteLayer(pendingLatLngs, true).addTo(pendingLineGroup);
+                    }
+
+                    orderedPending.forEach(function (cust, pIdx) {
+                        var latLng = [cust.latitude, cust.longitude];
+                        allLatLngs.push(latLng);
+                        var routeIdx = activeRouteStops.length;
+                        activeRouteStops.push(cust);
+
+                        var pinNum = userLocationStop ? (pIdx + 1) : (cust.pending_order || (pIdx + 1));
+                        var icon = L.divIcon({
+                            className: '',
+                            html: '<div class="route-pin route-pin--pending">' + pinNum + '</div>',
+                            iconSize: [22, 22],
+                            iconAnchor: [11, 11],
+                            popupAnchor: [0, -12]
+                        });
+
+                        var popupHtml = '<div style="min-width:215px">'
+                            + '<div class="fw-bold mb-1">#' + pinNum + ' · <a href="' + escapeHtml(cust.profile_url) + '" class="text-decoration-none">' + escapeHtml(cust.customer_name) + '</a></div>'
+                            + '<div class="mb-1"><span class="badge bg-danger">Pending Today</span>' + (cust.area_code ? ' <span class="badge bg-secondary">' + escapeHtml(cust.area_code) + '</span>' : '') + '</div>'
+                            + (cust.landmark ? '<div class="small text-muted mb-1">' + escapeHtml(cust.landmark) + '</div>' : '')
+                            + '<div class="small">Balance Due: <strong class="text-danger">' + escapeHtml(cust.balance_formatted) + '</strong></div>'
+                            + '<div class="d-flex gap-1 mt-2">'
+                            + '<button type="button" class="btn btn-brand btn-sm py-1 route-step-btn" data-route-index="' + routeIdx + '" data-cust-id="' + cust.customer_id + '" data-lat="' + cust.latitude + '" data-lng="' + cust.longitude + '">Focus</button>'
+                            + '<a href="' + escapeHtml(cust.navigation_url) + '" target="_blank" rel="external noopener" data-no-pjax class="btn btn-primary btn-sm flex-grow-1 py-1">Navigate</a>'
+                            + '<button type="button" class="btn btn-outline-warning btn-sm py-1" data-pin-customer data-cust-id="' + cust.customer_id + '" data-cust-name="' + escapeHtml(cust.customer_name) + '" data-cust-lat="' + cust.latitude + '" data-cust-lng="' + cust.longitude + '" data-cust-landmark="' + escapeHtml(cust.landmark || '') + '">Pin</button>'
+                            + '</div></div>';
+
+                        var tipHtml = buildMarkerTooltip(cust, '#' + pinNum, '<span class="text-danger fw-semibold">Pending</span> · Due: <strong>' + escapeHtml(cust.balance_formatted || '') + '</strong>');
+                        var marker = L.marker(latLng, { icon: icon }).addTo(pendingLayerGroup)
+                            .bindPopup(popupHtml)
+                            .bindTooltip(tipHtml, { direction: 'top', offset: [0, -12], opacity: 0.98, className: 'route-pin-tooltip' });
+                        marker.on('click', function () {
+                            if (map.getZoom() < 17) map.flyTo(latLng, 18, { duration: 0.5 });
+                        });
+                        activeMarkers.push(marker);
+                        if (!markersByCustomerId[String(cust.customer_id)]) {
+                            markersByCustomerId[String(cust.customer_id)] = marker;
+                        }
+                    });
+                }
+
+                // Distance travelled in Collection Date Route strictly covers visited stops (#1 -> #2 -> ... -> #N).
+                var visitedSourceStops = collectedStops;
                 var hasVisitedRoute = collectedStops.filter(isValidCoordStop).length >= 2;
-                var hasPendingRoute = pendingRouteStops.filter(isValidCoordStop).length >= 2;
+                var hasPendingRoute = showPendingPins && pendingRouteStops.filter(isValidCoordStop).length >= 2;
 
                 if (hasVisitedRoute || hasPendingRoute) {
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
                         badgeEl.textContent = 'Linking OSRM road route…';
                     }
+                } else if (badgeEl) {
+                    badgeEl.className = 'badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle';
+                    badgeEl.textContent = 'Need 2+ mapped stops';
                 }
 
-                var visitedPromise = (visitedSourceStops.filter(isValidCoordStop).length >= 2 && (hasVisitedRoute || orderedPending.length === 0))
+                var visitedPromise = hasVisitedRoute
                     ? fetchOsrmRoadRoute(visitedSourceStops, function (offset, legs) {
-                        var legShift = (visitedSourceStops.length > collectedStops.length) ? -1 : 0;
                         legs.forEach(function (leg, legIdx) {
-                            var globalLegIdx = offset + legIdx + legShift;
+                            var globalLegIdx = offset + legIdx;
                             if (globalLegIdx < 0) return;
                             var legKm = (leg.distance / 1000).toFixed(2);
                             var cell = document.querySelector('[data-leg-cell="' + globalLegIdx + '"]');
@@ -1217,19 +1351,15 @@
                         if (seq !== renderSeq) return null;
                         if (res.coords.length >= 2) {
                             routeLineGroup.clearLayers();
-                            if (orderedPending.length === 0) {
-                                createGoogleBlueRouteLayer(res.coords, false).addTo(routeLineGroup);
-                            } else {
-                                L.polyline(res.coords, {
-                                    color: '#16a34a',
-                                    weight: 4.5,
-                                    opacity: 0.92,
-                                    lineCap: 'round',
-                                    lineJoin: 'round'
-                                }).addTo(routeLineGroup);
-                            }
+                            L.polyline(res.coords, {
+                                color: '#16a34a',
+                                weight: 4.5,
+                                opacity: 0.92,
+                                lineCap: 'round',
+                                lineJoin: 'round'
+                            }).addTo(routeLineGroup);
                         }
-                        if (hasVisitedRoute) setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
+                        setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
                         return res;
                     })
                     : Promise.resolve(null);
@@ -1275,6 +1405,10 @@
             if (showPendingPins) pendingLayerGroup.addTo(map);
             else map.removeLayer(pendingLayerGroup);
             togglePendingBtn.innerHTML = '<span class="route-legend-dot me-1" style="background:#dc2626"></span>Pending: ' + (showPendingPins ? 'On' : 'Off');
+            renderRouteMapLayers();
+            if (allLatLngs.length > 0 && guidedIdx < 0) {
+                map.fitBounds(L.latLngBounds(allLatLngs), { padding: [36, 36], maxZoom: 16 });
+            }
         });
 
         var fitRouteBtn = document.getElementById('fitRouteBoundsBtn');
@@ -1288,6 +1422,15 @@
             var stepBtn = e.target.closest('.route-step-btn');
             if (stepBtn) {
                 var rIdx = parseInt(stepBtn.dataset.routeIndex, 10);
+                if (isNaN(rIdx) && stepBtn.dataset.custId) {
+                    var targetCid = String(stepBtn.dataset.custId);
+                    for (var si = 0; si < activeRouteStops.length; si++) {
+                        if (String(activeRouteStops[si].customer_id) === targetCid) {
+                            rIdx = si;
+                            break;
+                        }
+                    }
+                }
                 if (!isNaN(rIdx)) {
                     goToGuidedStop(rIdx);
                     return;
@@ -1333,10 +1476,12 @@
                     longitude: uLng,
                     is_user_origin: true
                 };
-                renderRouteMapLayers();
+                if (routeMode === 'customer' || showPendingPins) {
+                    renderRouteMapLayers();
+                }
                 if (flyToUser) {
                     map.flyTo([uLat, uLng], 15, { duration: 0.7 });
-                } else if (allLatLngs.length > 0 && guidedIdx < 0) {
+                } else if ((routeMode === 'customer' || showPendingPins) && allLatLngs.length > 0 && guidedIdx < 0) {
                     map.fitBounds(L.latLngBounds(allLatLngs), { padding: [36, 36], maxZoom: 16 });
                 }
                 hydratePendingDistances(uLat, uLng, true);
@@ -1530,6 +1675,213 @@
         window.addEventListener('resize', function () { map.invalidateSize(); });
     }
 
+    // ── Status filter chips, Downloads & Share Report helpers ───────────
+    function initRouteExportAndShare() {
+        var filterBar = document.getElementById('customerStatusFilterBar');
+        if (filterBar && filterBar.dataset.bound) return;
+        if (filterBar) filterBar.dataset.bound = '1';
+
+        var pdfBtn   = document.getElementById('routePdfExportBtn');
+        var excelBtn = document.getElementById('routeExcelExportBtn');
+        if (!pdfBtn && !excelBtn) return;
+
+        var mode          = @json($routeMode);
+        var reportDate    = @json($report['date']);
+        var areaId        = @json(request('area_id'));
+        var statusFilter  = @json($statusFilter ?? 'all');
+        var timelineRows  = @json($report['timeline']);
+        var customerRows  = @json($report['customer_route']);
+        var pageShareBase = @json(route('reports.today-collections'));
+
+        function buildQueryUrl(baseUrl) {
+            var u = new URL(baseUrl, window.location.origin);
+            u.searchParams.set('date', reportDate);
+            u.searchParams.set('route_mode', mode);
+            if (areaId) u.searchParams.set('area_id', areaId);
+            if (mode === 'customer' && statusFilter && statusFilter !== 'all') {
+                u.searchParams.set('status', statusFilter);
+            }
+            return u.toString();
+        }
+
+        function syncExportUrls() {
+            if (pdfBtn && pdfBtn.dataset.baseUrl) {
+                pdfBtn.href = buildQueryUrl(pdfBtn.dataset.baseUrl);
+            }
+            if (excelBtn && excelBtn.dataset.baseUrl) {
+                excelBtn.href = buildQueryUrl(excelBtn.dataset.baseUrl);
+            }
+        }
+
+        function getFilteredRows() {
+            if (mode !== 'customer') return timelineRows || [];
+            var all = customerRows || [];
+            if (!statusFilter || statusFilter === 'all') return all;
+            return all.filter(function (row) {
+                if (statusFilter === 'paid') return !!row.collected_today;
+                if (statusFilter === 'pending') return !!row.is_pending && !row.has_missing_amount;
+                if (statusFilter === 'missing') return !!row.has_missing_amount;
+                if (statusFilter === 'settled') return !row.collected_today && !row.is_pending && !row.has_missing_amount;
+                if (statusFilter === 'mapped') return !!row.has_location;
+                if (statusFilter === 'unmapped') return !row.has_location;
+                return true;
+            });
+        }
+
+        function buildShareText(maxRows) {
+            var rows = getFilteredRows();
+            var title = mode === 'customer' ? 'Customer Wise Route Report' : 'Collection Date Route Report';
+            var reportUrl = buildQueryUrl(pageShareBase);
+            var pdfUrl = pdfBtn ? pdfBtn.href : buildQueryUrl(@json(route('reports.today-collections.pdf')));
+            var header = [
+                title + ' (' + reportDate + ')',
+                mode === 'customer' && statusFilter !== 'all' ? ('Filter: ' + statusFilter.toUpperCase()) : null,
+                'Total records: ' + rows.length,
+                'Report: ' + reportUrl,
+                'PDF: ' + pdfUrl,
+                '---'
+            ].filter(Boolean);
+
+            var limit = maxRows ? Math.min(rows.length, maxRows) : rows.length;
+            var lines = [];
+            for (var i = 0; i < limit; i++) {
+                var r = rows[i];
+                var areaTxt = [r.area_code, r.area_name].filter(Boolean).join(' - ');
+                var statusTxt = mode === 'customer' ? (r.status_label || '') : ('Visited ' + (r.collected_time || ''));
+                var amountTxt = mode === 'customer'
+                    ? ('Bal: ' + (r.balance_formatted || '0.00'))
+                    : ('Paid: ' + (r.amount_formatted || '0.00'));
+                var item = [
+                    (i + 1) + '. ' + (r.customer_name || '') + (r.customer_code ? ' (' + r.customer_code + ')' : ''),
+                    r.phone ? ('Mob: ' + r.phone) : null,
+                    areaTxt ? ('Area: ' + areaTxt) : null,
+                    r.location_text ? ('Addr: ' + r.location_text) : null,
+                    statusTxt ? ('Status: ' + statusTxt + ' | ' + amountTxt) : amountTxt,
+                    r.navigation_url ? ('Map: ' + r.navigation_url) : 'Map: No GPS saved'
+                ].filter(Boolean).join('\n');
+                lines.push(item);
+            }
+
+            if (rows.length > limit) {
+                lines.push('...and ' + (rows.length - limit) + ' more. Open the PDF or report link above for the full list.');
+            }
+
+            return header.concat(lines).join('\n\n');
+        }
+
+        function showShareToast(msg) {
+            if (typeof window.showToast === 'function') {
+                window.showToast(msg, 'success');
+                return;
+            }
+            var btn = document.getElementById('routeShareMenuBtn');
+            if (!btn) { alert(msg); return; }
+            var orig = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-check2 me-1"></i>' + escapeHtml(msg);
+            setTimeout(function () { btn.innerHTML = orig; }, 1800);
+        }
+
+        function copyTextFallback(text, successMsg) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(function () {
+                    showShareToast(successMsg);
+                }).catch(function () {
+                    var ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    showShareToast(successMsg);
+                });
+            } else {
+                var ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showShareToast(successMsg);
+            }
+        }
+
+        if (filterBar) {
+            filterBar.querySelectorAll('.customer-status-chip').forEach(function (chip) {
+                chip.addEventListener('click', function () {
+                    statusFilter = chip.dataset.statusFilter || 'all';
+                    filterBar.querySelectorAll('.customer-status-chip').forEach(function (c) {
+                        var activeCls = c.dataset.activeCls || 'btn-brand';
+                        c.classList.remove(activeCls);
+                        c.classList.add('btn-soft');
+                    });
+                    chip.classList.remove('btn-soft');
+                    chip.classList.add(chip.dataset.activeCls || 'btn-brand');
+
+                    var visibleCount = 0;
+                    document.querySelectorAll('#customerRouteListBody .customer-route-row').forEach(function (row) {
+                        var show = true;
+                        if (statusFilter === 'paid') show = row.dataset.paid === '1';
+                        else if (statusFilter === 'pending') show = row.dataset.pending === '1';
+                        else if (statusFilter === 'missing') show = row.dataset.missing === '1';
+                        else if (statusFilter === 'settled') show = row.dataset.settled === '1';
+                        else if (statusFilter === 'unmapped') show = row.dataset.hasLocation === '0';
+                        else if (statusFilter === 'mapped') show = row.dataset.hasLocation === '1';
+                        row.classList.toggle('d-none', !show);
+                        if (show) visibleCount++;
+                    });
+                    var countBadge = document.getElementById('customerRouteVisibleCount');
+                    if (countBadge) countBadge.textContent = visibleCount;
+                    syncExportUrls();
+                });
+            });
+        }
+
+        var copyTextBtn = document.getElementById('copyRouteTextBtn');
+        copyTextBtn && copyTextBtn.addEventListener('click', function () {
+            copyTextFallback(buildShareText(0), 'Copied!');
+        });
+
+        var copyLinkBtn = document.getElementById('copyRouteLinkBtn');
+        copyLinkBtn && copyLinkBtn.addEventListener('click', function () {
+            copyTextFallback(buildQueryUrl(pageShareBase), 'Link copied!');
+        });
+
+        var waBtn = document.getElementById('shareRouteWhatsappBtn');
+        waBtn && waBtn.addEventListener('click', function () {
+            var text = buildShareText(12);
+            window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        });
+
+        var nativeBtn = document.getElementById('shareRouteNativeBtn');
+        nativeBtn && nativeBtn.addEventListener('click', function () {
+            var pdfUrl = pdfBtn ? pdfBtn.href : buildQueryUrl(@json(route('reports.today-collections.pdf')));
+            var shareTitle = (mode === 'customer' ? 'Customer Wise Route' : 'Collection Route') + ' (' + reportDate + ')';
+            var shareBody = buildShareText(10);
+
+            if (navigator.share) {
+                fetch(pdfUrl, { credentials: 'same-origin' })
+                    .then(function (res) { return res.ok ? res.blob() : Promise.reject(res); })
+                    .then(function (blob) {
+                        var fileName = (mode === 'customer' ? 'customer-route-' : 'collection-route-') + reportDate + '.pdf';
+                        var file = new File([blob], fileName, { type: 'application/pdf' });
+                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                            return navigator.share({ title: shareTitle, text: shareTitle, files: [file] });
+                        }
+                        return navigator.share({ title: shareTitle, text: shareBody, url: buildQueryUrl(pageShareBase) });
+                    })
+                    .catch(function (err) {
+                        if (err && err.name === 'AbortError') return;
+                        navigator.share({ title: shareTitle, text: shareBody, url: buildQueryUrl(pageShareBase) }).catch(function () {});
+                    });
+            } else {
+                copyTextFallback(buildShareText(0), 'Copied!');
+            }
+        });
+
+        syncExportUrls();
+    }
+
+    initRouteExportAndShare();
     loadLeaflet(initRouteMap);
 })();
 </script>
