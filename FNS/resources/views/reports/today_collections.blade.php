@@ -336,7 +336,7 @@
                                     <div class="min-w-0">
                                         <div class="d-flex align-items-center gap-1 flex-wrap">
                                             @if($cStop['area_code'])
-                                                <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $cStop['area_code'] }}</span>
+                                                <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem" title="{{ !empty($cStop['area_name']) ? $cStop['area_code'] . ' — ' . $cStop['area_name'] : $cStop['area_code'] }}">{{ $cStop['area_code'] }}</span>
                                             @endif
                                             <a href="{{ $cStop['profile_url'] }}" class="fw-semibold text-dark text-decoration-none text-truncate">{{ $cStop['customer_name'] }}</a>
                                             <span class="badge {{ $cStop['collected_today'] ? 'bg-success-subtle text-success-emphasis' : ($cStop['has_missing_amount'] ? 'bg-warning-subtle text-warning-emphasis' : ($cStop['is_pending'] ? 'bg-danger-subtle text-danger-emphasis' : 'bg-secondary-subtle text-secondary-emphasis')) }}" style="font-size:.58rem">{{ $cStop['status_label'] }}</span>
@@ -439,7 +439,7 @@
                                     <div class="min-w-0">
                                         <div class="d-flex align-items-center gap-1 flex-wrap">
                                             @if($stop['area_code'])
-                                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $stop['area_code'] }}</span>
+                                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem" title="{{ !empty($stop['area_name']) ? $stop['area_code'] . ' — ' . $stop['area_name'] : $stop['area_code'] }}">{{ $stop['area_code'] }}</span>
                                             @endif
                                             <a href="{{ $stop['profile_url'] }}" class="fw-bold text-dark text-decoration-none">
                                                 {{ $stop['customer_name'] }}
@@ -540,7 +540,7 @@
                                         <td>
                                             <div class="d-flex align-items-center gap-1 flex-wrap">
                                                 @if($stop['area_code'])
-                                                    <span class="area-badge" style="font-size:.58rem;padding:.08rem .3rem">{{ $stop['area_code'] }}</span>
+                                                    <span class="area-badge" style="font-size:.58rem;padding:.08rem .3rem" title="{{ !empty($stop['area_name']) ? $stop['area_code'] . ' — ' . $stop['area_name'] : $stop['area_code'] }}">{{ $stop['area_code'] }}</span>
                                                 @endif
                                                 <a href="{{ $stop['profile_url'] }}" class="fw-semibold text-dark text-decoration-none">
                                                     {{ $stop['customer_name'] }}
@@ -643,7 +643,7 @@
                                 <div class="d-flex align-items-center gap-1 flex-wrap">
                                     <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis pending-order-badge" style="font-size:.62rem">#{{ $pm['pending_order'] ?? $loop->iteration }}</span>
                                     @if($pm['area_code'])
-                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $pm['area_code'] }}</span>
+                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem" title="{{ !empty($pm['area_name']) ? $pm['area_code'] . ' — ' . $pm['area_name'] : $pm['area_code'] }}">{{ $pm['area_code'] }}</span>
                                     @endif
                                     <a href="{{ $pm['profile_url'] }}" class="fw-semibold text-dark text-decoration-none text-truncate">{{ $pm['customer_name'] }}</a>
                                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle d-none pending-dist-badge" style="font-size:.62rem"></span>
@@ -1009,6 +1009,7 @@
             if (guidedAreaEl) {
                 if (st.area_code) {
                     guidedAreaEl.textContent = st.area_code;
+                    guidedAreaEl.title = st.area_name ? (st.area_code + ' — ' + st.area_name) : st.area_code;
                     guidedAreaEl.classList.remove('d-none');
                 } else {
                     guidedAreaEl.classList.add('d-none');

@@ -54,7 +54,7 @@
                                 data-cust-id="{{ $customer->id }}"
                                 data-cust-name="{{ party_name($customer) }}"
                                 data-cust-area-id="{{ $customer->area_id ?? '' }}"
-                                title="Click to change area"><i class="bi bi-map"></i> {{ $customer->area ? ($customer->area->code . ($customer->area->name ? ' — '.$customer->area->name : '')) : 'Set Area' }}</button>
+                                title="{{ $customer->area ? ($customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code) . ' · Click to change area' : 'Click to assign area' }}"><i class="bi bi-map"></i> {{ $customer->area ? ($customer->area->code . ($customer->area->name ? ' — '.$customer->area->name : '')) : 'Set Area' }}</button>
                         @if($customer->has_missing_amount)
                             <span class="badge-soft badge-soft--warning"><i class="bi bi-exclamation-triangle-fill"></i> Nill / Missing Amount</span>
                         @endif

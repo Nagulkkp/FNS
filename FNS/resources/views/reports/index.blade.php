@@ -389,7 +389,7 @@
                         </td>
                         <td class="small">
                             @if($ilCust?->area)
-                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $ilCust->area->code }}</span>
+                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem" title="{{ $ilCust->area->name ? $ilCust->area->code . ' — ' . $ilCust->area->name : $ilCust->area->code }}">{{ $ilCust->area->code }}</span>
                             @else
                                 <span class="text-muted">—</span>
                             @endif
@@ -473,7 +473,7 @@
                                     <div class="flex-grow-1 min-w-0">
                                         <div class="d-flex align-items-center gap-1 flex-wrap">
                                             @if($area)
-                                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $area->code }}</span>
+                                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                                             @endif
                                             @if($txn->ledger?->customer_id)
                                                 <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>

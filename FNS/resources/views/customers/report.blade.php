@@ -323,8 +323,9 @@
                 </span>
                 <div class="flex-grow-1 min-w-0">
                     <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
+                        <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
                         @if($customer->area)
-                            <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem">{{ $customer->area->code }}</span>
+                            <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem" title="{{ $customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code }}">{{ $customer->area->code }}</span>
                         @endif
                         @if($customer->has_missing_amount)
                             <span class="badge bg-warning text-dark" style="font-size:.62rem"><i class="bi bi-exclamation-triangle-fill"></i> Nill</span>
@@ -339,7 +340,6 @@
                                   data-manual-flag="{{ $customer->payment_flag ?? '' }}"
                                   title="{{ !empty($col['profitable_trusted']) ? 'Collected exceeds total cash out (Net Profit > 0) · ' : '' }}Click to update Trust Flag">{{ $colMeta['short'] }}@if(!empty($col['profitable_trusted'])) · Extra Collected @endif</span>
                         @endif
-                        <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
                     </div>
                     <div class="small text-muted d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem">
                         <span>{{ $customer->phone }}</span>
@@ -418,7 +418,7 @@
                             </td>
                             <td data-sort-val="{{ $customer->area->code ?? '' }}">
                                 @if($customer->area)
-                                    <span class="area-badge" style="font-size:.65rem;padding:.15rem .4rem">{{ $customer->area->code }}</span>
+                                    <span class="area-badge" style="font-size:.65rem;padding:.15rem .4rem" title="{{ $customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code }}">{{ $customer->area->code }}</span>
                                 @else
                                     <span class="text-muted">—</span>
                                 @endif
@@ -529,7 +529,7 @@
                             </td>
                             <td data-sort-val="{{ $customer->area->code ?? '' }}">
                                 @if($customer->area)
-                                    <span class="area-badge" style="font-size:.65rem;padding:.15rem .4rem">{{ $customer->area->code }}</span>
+                                    <span class="area-badge" style="font-size:.65rem;padding:.15rem .4rem" title="{{ $customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code }}">{{ $customer->area->code }}</span>
                                 @else <span class="text-muted">—</span> @endif
                             </td>
                             <td>

@@ -32,6 +32,7 @@
         {{-- Name + date (always visible) --}}
         <div class="cust-col-info min-w-0 px-2">
             <div class="d-flex align-items-center gap-1 flex-wrap cust-name-line">
+                <span class="fw-semibold text-dark text-truncate" style="font-size:.84rem;min-width:0" title="{{ party_name($customer) }}">{{ party_name($customer) }}</span>
                 <button type="button"
                         class="area-badge border-0 flex-shrink-0 cust-area-inline {{ $customer->area ? '' : 'opacity-75' }}"
                         style="font-size:.6rem;padding:.1rem .35rem;cursor:pointer"
@@ -39,7 +40,7 @@
                         data-cust-id="{{ $customer->id }}"
                         data-cust-name="{{ party_name($customer) }}"
                         data-cust-area-id="{{ $customer->area_id ?? '' }}"
-                        title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
+                        title="{{ $customer->area ? ($customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code) . ' · Click to change area' : 'Click to assign area' }}">{{ $customer->area?->code ?? '+ Area' }}</button>
                 @if($customer->has_missing_amount)
                     <span class="badge bg-warning text-dark flex-shrink-0" style="font-size:.58rem;padding:.1rem .32rem">Nill</span>
                 @endif
@@ -64,7 +65,6 @@
                         </button>
                     </form>
                 @endif
-                <span class="fw-semibold text-dark text-truncate" style="font-size:.84rem;min-width:0" title="{{ party_name($customer) }}">{{ party_name($customer) }}</span>
                 @if(isset($customer->distance_km))
                     <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle flex-shrink-0" style="font-size:.6rem">{{ number_format($customer->distance_km, 1) }} km</span>
                 @endif
@@ -121,7 +121,7 @@
                     data-cust-id="{{ $customer->id }}"
                     data-cust-name="{{ party_name($customer) }}"
                     data-cust-area-id="{{ $customer->area_id ?? '' }}"
-                    title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
+                    title="{{ $customer->area ? ($customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code) . ' · Click to change area' : 'Click to assign area' }}">{{ $customer->area?->code ?? '+ Area' }}</button>
             @if($customer->landmark)
                 <div class="small text-muted text-truncate mt-1" style="font-size:.68rem" title="{{ $customer->landmark }}">{{ $customer->landmark }}</div>
             @endif
@@ -178,6 +178,7 @@
             </span>
             <div class="flex-grow-1 min-w-0 px-2">
                 <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <span class="fw-semibold text-dark text-truncate" style="font-size:.9rem">{{ party_name($customer) }}</span>
                     <button type="button"
                             class="area-badge border-0 {{ $customer->area ? '' : 'opacity-75' }}"
                             style="font-size:.6rem;padding:.1rem .35rem;cursor:pointer"
@@ -185,7 +186,7 @@
                             data-cust-id="{{ $customer->id }}"
                             data-cust-name="{{ party_name($customer) }}"
                             data-cust-area-id="{{ $customer->area_id ?? '' }}"
-                            title="Click to change area">{{ $customer->area?->code ?? '+ Area' }}</button>
+                            title="{{ $customer->area ? ($customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code) . ' · Click to change area' : 'Click to assign area' }}">{{ $customer->area?->code ?? '+ Area' }}</button>
                     @if($customer->has_missing_amount)
                         <span class="badge bg-warning text-dark" style="font-size:.6rem;padding:.1rem .35rem">Nill</span>
                     @endif
@@ -203,7 +204,6 @@
                     @if($customer->is_hidden)
                         <span class="badge bg-secondary" style="font-size:.6rem;padding:.1rem .35rem"><i class="bi bi-eye-slash"></i> Hidden</span>
                     @endif
-                    <span class="fw-semibold text-dark text-truncate" style="font-size:.9rem">{{ party_name($customer) }}</span>
                     @if(isset($customer->distance_km))
                         <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.62rem">{{ number_format($customer->distance_km, 1) }} km away</span>
                     @endif

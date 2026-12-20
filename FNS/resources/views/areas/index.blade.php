@@ -30,7 +30,7 @@
                             </td>
                             <td class="text-muted small sort-pos fw-semibold">{{ $loop->iteration }}</td>
                             <td>
-                                <span class="area-badge">{{ $area->code }}</span>
+                                <span class="area-badge" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                             </td>
                             <td class="fw-semibold">{{ $area->name ?? '—' }}</td>
                             <td class="text-muted small">{{ $area->location ?? '—' }}</td>

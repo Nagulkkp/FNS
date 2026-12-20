@@ -197,7 +197,7 @@
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center gap-1 flex-nowrap min-w-0">
                                         @if($c?->area)
-                                            <span class="area-badge flex-shrink-0" style="font-size:.58rem;padding:.08rem .32rem">{{ $c->area->code }}</span>
+                                            <span class="area-badge flex-shrink-0" style="font-size:.58rem;padding:.08rem .32rem" title="{{ $c->area->name ? $c->area->code . ' — ' . $c->area->name : $c->area->code }}">{{ $c->area->code }}</span>
                                         @endif
                                         <a href="{{ route('customers.show', $dl->customer_id) }}"
                                            class="fw-semibold text-slate-900 text-decoration-none text-truncate"
@@ -281,7 +281,7 @@
                                 <div class="min-w-0">
                                     <div class="d-flex align-items-center gap-1 flex-nowrap min-w-0">
                                         @if($area)
-                                            <span class="area-badge flex-shrink-0" style="font-size:.58rem;padding:.08rem .32rem">{{ $area->code }}</span>
+                                            <span class="area-badge flex-shrink-0" style="font-size:.58rem;padding:.08rem .32rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                                         @endif
                                         @if($txn->ledger->customer_id)
                                             <a href="{{ route('customers.show', $txn->ledger->customer_id) }}"

@@ -703,13 +703,16 @@
             document.querySelectorAll('[data-change-area][data-cust-id="' + cid + '"]').forEach(function (el) {
                 el.dataset.custAreaId = newAreaId;
                 var variant = el.dataset.areaVariant || 'badge';
+                var areaTitle = newCode ? (newName ? (newCode + ' — ' + newName) : newCode) : '';
                 if (variant === 'profile') {
-                    var label = newCode ? (newCode + (newName ? ' — ' + newName : '')) : 'Set Area';
+                    var label = areaTitle || 'Set Area';
                     el.innerHTML = '<i class="bi bi-map"></i> ' + label.replace(/[&<>"']/g, function (c) {
                         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
                     });
+                    el.title = areaTitle ? (areaTitle + ' · Click to change area') : 'Click to assign area';
                 } else {
                     el.textContent = newCode || '+ Area';
+                    el.title = areaTitle ? (areaTitle + ' · Click to change area') : 'Click to assign area';
                     el.classList.toggle('opacity-75', !newCode);
                 }
             });

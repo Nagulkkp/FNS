@@ -53,7 +53,7 @@
     {{-- Area / Route --}}
     <td>
         @if($area)
-            <span class="area-badge" style="font-size:.64rem;padding:.12rem .4rem">{{ $area->code }}</span>
+            <span class="area-badge" style="font-size:.64rem;padding:.12rem .4rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
         @else
             <span class="small text-muted">—</span>
         @endif

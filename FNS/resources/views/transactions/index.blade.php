@@ -397,7 +397,7 @@
                             <div class="min-w-0">
                                 <div class="d-flex align-items-center gap-1 flex-wrap">
                                     @if($area)
-                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem">{{ $area->code }}</span>
+                                        <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                                     @endif
                                     @if($txn->ledger->customer_id)
                                         <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.9rem">{{ party_name($party) }}</a>

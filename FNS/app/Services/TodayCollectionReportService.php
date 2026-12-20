@@ -187,6 +187,7 @@ class TodayCollectionReportService
                 'customer_code'         => $c->customer_code,
                 'phone'                 => $c->phone,
                 'area_code'             => $c->area?->code,
+                'area_name'             => $c->area?->name,
                 'landmark'              => $c->landmark,
                 'latitude'              => $entry['latitude'],
                 'longitude'             => $entry['longitude'],
