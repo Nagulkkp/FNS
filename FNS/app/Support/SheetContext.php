@@ -29,13 +29,16 @@ class SheetContext
     /**
      * Clear the request-scoped cached sheet resolution (and optionally the persistent sheets cache).
      */
-    public static function reset(bool $forgetPersistent = false): void
+    public static function reset(bool $forgetPersistent = false, bool $resetRequestCache = true): void
     {
         self::$accessibleCache = [];
         app()->forgetInstance('fns.active_sheet');
         app()->forgetInstance('fns.active_sheet_id');
         app()->forgetInstance('fns.all_active_sheets');
-        AppCache::resetRequestCache();
+
+        if ($resetRequestCache) {
+            AppCache::resetRequestCache();
+        }
 
         if ($forgetPersistent) {
             Cache::forget(self::ACTIVE_SHEETS_CACHE_KEY);

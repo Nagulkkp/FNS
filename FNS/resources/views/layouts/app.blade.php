@@ -823,7 +823,9 @@
             }
 
             var qp = new URLSearchParams(window.location.search);
-            if (qp.get('trust_flag') || qp.get('missing') || qp.get('status[]') === 'missing') {
+            var onCustomerSummaryPage = window.location.pathname === '/customers' || window.location.pathname === '/customers/report';
+            var hasFlagFilter = Boolean(qp.get('trust_flag') || qp.get('missing') || qp.getAll('status[]').indexOf('missing') !== -1);
+            if (onCustomerSummaryPage || hasFlagFilter) {
                 if (window.App) {
                     window.App.savePageState && window.App.savePageState();
                     window.App.navigate(window.location.href, { push: false });

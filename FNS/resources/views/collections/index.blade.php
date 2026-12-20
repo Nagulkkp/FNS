@@ -1655,7 +1655,8 @@
 
             if (targetRow) {
                 var areaGrp = targetRow.dataset.areaGroup;
-                if (areaGrp && targetRow.classList.contains('area-row-hidden') && !(saved.scrollTop > 0)) {
+                var areaKey = targetRow.dataset.areaKey || '';
+                if (areaGrp && targetRow.classList.contains('area-row-hidden') && !readCollapsedAreaKeys().has(areaKey)) {
                     setAreaCollapsed(areaGrp, false, false);
                     updateCounts();
                 }
@@ -1685,7 +1686,13 @@
             clearTimeout(scrollSaveTimer);
             scrollSaveTimer = setTimeout(function () { saveCollectionListState(null); }, 150);
         }, { passive: true });
-        window.addEventListener('pagehide', function () { saveCollectionListState(null); });
+        if (window.__fnsCollPagehide) {
+            window.removeEventListener('pagehide', window.__fnsCollPagehide);
+        }
+        window.__fnsCollPagehide = function () {
+            if (location.pathname === '/collections') saveCollectionListState(null);
+        };
+        window.addEventListener('pagehide', window.__fnsCollPagehide);
         menu.addEventListener('click', function () { saveCollectionListState(null); }, true);
         menu.addEventListener('submit', function () { saveCollectionListState(null); }, true);
         collTbody && collTbody.addEventListener('click', function (e) {

@@ -85,11 +85,11 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(TransactionRolledBack::class, fn () => AppCache::rollbackPendingBump());
 
         Sheet::saved(function () {
-            SheetContext::reset(true);
+            SheetContext::reset(true, false);
             AppCache::bump();
         });
         Sheet::deleted(function () {
-            SheetContext::reset(true);
+            SheetContext::reset(true, false);
             AppCache::bump();
         });
     }
