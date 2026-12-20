@@ -41,22 +41,36 @@ class TransactionController extends Controller
             });
 
         $agg = (clone $baseQuery)
+            ->join('ledgers as agg_ledgers', 'agg_ledgers.id', '=', 'transactions.ledger_id')
             ->selectRaw('COUNT(*) as total_count')
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as total_given")
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type IN ('payment', 'debit') THEN amount ELSE 0 END), 0) as total_collected")
-            ->selectRaw("SUM(CASE WHEN payment_method = 'cash' THEN 1 ELSE 0 END) as cash_count")
-            ->selectRaw("SUM(CASE WHEN payment_method = 'upi' THEN 1 ELSE 0 END) as upi_count")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as total_given")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' AND agg_ledgers.ledger_type = 'customer' THEN transactions.amount ELSE 0 END), 0) as customer_given")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' AND agg_ledgers.ledger_type = 'supplier' THEN transactions.amount ELSE 0 END), 0) as supplier_given")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type IN ('payment', 'debit') THEN transactions.amount ELSE 0 END), 0) as total_collected")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type IN ('payment', 'debit') AND agg_ledgers.ledger_type = 'customer' THEN transactions.amount ELSE 0 END), 0) as customer_collected")
+            ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type IN ('payment', 'debit') AND agg_ledgers.ledger_type = 'supplier' THEN transactions.amount ELSE 0 END), 0) as supplier_collected")
+            ->selectRaw("SUM(CASE WHEN transactions.payment_method = 'cash' THEN 1 ELSE 0 END) as cash_count")
+            ->selectRaw("SUM(CASE WHEN transactions.payment_method = 'upi' THEN 1 ELSE 0 END) as upi_count")
             ->first();
 
-        $totalGiven     = round((float) ($agg->total_given ?? 0), 2);
-        $totalCollected = round((float) ($agg->total_collected ?? 0), 2);
+        $totalGiven        = round((float) ($agg->total_given ?? 0), 2);
+        $customerGiven     = round((float) ($agg->customer_given ?? 0), 2);
+        $supplierGiven     = round((float) ($agg->supplier_given ?? 0), 2);
+        $totalCollected    = round((float) ($agg->total_collected ?? 0), 2);
+        $customerCollected = round((float) ($agg->customer_collected ?? 0), 2);
+        $supplierCollected = round((float) ($agg->supplier_collected ?? 0), 2);
         $summary = [
-            'total_count'     => (int) ($agg->total_count ?? 0),
-            'total_given'     => $totalGiven,
-            'total_collected' => $totalCollected,
-            'net'             => round($totalGiven - $totalCollected, 2),
-            'cash_count'      => (int) ($agg->cash_count ?? 0),
-            'upi_count'       => (int) ($agg->upi_count ?? 0),
+            'total_count'        => (int) ($agg->total_count ?? 0),
+            'total_given'        => $totalGiven,
+            'customer_given'     => $customerGiven,
+            'supplier_given'     => $supplierGiven,
+            'total_collected'    => $totalCollected,
+            'customer_collected' => $customerCollected,
+            'supplier_collected' => $supplierCollected,
+            'net'                => round($totalGiven - $totalCollected, 2),
+            'customer_net'       => round($customerGiven - $customerCollected, 2),
+            'cash_count'         => (int) ($agg->cash_count ?? 0),
+            'upi_count'          => (int) ($agg->upi_count ?? 0),
         ];
 
         $sort = (string) $request->input('sort', 'recent');

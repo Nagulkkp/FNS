@@ -199,7 +199,7 @@
         label="Credit Total"
         tone="danger"
         icon="bi-arrow-up-circle"
-        :hint="$repCreditCount . ' entries' . ($repCreditCount > 0 ? ' · Avg ' . money($repAvgCredit) : '')" />
+        :hint="'Cust ' . money($report['customer_credit_total'] ?? $report['credit_total']) . ' · Supp ' . money($report['supplier_credit_total'] ?? 0)" />
     <x-summary-tile
         :value="money($report['debit_total'])"
         label="Debit Total"
@@ -309,7 +309,10 @@
                 @if($repOtherPayTotal > 0)
                     <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#0ea5e9"></span> Bank/Other <strong>{{ money($repOtherPayTotal) }}</strong></span>
                 @endif
-                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#e11d48"></span> Given <strong>{{ money($report['credit_total']) }}</strong></span>
+                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#e11d48"></span> Cust Given <strong>{{ money($report['customer_credit_total'] ?? $report['credit_total']) }}</strong></span>
+                @if((float) ($report['supplier_credit_total'] ?? 0) > 0)
+                    <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#7c3aed"></span> Supp Return <strong>{{ money($report['supplier_credit_total']) }}</strong></span>
+                @endif
             </div>
         </div>
     </div>
@@ -440,20 +443,22 @@
                     @else
                         @foreach($dailyGroups as $date => $dayTxns)
                             @php
-                                $dayCredit  = (float)$dayTxns->where('transaction_type', 'credit')->sum('amount');
-                                $dayPayment = (float)$dayTxns->where('transaction_type', 'payment')->sum('amount');
-                                $dayDebit   = (float)$dayTxns->where('transaction_type', 'debit')->sum('amount');
-                                $dayNet     = $dayCredit - $dayPayment - $dayDebit;
+                                $dayCustCredit = (float)$dayTxns->filter(fn ($t) => $t->transaction_type === 'credit' && $t->ledger?->ledger_type !== 'supplier')->sum('amount');
+                                $daySuppCredit = (float)$dayTxns->filter(fn ($t) => $t->transaction_type === 'credit' && $t->ledger?->ledger_type === 'supplier')->sum('amount');
+                                $dayPayment    = (float)$dayTxns->where('transaction_type', 'payment')->sum('amount');
+                                $dayDebit      = (float)$dayTxns->where('transaction_type', 'debit')->sum('amount');
+                                $dayNet        = $dayCustCredit - $dayPayment - $dayDebit;
                             @endphp
-                            <div class="px-3 py-2 d-flex justify-content-between align-items-center border-bottom" style="background:#f8fafc">
+                            <div class="px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-1 border-bottom" style="background:#f8fafc">
                                 <span class="small fw-bold text-dark">
                                     {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
-                                    <span class="ms-1 fw-semibold {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:0.85em">
-                                        {{ $dayNet >= 0 ? '▲ '.money($dayNet).' pending' : '▼ '.money(abs($dayNet)).' surplus' }}
+                                    <span class="ms-1 fw-semibold {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:0.8em">
+                                        {{ $dayNet >= 0 ? '▲ '.money($dayNet).' cust pending' : '▼ '.money(abs($dayNet)).' cust surplus' }}
                                     </span>
                                 </span>
-                                <div class="d-flex gap-3" style="font-size:0.75em">
-                                    @if($dayCredit > 0)<span class="text-danger">↑ {{ money($dayCredit) }}</span>@endif
+                                <div class="d-flex gap-2 flex-wrap" style="font-size:0.73em">
+                                    @if($dayCustCredit > 0)<span class="text-danger">Cust ↑ {{ money($dayCustCredit) }}</span>@endif
+                                    @if($daySuppCredit > 0)<span style="color:#6d28d9">Supp ↩ {{ money($daySuppCredit) }}</span>@endif
                                     @if(($dayPayment + $dayDebit) > 0)<span class="text-success">↓ {{ money($dayPayment + $dayDebit) }}</span>@endif
                                 </div>
                             </div>

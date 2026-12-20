@@ -18,18 +18,23 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
     public function collection()
     {
         $rows = $this->report['transactions']->map(function ($txn) {
+            $isSupplier = $txn->ledger?->ledger_type === 'supplier';
             $cust = $txn->ledger?->customer;
             $party = party_name($cust ?? $txn->ledger?->supplier);
             $hasEntryGps = $txn->hasCollectionLocation();
             $hasCustGps = $cust && $cust->hasLocation();
             $locSource = $hasEntryGps ? 'Collection GPS' : ($hasCustGps ? 'Customer Pin' : 'No GPS');
             $locUrl = $hasEntryGps ? $txn->collection_location_url : ($hasCustGps ? $cust->navigation_url : '');
+            $typeLabel = $txn->transaction_type === 'credit'
+                ? ($isSupplier ? 'Supplier Return' : 'Customer Given')
+                : ucfirst($txn->transaction_type);
 
             return [
                 'transaction_no' => $txn->transaction_no,
                 'date' => $txn->transaction_date->format('Y-m-d'),
+                'party_type' => $isSupplier ? 'Supplier' : 'Customer',
                 'party' => $party,
-                'type' => ucfirst($txn->transaction_type),
+                'type' => $typeLabel,
                 'method' => ucfirst($txn->payment_method),
                 'amount' => number_format((float) $txn->amount, 2),
                 'note' => $txn->note,
@@ -48,6 +53,7 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
                 $rows->push([
                     'transaction_no' => $il->ledger_no,
                     'date' => optional($il->start_date)->format('Y-m-d'),
+                    'party_type' => 'Customer',
                     'party' => $custName,
                     'type' => 'Discount (Non-Loan)',
                     'method' => 'Cash',
@@ -61,6 +67,7 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
                 $rows->push([
                     'transaction_no' => $il->ledger_no,
                     'date' => optional($il->start_date)->format('Y-m-d'),
+                    'party_type' => 'Customer',
                     'party' => $refName ? "{$refName} (Ref for {$custName})" : $custName,
                     'type' => 'Referral Bonus',
                     'method' => 'Cash',
@@ -77,7 +84,7 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
 
     public function headings(): array
     {
-        return ['Transaction No', 'Date', 'Party', 'Type', 'Method', 'Amount', 'Note', 'Location Type', 'Collection Location URL'];
+        return ['Transaction No', 'Date', 'Party Type', 'Party', 'Type', 'Method', 'Amount', 'Note', 'Location Type', 'Collection Location URL'];
     }
 
     public function title(): string
@@ -99,11 +106,11 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
                 $sheet = $event->sheet->getDelegate();
                 $highestRow = $sheet->getHighestRow();
                 for ($row = 2; $row <= $highestRow; $row++) {
-                    $cell = $sheet->getCell("I{$row}");
+                    $cell = $sheet->getCell("J{$row}");
                     $url = (string) $cell->getValue();
                     if ($url !== '' && str_starts_with($url, 'https://')) {
                         $cell->getHyperlink()->setUrl($url);
-                        $sheet->getStyle("I{$row}")->getFont()
+                        $sheet->getStyle("J{$row}")->getFont()
                             ->setUnderline(true)
                             ->getColor()->setARGB('FF1D4ED8');
                     }

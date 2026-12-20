@@ -517,11 +517,16 @@ class DailyCollectionTest extends TestCase
             ->assertViewHas('summary', fn ($s) =>
                 $s['total_count'] === 3
                 && $s['total_given'] === 12500.0
+                && $s['customer_given'] === 10000.0
+                && $s['supplier_given'] === 2500.0
                 && $s['total_collected'] === 1500.0
                 && $s['net'] === 11000.0
+                && $s['customer_net'] === 8500.0
                 && $s['cash_count'] === 2
                 && $s['upi_count'] === 1
             )
+            ->assertSee('Customer Given')
+            ->assertSee('Supplier Return')
             ->assertSee('Total Given')
             ->assertSee('Total Collected')
             ->assertSee('Matching Entries');

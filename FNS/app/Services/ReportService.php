@@ -85,17 +85,22 @@ class ReportService
 
         $cacheSuffix = "{$pKey}:{$fromStr}:{$toStr}:" . ($areaId ?? 'all') . ":{$incKey}:" . ($customerId ?? 'all');
 
-        $totals = AppCache::remember("report:totals:v2:{$cacheSuffix}", 120, function () use ($query) {
+        $totals = AppCache::remember("report:totals:v3:{$cacheSuffix}", 120, function () use ($query) {
             $row = (clone $query)
-                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as credit_total")
-                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END), 0) as debit_total")
-                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END), 0) as collection_total")
+                ->join('ledgers as rep_ledgers', 'rep_ledgers.id', '=', 'transactions.ledger_id')
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as credit_total")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' AND rep_ledgers.ledger_type = 'customer' THEN transactions.amount ELSE 0 END), 0) as customer_credit_total")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' AND rep_ledgers.ledger_type = 'supplier' THEN transactions.amount ELSE 0 END), 0) as supplier_credit_total")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'debit' THEN transactions.amount ELSE 0 END), 0) as debit_total")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'payment' THEN transactions.amount ELSE 0 END), 0) as collection_total")
                 ->first();
 
             return [
-                'credit_total'     => (float) ($row->credit_total ?? 0),
-                'debit_total'      => (float) ($row->debit_total ?? 0),
-                'collection_total' => (float) ($row->collection_total ?? 0),
+                'credit_total'          => (float) ($row->credit_total ?? 0),
+                'customer_credit_total' => (float) ($row->customer_credit_total ?? 0),
+                'supplier_credit_total' => (float) ($row->supplier_credit_total ?? 0),
+                'debit_total'           => (float) ($row->debit_total ?? 0),
+                'collection_total'      => (float) ($row->collection_total ?? 0),
             ];
         });
 
@@ -186,6 +191,8 @@ class ReportService
             'incentive_loans'        => $incentiveLoans,
             'entry_balance_map'      => $entryBalanceMap,
             'credit_total'           => $creditTotal,
+            'customer_credit_total'  => (float) ($totals['customer_credit_total'] ?? 0),
+            'supplier_credit_total'  => (float) ($totals['supplier_credit_total'] ?? 0),
             'debit_total'            => $debitTotal,
             'collection_total'       => $collectionTotal,
             'balance_total'          => $balanceTotal,

@@ -22,6 +22,7 @@
                         <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                     @elseif($txn->ledger?->supplier_id)
                         <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                        <span class="badge" style="background:#ede9fe;color:#6d28d9;font-size:.58rem;padding:.1rem .35rem">Supplier</span>
                     @else
                         <span class="fw-semibold text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
                     @endif
@@ -96,7 +97,16 @@
             <x-txn-signal :txn="$txn" :entry-balance="$entryBal" />
         </div>
     </td>
-    <td class="text-end fw-semibold text-danger tabular-nums text-nowrap">{{ $isGiven ? money($txn->amount) : '—' }}</td>
+    <td class="text-end fw-semibold tabular-nums text-nowrap {{ $txn->ledger?->ledger_type === 'supplier' ? '' : 'text-danger' }}" @if($txn->ledger?->ledger_type === 'supplier' && $isGiven) style="color:#6d28d9" @endif>
+        @if($isGiven)
+            <div>{{ money($txn->amount) }}</div>
+            @if($txn->ledger?->ledger_type === 'supplier')
+                <div style="font-size:.58rem;text-transform:uppercase;letter-spacing:.03em;color:#6d28d9">Supp Return</div>
+            @endif
+        @else
+            —
+        @endif
+    </td>
     <td class="text-end fw-semibold text-success tabular-nums text-nowrap pe-3">{{ !$isGiven ? money($txn->amount) : '—' }}</td>
     <td>
         @include('transactions._row-actions', ['txn' => $txn])

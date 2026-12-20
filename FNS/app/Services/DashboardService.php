@@ -21,7 +21,7 @@ class DashboardService
         $tomorrowDate  = today()->addDay()->toDateString();
         $yesterdayDate = today()->subDay()->toDateString();
 
-        return AppCache::remember("dashboard:stats:{$todayDate}", 120, function () use ($todayDate, $tomorrowDate, $yesterdayDate) {
+        return AppCache::remember("dashboard:stats:v2:{$todayDate}", 120, function () use ($todayDate, $tomorrowDate, $yesterdayDate) {
             $customerAgg = Customer::visible()
                 ->selectRaw('COUNT(*) as total_customers')
                 ->selectRaw('COALESCE(SUM(CASE WHEN current_balance < 0 THEN ABS(current_balance) ELSE 0 END), 0) as youll_give')
@@ -43,9 +43,12 @@ class DashboardService
 
             $txnAgg = Transaction::excludeHidden()
                 ->active()
-                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END), 0) as total_credit")
-                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END), 0) as total_debit")
-                ->selectRaw("COALESCE(SUM(CASE WHEN transaction_type = 'payment' THEN amount ELSE 0 END), 0) as total_collection")
+                ->join('ledgers as dash_ledgers', 'dash_ledgers.id', '=', 'transactions.ledger_id')
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' THEN transactions.amount ELSE 0 END), 0) as total_credit")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' AND dash_ledgers.ledger_type = 'customer' THEN transactions.amount ELSE 0 END), 0) as customer_total_credit")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'credit' AND dash_ledgers.ledger_type = 'supplier' THEN transactions.amount ELSE 0 END), 0) as supplier_total_credit")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'debit' THEN transactions.amount ELSE 0 END), 0) as total_debit")
+                ->selectRaw("COALESCE(SUM(CASE WHEN transactions.transaction_type = 'payment' THEN transactions.amount ELSE 0 END), 0) as total_collection")
                 ->first();
 
             $loanAgg = Ledger::loans()
@@ -119,6 +122,8 @@ class DashboardService
                 'total_customers'         => (int) ($customerAgg->total_customers ?? 0),
                 'total_suppliers'         => (int) ($supplierAgg->total_suppliers ?? 0),
                 'total_credit'            => (float) ($txnAgg->total_credit ?? 0),
+                'customer_total_credit'   => (float) ($txnAgg->customer_total_credit ?? 0),
+                'supplier_total_credit'   => (float) ($txnAgg->supplier_total_credit ?? 0),
                 'total_debit'             => (float) ($txnAgg->total_debit ?? 0),
                 'total_collection'        => (float) ($txnAgg->total_collection ?? 0),
                 'outstanding_balance'     => round($totalGet - $totalGive, 2),

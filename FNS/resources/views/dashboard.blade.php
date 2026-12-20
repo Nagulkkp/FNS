@@ -109,7 +109,7 @@
 
     {{-- ── Secondary Ledger & Loan Totals ────────────────────────── --}}
     <div class="summary-grid summary-grid--sm mb-3">
-        <x-summary-tile :value="money($stats['total_credit'])"          label="Total Credit"     tone="danger"  icon="bi-arrow-up-circle" :href="route('transactions.index', ['type' => 'credit'])" />
+        <x-summary-tile :value="money($stats['total_credit'])"          label="Total Credit"     tone="danger"  icon="bi-arrow-up-circle" :hint="'Cust ' . money($stats['customer_total_credit'] ?? $stats['total_credit']) . ' · Supp ' . money($stats['supplier_total_credit'] ?? 0)" :href="route('transactions.index', ['type' => 'credit'])" />
         <x-summary-tile :value="money($stats['total_collection'])"      label="Total Collected"  tone="success" icon="bi-cash-coin" :href="route('transactions.index', ['type' => 'payment'])" />
         <x-summary-tile :value="money($stats['loan_outstanding'])"      label="Loan Outstanding" tone="danger"  icon="bi-cash-stack" :href="route('collections.index')" />
         <x-summary-tile :value="number_format($stats['completed_loans'])" label="Completed Loans" tone="success" icon="bi-check2-circle" :href="route('collections.index', ['status' => ['completed']])" />
@@ -325,8 +325,8 @@
                                 <div class="fw-bold tabular-nums {{ $isGiven ? 'text-debit' : 'text-credit' }}" style="font-size:.92rem">
                                     {{ $isGiven ? '−' : '+' }}{{ money($txn->amount) }}
                                 </div>
-                                <div style="font-size:.61rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#e11d48' : '#059669' }}">
-                                    {{ $isGiven ? 'Given' : ucfirst($txn->transaction_type) }}
+                                <div style="font-size:.61rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? ($txn->ledger?->ledger_type === 'supplier' ? '#6d28d9' : '#e11d48') : '#059669' }}">
+                                    {{ $isGiven ? ($txn->ledger?->ledger_type === 'supplier' ? 'Supp Return' : 'Cust Given') : ucfirst($txn->transaction_type) }}
                                 </div>
                             </div>
                         </div>

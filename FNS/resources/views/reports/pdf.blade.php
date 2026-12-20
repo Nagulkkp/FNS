@@ -31,7 +31,9 @@
     <div class="muted">Period: {{ ucfirst($report['period']) }} &middot; {{ $report['from'] }} to {{ $report['to'] }}</div>
 
     <table class="summary" style="margin-top:8px;width:65%;">
-        <tr><td class="label">Credit Total</td><td class="val text-end">{{ money($report['credit_total']) }}</td></tr>
+        <tr><td class="label">Customer Given (Loans)</td><td class="val text-end">{{ money($report['customer_credit_total'] ?? $report['credit_total']) }}</td></tr>
+        <tr><td class="label">Supplier Return</td><td class="val text-end">{{ money($report['supplier_credit_total'] ?? 0) }}</td></tr>
+        <tr><td class="label">Credit Total (Combined)</td><td class="val text-end">{{ money($report['credit_total']) }}</td></tr>
         <tr><td class="label">Debit Total</td><td class="val text-end">{{ money($report['debit_total']) }}</td></tr>
         <tr><td class="label">Collection Total</td><td class="val text-end">{{ money($report['collection_total']) }}</td></tr>
         <tr><td class="label">Balance Total</td><td class="val text-end">{{ money($report['balance_total']) }}</td></tr>
@@ -88,12 +90,16 @@
                     $hasCustGps = $cust && $cust->hasLocation();
                     $locUrl = $hasEntryGps ? $txn->collection_location_url : ($hasCustGps ? $cust->navigation_url : null);
                     $locLabel = $hasEntryGps ? 'Collection GPS' : ($hasCustGps ? 'Cust Pin' : null);
+                    $isSupplier = $txn->ledger?->ledger_type === 'supplier';
+                    $typeDisplay = $txn->transaction_type === 'credit'
+                        ? ($isSupplier ? 'Supplier Return' : 'Customer Given')
+                        : ucfirst($txn->transaction_type);
                 @endphp
                 <tr>
                     <td>{{ $txn->transaction_date->format('d M Y') }}</td>
                     <td>{{ $txn->transaction_no }}</td>
-                    <td>{{ $party }}</td>
-                    <td>{{ ucfirst($txn->transaction_type) }}</td>
+                    <td>{{ $party }}@if($isSupplier) <span style="color:#6d28d9;font-size:8px;">(Supplier)</span>@endif</td>
+                    <td>{{ $typeDisplay }}</td>
                     <td>{{ ucfirst($txn->payment_method) }}</td>
                     <td style="font-size:9px;">
                         @if($locUrl)

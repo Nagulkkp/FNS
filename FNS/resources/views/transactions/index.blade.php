@@ -28,11 +28,17 @@
 {{-- ── Header-level Totals (reflect full filtered result set) ───────── --}}
 <div class="summary-grid summary-grid--sm mb-3">
     <x-summary-tile
-        :value="money($summary['total_given'])"
-        label="Total Given"
+        :value="money($summary['customer_given'] ?? $summary['total_given'])"
+        label="Customer Given"
         tone="danger"
         icon="bi-arrow-up-circle"
-        :hint="$hasActiveFilters ? 'Filtered outgoing' : 'All outgoing'" />
+        :hint="'Total Given ' . money($summary['total_given'])" />
+    <x-summary-tile
+        :value="money($summary['supplier_given'] ?? 0)"
+        label="Supplier Return"
+        tone="violet"
+        icon="bi-arrow-return-left"
+        hint="Returned to suppliers" />
     <x-summary-tile
         :value="money($summary['total_collected'])"
         label="Total Collected"
@@ -40,11 +46,11 @@
         icon="bi-arrow-down-circle"
         :hint="$hasActiveFilters ? 'Filtered incoming' : 'Payments & adj.'" />
     <x-summary-tile
-        :value="money(abs($summary['net']))"
-        :label="$summary['net'] >= 0 ? 'Net Pending' : 'Net Surplus'"
-        :tone="$summary['net'] >= 0 ? 'warning' : 'brand'"
+        :value="money(abs($summary['customer_net'] ?? $summary['net']))"
+        :label="($summary['customer_net'] ?? $summary['net']) >= 0 ? 'Net Pending (Cust)' : 'Net Surplus (Cust)'"
+        :tone="($summary['customer_net'] ?? $summary['net']) >= 0 ? 'warning' : 'brand'"
         icon="bi-calculator"
-        :hint="$summary['net'] >= 0 ? 'Given − Collected' : 'Collected − Given'" />
+        :hint="'Cust Given − Collected'" />
     <x-summary-tile
         :value="$summary['total_count']"
         label="Matching Entries"
@@ -354,20 +360,22 @@
     @else
         @foreach($dailyGroups as $date => $dayTxns)
             @php
-                $dayCredit  = (float)$dayTxns->where('transaction_type', 'credit')->sum('amount');
-                $dayPayment = (float)$dayTxns->where('transaction_type', 'payment')->sum('amount');
-                $dayDebit   = (float)$dayTxns->where('transaction_type', 'debit')->sum('amount');
-                $dayNet     = $dayCredit - $dayPayment - $dayDebit;
+                $dayCustCredit = (float)$dayTxns->filter(fn ($t) => $t->transaction_type === 'credit' && $t->ledger?->ledger_type !== 'supplier')->sum('amount');
+                $daySuppCredit = (float)$dayTxns->filter(fn ($t) => $t->transaction_type === 'credit' && $t->ledger?->ledger_type === 'supplier')->sum('amount');
+                $dayPayment    = (float)$dayTxns->where('transaction_type', 'payment')->sum('amount');
+                $dayDebit      = (float)$dayTxns->where('transaction_type', 'debit')->sum('amount');
+                $dayNet        = $dayCustCredit - $dayPayment - $dayDebit;
             @endphp
-            <div class="px-3 py-2 d-flex justify-content-between align-items-center border-bottom" style="background:#f8fafc">
+            <div class="px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-1 border-bottom" style="background:#f8fafc">
                 <span class="small fw-bold text-dark">
                     {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
-                    <span class="ms-1 fw-semibold {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:.8em">
-                        {{ $dayNet >= 0 ? '▲ '.money($dayNet).' pending' : '▼ '.money(abs($dayNet)).' surplus' }}
+                    <span class="ms-1 fw-semibold {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:.78em">
+                        {{ $dayNet >= 0 ? '▲ '.money($dayNet).' cust pending' : '▼ '.money(abs($dayNet)).' cust surplus' }}
                     </span>
                 </span>
-                <div class="d-flex gap-2" style="font-size:.75em">
-                    @if($dayCredit > 0)<span class="text-danger">↑ {{ money($dayCredit) }}</span>@endif
+                <div class="d-flex gap-2 flex-wrap" style="font-size:.73em">
+                    @if($dayCustCredit > 0)<span class="text-danger">Cust ↑ {{ money($dayCustCredit) }}</span>@endif
+                    @if($daySuppCredit > 0)<span style="color:#6d28d9">Supp ↩ {{ money($daySuppCredit) }}</span>@endif
                     @if(($dayPayment + $dayDebit) > 0)<span class="text-success">↓ {{ money($dayPayment + $dayDebit) }}</span>@endif
                 </div>
             </div>
