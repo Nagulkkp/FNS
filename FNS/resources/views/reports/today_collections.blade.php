@@ -888,26 +888,45 @@
             return (toDeg(Math.atan2(y, x)) + 360) % 360;
         }
 
-        function addRouteDirectionArrows(stops, targetGroup) {
-            var valid = (stops || []).filter(isValidCoordStop);
-            for (var i = 1; i < valid.length; i++) {
-                var a = valid[i - 1];
-                var b = valid[i];
-                var distKm = haversineKm(a.latitude, a.longitude, b.latitude, b.longitude);
-                if (distKm < 0.08) continue;
-                var midLat = (Number(a.latitude) + Number(b.latitude)) / 2;
-                var midLng = (Number(a.longitude) + Number(b.longitude)) / 2;
-                var bearing = computeBearingDeg(Number(a.latitude), Number(a.longitude), Number(b.latitude), Number(b.longitude));
+        function addRouteDirectionArrows(latLngs, targetGroup) {
+            if (!Array.isArray(latLngs) || latLngs.length < 2) return;
+
+            var cumDist = [0];
+            var totalKm = 0;
+            for (var i = 1; i < latLngs.length; i++) {
+                totalKm += haversineKm(latLngs[i - 1][0], latLngs[i - 1][1], latLngs[i][0], latLngs[i][1]);
+                cumDist.push(totalKm);
+            }
+            if (totalKm < 0.15) return;
+
+            var count = Math.min(18, Math.max(2, Math.round(totalKm / 0.8)));
+            var step = totalKm / (count + 1);
+            var segIdx = 1;
+
+            for (var k = 1; k <= count; k++) {
+                var target = step * k;
+                while (segIdx < cumDist.length - 1 && cumDist[segIdx] < target) {
+                    segIdx++;
+                }
+                var a = latLngs[segIdx - 1];
+                var b = latLngs[segIdx];
+                var d0 = cumDist[segIdx - 1];
+                var d1 = cumDist[segIdx];
+                var t = (d1 - d0) > 0.00001 ? ((target - d0) / (d1 - d0)) : 0.5;
+                var lat = a[0] + (b[0] - a[0]) * t;
+                var lng = a[1] + (b[1] - a[1]) * t;
+                var bearing = computeBearingDeg(a[0], a[1], b[0], b[1]);
+
                 var arrowIcon = L.divIcon({
                     className: 'route-arrow-wrap',
-                    html: '<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;transform:rotate(' + bearing.toFixed(1) + 'deg);">'
-                        + '<svg width="14" height="14" viewBox="0 0 14 14" fill="none">'
-                        + '<path d="M7 1L12.5 11.5L7 8.8L1.5 11.5L7 1Z" fill="#ffffff" stroke="#174ea6" stroke-width="1.3" stroke-linejoin="round"/>'
+                    html: '<div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;transform:rotate(' + bearing.toFixed(1) + 'deg);">'
+                        + '<svg width="12" height="12" viewBox="0 0 14 14" fill="none">'
+                        + '<path d="M7 1L12.5 11.5L7 8.8L1.5 11.5L7 1Z" fill="#ffffff" stroke="#174ea6" stroke-width="1.5" stroke-linejoin="round"/>'
                         + '</svg></div>',
-                    iconSize: [18, 18],
-                    iconAnchor: [9, 9]
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8]
                 });
-                L.marker([midLat, midLng], { icon: arrowIcon, interactive: false, keyboard: false }).addTo(targetGroup);
+                L.marker([lat, lng], { icon: arrowIcon, interactive: false, keyboard: false }).addTo(targetGroup);
             }
         }
 
@@ -1204,7 +1223,6 @@
                 var custLatLngs = custWaypoints.filter(isValidCoordStop).map(function (s) { return [s.latitude, s.longitude]; });
                 if (custLatLngs.length >= 2) {
                     createGoogleBlueRouteLayer(custLatLngs, true).addTo(routeLineGroup);
-                    addRouteDirectionArrows(custWaypoints, routeLineGroup);
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
                         badgeEl.textContent = 'Calculating OSRM road route…';
@@ -1214,7 +1232,7 @@
                         if (res.coords.length >= 2) {
                             routeLineGroup.clearLayers();
                             createGoogleBlueRouteLayer(res.coords, false).addTo(routeLineGroup);
-                            addRouteDirectionArrows(custWaypoints, routeLineGroup);
+                            addRouteDirectionArrows(res.coords, routeLineGroup);
                         }
                         setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
                         if (badgeEl) {
@@ -1342,7 +1360,6 @@
 
                 if (hasVisitedRoute) {
                     createGoogleBlueRouteLayer(visitedValidCoords, true).addTo(routeLineGroup);
-                    addRouteDirectionArrows(visitedSourceStops, routeLineGroup);
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
                         badgeEl.textContent = 'Linking OSRM road route…';
@@ -1374,7 +1391,7 @@
                         if (res.coords.length >= 2) {
                             routeLineGroup.clearLayers();
                             createGoogleBlueRouteLayer(res.coords, false).addTo(routeLineGroup);
-                            addRouteDirectionArrows(visitedSourceStops, routeLineGroup);
+                            addRouteDirectionArrows(res.coords, routeLineGroup);
                         }
                         setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
                         return res;
