@@ -184,7 +184,9 @@ class LedgerService
             $ledger->status = $ledger->balance_amount <= 0.009 ? 'completed' : 'active';
         }
 
-        $ledger->save();
+        if ($ledger->isDirty()) {
+            $ledger->save();
+        }
 
         $this->recalculateParty($ledger);
     }
@@ -195,10 +197,14 @@ class LedgerService
     public function recalculateParty(Ledger $ledger): void
     {
         if ($ledger->ledger_type === 'customer' && $ledger->customer_id) {
-            $party = Customer::withoutGlobalScope('sheet')->find($ledger->customer_id);
+            $party = $ledger->relationLoaded('customer') && $ledger->customer
+                ? $ledger->customer
+                : Customer::withoutGlobalScope('sheet')->find($ledger->customer_id);
             $column = 'customer_id';
         } elseif ($ledger->ledger_type === 'supplier' && $ledger->supplier_id) {
-            $party = Supplier::withoutGlobalScope('sheet')->find($ledger->supplier_id);
+            $party = $ledger->relationLoaded('supplier') && $ledger->supplier
+                ? $ledger->supplier
+                : Supplier::withoutGlobalScope('sheet')->find($ledger->supplier_id);
             $column = 'supplier_id';
         } else {
             return;
@@ -217,7 +223,9 @@ class LedgerService
             ->where('status', '!=', 'inactive')
             ->sum('balance_amount');
         $party->current_balance = (float) $party->opening_balance + $ledgerBalance;
-        $party->save();
+        if ($party->isDirty()) {
+            $party->save();
+        }
     }
 
     /**

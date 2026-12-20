@@ -1,9 +1,11 @@
 @forelse($grouped as $areaLabel => $loans)
     @php
         $areaToday = round((float) $loans->sum(fn ($l) => (float) ($todayCollections[$l->id]['amount'] ?? 0)), 2);
+        $groupArea = $loans->first()?->customer?->area;
+        $areaKey   = $groupArea ? 'area-' . $groupArea->id : 'no-area';
     @endphp
     {{-- Area header row --}}
-    <tr class="collection-area-row collection-area-toggle" data-area-toggle="area-{{ $loop->index }}">
+    <tr class="collection-area-row collection-area-toggle" data-area-toggle="area-{{ $loop->index }}" data-area-key="{{ $areaKey }}">
         <td class="col-sticky area-sticky">
             <i class="bi bi-chevron-down area-chevron me-1"></i>
             <i class="bi bi-geo-alt me-1"></i>
@@ -37,6 +39,12 @@
                 : '0.00';
             $nextDueDate = $nextDue[$loan->id] ?? null;
             $isDueToday  = $loan->status === 'active' && $nextDueDate && $nextDueDate <= today()->toDateString();
+            $colInfo = $collectability[$loan->customer_id] ?? null;
+            $colMeta = $colInfo['meta'] ?? null;
+            $custArea = $loan->customer?->area;
+            $custAreaTitle = $custArea
+                ? ($custArea->name ? $custArea->code . ' — ' . $custArea->name : $custArea->code) . ' · Click to change area'
+                : 'Click to assign area';
             $rowClass   = $todayCount > 1 ? 'has-multiple-entries' : ($todayCount === 1 ? 'has-today-entry' : '');
             if ($todayGiven > 0) { $rowClass .= ' has-new-loan'; }
         @endphp
@@ -44,12 +52,13 @@
             data-loan="{{ $loan->id }}"
             data-customer="{{ $loan->customer_id }}"
             data-area-group="area-{{ $loop->parent->index }}"
+            data-area-key="{{ $areaKey }}"
             data-today-count="{{ $todayCount }}"
             data-today-amount="{{ $todayAmt }}"
             data-today-given="{{ $todayGiven }}"
             class="{{ trim($rowClass) }}">
             <td class="col-sticky coll-cell-cust" data-label="Customer">
-                <div class="d-flex align-items-center gap-1">
+                <div class="d-flex align-items-center gap-1 flex-wrap">
                     <a href="{{ route('customers.show', ['customer' => $loan->customer_id, 'from' => 'collections']) }}"
                        data-cust-id="{{ $loan->customer_id }}"
                        data-loan-id="{{ $loan->id }}"
@@ -62,11 +71,33 @@
                         </a>
                     @endif
                 </div>
-                <div class="small text-muted">
+                <div class="small text-muted d-flex align-items-center gap-1 flex-wrap mt-1">
                     <a href="{{ route('loans.show', $loan) }}" class="text-muted text-decoration-none">{{ $loan->ledger_no }}</a>
-                    · {{ ucfirst($loan->collection_type ?? 'weekly') }}
+                    <span>· {{ ucfirst($loan->collection_type ?? 'weekly') }}</span>
                     @if($isDueToday && $todayCount === 0)
-                        <span class="badge bg-warning text-dark ms-1" style="font-size:.6rem">Due</span>
+                        <span class="badge bg-warning text-dark" style="font-size:.6rem">Due</span>
+                    @endif
+                    @if($loan->customer)
+                        @can('manage-customers')
+                            <button type="button"
+                                    class="area-badge border-0 flex-shrink-0 coll-inline-area {{ $custArea ? '' : 'opacity-75' }}"
+                                    style="font-size:.58rem;padding:.08rem .32rem;cursor:pointer;line-height:1.35"
+                                    data-change-area
+                                    data-cust-id="{{ $loan->customer_id }}"
+                                    data-cust-name="{{ party_name($loan->customer) }}"
+                                    data-cust-area-id="{{ $loan->customer->area_id ?? '' }}"
+                                    title="{{ $custAreaTitle }}">{{ $custArea?->code ?? '+ Area' }}</button>
+                            @if($colMeta)
+                                <button type="button"
+                                        class="{{ $colMeta['soft_class'] }} border-0 flex-shrink-0 coll-inline-flag"
+                                        style="font-size:.58rem;padding:.08rem .32rem;cursor:pointer;white-space:nowrap;line-height:1.35"
+                                        data-change-flag
+                                        data-cust-id="{{ $loan->customer_id }}"
+                                        data-cust-name="{{ party_name($loan->customer) }}"
+                                        data-manual-flag="{{ $loan->customer->payment_flag ?? '' }}"
+                                        title="Trust Flag: {{ $colMeta['label'] }} ({{ !empty($colInfo['is_manual']) ? 'Manual' : 'Auto' }}){{ !empty($colInfo['profitable_trusted']) ? ' · Collected exceeds total cash out (Net Profit > 0)' : '' }} — click to change">{{ $colMeta['short'] }}@if(!empty($colInfo['profitable_trusted'])) · Extra Collected @endif</button>
+                            @endif
+                        @endcan
                     @endif
                 </div>
             </td>

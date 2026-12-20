@@ -314,7 +314,7 @@
 
         var nodes = document.querySelectorAll(SCROLL_CONTAINERS_SEL);
         var restoredContainerScroll = false;
-        if (Array.isArray(saved.containers)) {
+        if (!customRestored && Array.isArray(saved.containers)) {
             saved.containers.forEach(function (c) {
                 var target = nodes[c.idx];
                 if (target) {
@@ -325,7 +325,7 @@
             });
         }
 
-        if (typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
+        if (!customRestored && typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
             window.scrollTo(0, saved.windowScrollY);
         }
 
@@ -346,7 +346,7 @@
         }
 
         if (highlightEl) {
-            if (!(saved.windowScrollY > 0) && !restoredContainerScroll) {
+            if (!customRestored && !(saved.windowScrollY > 0) && !restoredContainerScroll) {
                 highlightEl.scrollIntoView({ block: 'center' });
             }
             highlightEl.classList.add('fns-return-highlight');

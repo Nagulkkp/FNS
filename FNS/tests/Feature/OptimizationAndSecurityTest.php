@@ -201,4 +201,70 @@ class OptimizationAndSecurityTest extends TestCase
         $this->assertSame(450.0, (float) $other->balance_amount);
         $this->assertSame(550.0, (float) $customer->current_balance);
     }
+
+    public function test_app_cache_memoizes_version_and_coalesces_bumps_in_transaction(): void
+    {
+        \App\Support\AppCache::resetRequestCache();
+        \Illuminate\Support\Facades\Cache::forever('fns:data_v', 10);
+
+        $this->assertSame(10, \App\Support\AppCache::version());
+
+        // Inside a transaction, multiple bumps coalesce into a single persisted write on commit.
+        \Illuminate\Support\Facades\DB::transaction(function () {
+            \App\Support\AppCache::bump();
+            \App\Support\AppCache::bump();
+            \App\Support\AppCache::bump();
+            $this->assertSame(13, \App\Support\AppCache::version());
+            $this->assertSame(10, (int) \Illuminate\Support\Facades\Cache::get('fns:data_v'));
+        });
+
+        $this->assertSame(13, (int) \Illuminate\Support\Facades\Cache::get('fns:data_v'));
+
+        // On rollback, pending bump is discarded and not persisted.
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () {
+                \App\Support\AppCache::bump();
+                throw new \RuntimeException('abort tx');
+            });
+        } catch (\RuntimeException) {
+            // expected
+        }
+
+        $this->assertSame(13, (int) \Illuminate\Support\Facades\Cache::get('fns:data_v'));
+        $this->assertSame(13, \App\Support\AppCache::version());
+    }
+
+    public function test_collections_renders_area_key_and_inline_area_and_flag_popup_triggers(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $area  = Area::create(['code' => 'AM1', 'name' => 'ayanapuram', 'sort_order' => 1]);
+        $cust  = Customer::factory()->create([
+            'name'    => 'Krishnaveni Am1',
+            'area_id' => $area->id,
+        ]);
+
+        app(\App\Services\LoanService::class)->create($cust, [
+            'amount'          => 6250,
+            'collection_type' => 'weekly',
+            'period_days'     => 70,
+        ]);
+
+        $res = $this->actingAs($admin)->get(route('collections.index'));
+        $res->assertOk();
+        $res->assertSee('data-area-key="area-' . $area->id . '"', false);
+        $res->assertSee('data-change-area', false);
+        $res->assertSee('data-change-flag', false);
+        $res->assertSee('fns:collCollapsed:s', false);
+
+        // Customer name must appear before inline area/flag badges inside the customer row.
+        $html = $res->getContent();
+        $namePos = strpos($html, 'Krishnaveni Am1');
+        $areaBtnPos = strpos($html, 'coll-inline-area');
+        $flagBtnPos = strpos($html, 'coll-inline-flag');
+        $this->assertNotFalse($namePos);
+        $this->assertNotFalse($areaBtnPos);
+        $this->assertNotFalse($flagBtnPos);
+        $this->assertLessThan($areaBtnPos, $namePos);
+        $this->assertLessThan($flagBtnPos, $namePos);
+    }
 }

@@ -5,10 +5,13 @@ namespace App\Support;
 use App\Models\Sheet;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class SheetContext
 {
+    public const ACTIVE_SHEETS_CACHE_KEY = 'fns:sheets_active';
+
     private static ?int $forcedSheetId = null;
 
     /** @var array<string, Collection<int, Sheet>> */
@@ -24,14 +27,19 @@ class SheetContext
     }
 
     /**
-     * Clear the request-scoped cached sheet resolution.
+     * Clear the request-scoped cached sheet resolution (and optionally the persistent sheets cache).
      */
-    public static function reset(): void
+    public static function reset(bool $forgetPersistent = false): void
     {
         self::$accessibleCache = [];
         app()->forgetInstance('fns.active_sheet');
         app()->forgetInstance('fns.active_sheet_id');
         app()->forgetInstance('fns.all_active_sheets');
+        AppCache::resetRequestCache();
+
+        if ($forgetPersistent) {
+            Cache::forget(self::ACTIVE_SHEETS_CACHE_KEY);
+        }
     }
 
     /**
@@ -139,13 +147,22 @@ class SheetContext
         if (app()->bound('fns.all_active_sheets')) {
             $all = app()->make('fns.all_active_sheets');
         } else {
-            $all = Sheet::query()
-                ->where('status', 'active')
-                ->orderByDesc('is_default')
-                ->orderBy('id')
-                ->get();
+            $rows = Cache::rememberForever(self::ACTIVE_SHEETS_CACHE_KEY, function () {
+                return Sheet::query()
+                    ->where('status', 'active')
+                    ->orderByDesc('is_default')
+                    ->orderBy('id')
+                    ->get()
+                    ->map->getAttributes()
+                    ->all();
+            });
+
+            $all = is_array($rows)
+                ? Sheet::hydrate($rows)
+                : collect();
 
             if ($all->isEmpty()) {
+                Cache::forget(self::ACTIVE_SHEETS_CACHE_KEY);
                 $all = collect([self::ensureDefaultSheet()]);
             }
 
@@ -214,10 +231,9 @@ class SheetContext
         $sheetId = self::activeId();
         $baseQuery = $modelClass::withoutGlobalScopes()->where('sheet_id', $sheetId);
 
-        $count   = (int) (clone $baseQuery)->count();
         $maxCode = (clone $baseQuery)->max($column);
         $maxNum  = ($maxCode && preg_match('/(\d+)$/', (string) $maxCode, $m)) ? (int) $m[1] : 0;
-        $seq     = max($count, $maxNum) + 1;
+        $seq     = $maxNum + 1;
 
         while (true) {
             $candidate = $prefix . str_pad((string) $seq, $pad, '0', STR_PAD_LEFT);

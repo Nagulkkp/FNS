@@ -620,7 +620,6 @@ class CustomerController extends Controller
 
         $areaId = $data['area_id'] ?? null;
         $customer->update(['area_id' => $areaId]);
-        AppCache::bump();
 
         $area = $areaId ? Area::allOrdered()->firstWhere('id', (int) $areaId) : null;
 
@@ -654,7 +653,6 @@ class CustomerController extends Controller
             'payment_flag'       => $flag,
             'has_missing_amount' => $hasMissing,
         ]);
-        AppCache::bump();
 
         $classified = $this->collectabilityService->classifyMany(collect([$customer->fresh()]))[$customer->id];
 

@@ -797,14 +797,39 @@
         .then(function (data) {
             var bsModal = window.bootstrap && bootstrap.Modal.getInstance(modalEl);
             bsModal && bsModal.hide();
+
+            var meta = data.meta || {};
+            var modeLabel = data.is_manual ? 'Manual' : 'Auto';
+            var manualVal = data.is_manual ? (val || (data.flag === 'not_payable' ? 'not_payable' : '')) : '';
+
+            // Instant in-place badge update (avoids a slow full-page reload)
+            document.querySelectorAll('[data-change-flag][data-cust-id="' + cid + '"]').forEach(function (el) {
+                el.dataset.manualFlag = manualVal;
+                if (meta.soft_class) {
+                    el.className = el.className
+                        .replace(/\bbadge-soft--(success|warning|danger|blue|muted|violet)\b/g, '')
+                        .trim() + ' ' + meta.soft_class;
+                }
+                if (meta.short) {
+                    el.textContent = meta.short;
+                }
+                if (meta.label) {
+                    el.title = 'Trust Flag: ' + meta.label + ' (' + modeLabel + ') — click to change';
+                }
+            });
+
             if (window.showToast) {
-                window.showToast('Updated flag to ' + (data.meta && data.meta.label ? data.meta.label : 'Auto') + '.', 'success');
+                window.showToast('Updated flag to ' + (meta.label ? meta.label : 'Auto') + '.', 'success');
             }
-            if (window.App) {
-                window.App.savePageState && window.App.savePageState();
-                window.App.navigate(window.location.href, { push: false });
-            } else {
-                window.location.reload();
+
+            var qp = new URLSearchParams(window.location.search);
+            if (qp.get('trust_flag') || qp.get('missing') || qp.get('status[]') === 'missing') {
+                if (window.App) {
+                    window.App.savePageState && window.App.savePageState();
+                    window.App.navigate(window.location.href, { push: false });
+                } else {
+                    window.location.reload();
+                }
             }
         })
         .catch(function () {

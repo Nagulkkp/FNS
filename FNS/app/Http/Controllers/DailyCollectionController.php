@@ -6,6 +6,7 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Ledger;
 use App\Models\Transaction;
+use App\Services\CustomerCollectabilityService;
 use App\Services\CustomerRatingService;
 use App\Services\LedgerService;
 use App\Services\LegacyLoanMigrationService;
@@ -24,6 +25,7 @@ class DailyCollectionController extends Controller
     public function __construct(
         private LoanService $loanService,
         private CustomerRatingService $ratingService,
+        private CustomerCollectabilityService $collectabilityService,
         private TransactionService $transactionService,
         private LegacyLoanMigrationService $loanMigrationService,
         private LedgerService $ledgerService,
@@ -117,6 +119,17 @@ class DailyCollectionController extends Controller
         };
 
         $ratings = $this->ratingService->byIds($loans->pluck('customer_id')->unique()->filter()->all());
+
+        // Cached collectability/trust flags for inline popup editing on /collections.
+        $uniqueCustomers = $loans->pluck('customer')->filter()->unique('id')->values();
+        $sortedCustIds   = $uniqueCustomers->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $collectability  = empty($sortedCustIds)
+            ? []
+            : AppCache::remember(
+                'collections:collectability:' . md5(implode(',', $sortedCustIds)),
+                120,
+                fn () => $this->collectabilityService->classifyMany($uniqueCustomers, $ratings)
+            );
 
         // Rating-band filter (computed, so applied in PHP).
         if (! empty($selectedRatings)) {
@@ -213,7 +226,7 @@ class DailyCollectionController extends Controller
 
         if ($request->ajax() || $request->expectsJson()) {
             return response()->json([
-                'tbody'       => view('collections._tbody', compact('grouped', 'ratings', 'nextDue', 'todayCollections', 'todayDisbursals', 'disbursalTxnIds'))->render(),
+                'tbody'       => view('collections._tbody', compact('grouped', 'ratings', 'collectability', 'nextDue', 'todayCollections', 'todayDisbursals', 'disbursalTxnIds'))->render(),
                 'grandTotals' => [
                     'today_collected' => money($grandTotals['today_collected']),
                     'paid'            => money($grandTotals['paid']),
@@ -241,7 +254,7 @@ class DailyCollectionController extends Controller
         $pendingLoanMigrationCount = AppCache::remember('collections:pending_mig', 120, fn () => $this->loanMigrationService->pendingCustomerCount());
 
         return view('collections.index', compact(
-            'grouped', 'ratings', 'nextDue', 'summary', 'areas', 'grandTotals',
+            'grouped', 'ratings', 'collectability', 'nextDue', 'summary', 'areas', 'grandTotals',
             'selectedAreaIds', 'selectedStatuses', 'selectedTypes', 'selectedRatings',
             'hasNameSearch', 'todayCollections', 'todayDisbursals', 'disbursalTxnIds',
             'missingFilter', 'pendingLoanMigrationCount'
@@ -271,12 +284,17 @@ class DailyCollectionController extends Controller
 
         $rating = $this->ratingService->for($loan->customer);
 
-        $todayQuery = Transaction::where('ledger_id', $loan->id)
+        $todayStr    = today()->toDateString();
+        $tomorrowStr = today()->addDay()->toDateString();
+        $todayAgg = Transaction::where('ledger_id', $loan->id)
             ->where('is_active', true)
             ->where('transaction_type', 'payment')
-            ->whereDate('transaction_date', today());
-        $todayCount  = (int) (clone $todayQuery)->count();
-        $todayAmount = (float) (clone $todayQuery)->sum('amount');
+            ->where('transaction_date', '>=', $todayStr)
+            ->where('transaction_date', '<', $tomorrowStr)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount), 0) as amt')
+            ->first();
+        $todayCount  = (int) ($todayAgg->cnt ?? 0);
+        $todayAmount = (float) ($todayAgg->amt ?? 0);
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
@@ -317,10 +335,13 @@ class DailyCollectionController extends Controller
     {
         abort_unless($loan->is_loan, 404);
 
+        $todayStr    = today()->toDateString();
+        $tomorrowStr = today()->addDay()->toDateString();
         $entries = Transaction::where('ledger_id', $loan->id)
             ->where('is_active', true)
             ->where('transaction_type', 'payment')
-            ->whereDate('transaction_date', today())
+            ->where('transaction_date', '>=', $todayStr)
+            ->where('transaction_date', '<', $tomorrowStr)
             ->orderBy('id')
             ->get(['id', 'amount', 'transaction_no', 'transaction_date', 'payment_method', 'collected_at', 'created_at']);
 
@@ -399,10 +420,15 @@ class DailyCollectionController extends Controller
     {
         $rating = $this->ratingService->for($loan->customer);
 
-        $todayQuery = Transaction::where('ledger_id', $loan->id)
+        $todayStr    = today()->toDateString();
+        $tomorrowStr = today()->addDay()->toDateString();
+        $todayAgg = Transaction::where('ledger_id', $loan->id)
             ->where('is_active', true)
             ->where('transaction_type', 'payment')
-            ->whereDate('transaction_date', today());
+            ->where('transaction_date', '>=', $todayStr)
+            ->where('transaction_date', '<', $tomorrowStr)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount), 0) as amt')
+            ->first();
 
         return response()->json([
             'ok'     => true,
@@ -423,8 +449,8 @@ class DailyCollectionController extends Controller
                 'stars'   => $rating['stars'],
             ],
             'today' => [
-                'count'  => (int) (clone $todayQuery)->count(),
-                'amount' => (float) (clone $todayQuery)->sum('amount'),
+                'count'  => (int) ($todayAgg->cnt ?? 0),
+                'amount' => (float) ($todayAgg->amt ?? 0),
             ],
         ]);
     }

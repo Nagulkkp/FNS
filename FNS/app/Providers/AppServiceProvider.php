@@ -13,7 +13,9 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Support\AppCache;
 use App\Support\SheetContext;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -80,12 +82,14 @@ class AppServiceProvider extends ServiceProvider
 
         Setting::saved(fn () => Setting::applyTimezone());
 
+        Event::listen(TransactionRolledBack::class, fn () => AppCache::rollbackPendingBump());
+
         Sheet::saved(function () {
-            SheetContext::reset();
+            SheetContext::reset(true);
             AppCache::bump();
         });
         Sheet::deleted(function () {
-            SheetContext::reset();
+            SheetContext::reset(true);
             AppCache::bump();
         });
     }

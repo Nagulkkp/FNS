@@ -73,7 +73,7 @@ class TransactionService
                 }
             }
 
-            $this->ledgerService->recalculate($ledger->fresh());
+            $this->ledgerService->recalculate($ledger);
 
             return $transaction;
         });
@@ -118,7 +118,7 @@ class TransactionService
                 $this->syncLoanStatusWithCredits($ledger);
             }
 
-            $this->ledgerService->recalculate($ledger->fresh());
+            $this->ledgerService->recalculate($ledger);
 
             return $transaction;
         });
@@ -138,7 +138,7 @@ class TransactionService
                 $this->syncLoanStatusWithCredits($ledger);
             }
 
-            $this->ledgerService->recalculate($ledger->fresh());
+            $this->ledgerService->recalculate($ledger);
 
             return $transaction;
         });
@@ -175,7 +175,7 @@ class TransactionService
                 }
             }
 
-            $this->ledgerService->recalculate($ledger->fresh());
+            $this->ledgerService->recalculate($ledger);
         });
     }
 

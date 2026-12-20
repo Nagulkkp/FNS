@@ -818,14 +818,64 @@
         updateDisplay();
     });
 
-    // ── Area collapse / expand ────────────────────────────────────
-    function setAreaCollapsed(groupId, collapse) {
+    // ── Area collapse / expand (persisted per sheet + date in localStorage) ──
+    var collSheetId = @json(\App\Support\SheetContext::activeId());
+    var collTodayKey = @json(today()->toDateString());
+    var COLLAPSED_STORE_KEY = 'fns:collCollapsed:s' + collSheetId + ':' + collTodayKey;
+
+    function readCollapsedAreaKeys() {
+        try {
+            var raw = localStorage.getItem(COLLAPSED_STORE_KEY);
+            var arr = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch (_) {
+            return new Set();
+        }
+    }
+
+    function writeCollapsedAreaKeys(set) {
+        try {
+            localStorage.setItem(COLLAPSED_STORE_KEY, JSON.stringify(Array.from(set)));
+        } catch (_) {}
+    }
+
+    function setAreaCollapsed(groupId, collapse, persist) {
         var areaRow = document.querySelector('[data-area-toggle="' + groupId + '"]');
         var chevron = areaRow && areaRow.querySelector('.area-chevron');
+        var areaKey = areaRow ? (areaRow.dataset.areaKey || '') : '';
         document.querySelectorAll('[data-area-group="' + groupId + '"]').forEach(function (r) {
             r.classList.toggle('area-row-hidden', collapse);
         });
         if (chevron) chevron.classList.toggle('is-collapsed', collapse);
+
+        if (persist !== false && areaKey) {
+            var set = readCollapsedAreaKeys();
+            if (collapse) set.add(areaKey);
+            else set.delete(areaKey);
+            writeCollapsedAreaKeys(set);
+        }
+    }
+
+    function hasActiveTextSearch() {
+        if (!filterForm) return false;
+        var names = ['customer', 'mobile', 'txn_no'];
+        for (var i = 0; i < names.length; i++) {
+            var inp = filterForm.querySelector('[name="' + names[i] + '"]');
+            if (inp && String(inp.value || '').trim() !== '') return true;
+        }
+        return false;
+    }
+
+    function applySavedCollapsedAreas() {
+        if (hasActiveTextSearch()) return;
+        var set = readCollapsedAreaKeys();
+        if (!set.size) return;
+        document.querySelectorAll('.collection-area-toggle').forEach(function (areaRow) {
+            var key = areaRow.dataset.areaKey || '';
+            if (key && set.has(key)) {
+                setAreaCollapsed(areaRow.dataset.areaToggle, true, false);
+            }
+        });
     }
 
     function initAreaToggles() {
@@ -835,7 +885,7 @@
                 var groupId = areaRow.dataset.areaToggle;
                 var chevron = areaRow.querySelector('.area-chevron');
                 var isCollapsed = chevron && chevron.classList.contains('is-collapsed');
-                setAreaCollapsed(groupId, !isCollapsed);
+                setAreaCollapsed(groupId, !isCollapsed, true);
                 updateCounts();
             });
         });
@@ -844,15 +894,19 @@
 
     document.getElementById('expandAllBtn') && document.getElementById('expandAllBtn').addEventListener('click', function () {
         document.querySelectorAll('[data-area-toggle]').forEach(function (r) {
-            setAreaCollapsed(r.dataset.areaToggle, false);
+            setAreaCollapsed(r.dataset.areaToggle, false, false);
         });
+        writeCollapsedAreaKeys(new Set());
         updateCounts();
     });
 
     document.getElementById('collapseAllBtn') && document.getElementById('collapseAllBtn').addEventListener('click', function () {
+        var allKeys = new Set();
         document.querySelectorAll('[data-area-toggle]').forEach(function (r) {
-            setAreaCollapsed(r.dataset.areaToggle, true);
+            setAreaCollapsed(r.dataset.areaToggle, true, false);
+            if (r.dataset.areaKey) allKeys.add(r.dataset.areaKey);
         });
+        writeCollapsedAreaKeys(allKeys);
         updateCounts();
     });
 
@@ -1067,6 +1121,9 @@
                 .then(function (r) { return r.ok ? r.json() : Promise.reject(r); })
                 .then(function (data) {
                     var row = document.getElementById('loan-row-' + data.loan.id);
+                    if (row && typeof window.__fnsSaveListState === 'function') {
+                        window.__fnsSaveListState(row);
+                    }
 
                     row.querySelector('[data-paid]').textContent = money(data.loan.paid);
 
@@ -1203,6 +1260,7 @@
 
             // Re-init dynamic behaviors for new rows
             initAreaToggles();
+            applySavedCollapsedAreas();
             initCollectForms();
             syncRowDatesFromGlobal(false);
             updateCounts();
@@ -1564,6 +1622,8 @@
                 var row = triggerEl && triggerEl.closest ? triggerEl.closest('tr[data-loan]') : null;
                 var lid = (row && row.dataset.loan) || (triggerEl && triggerEl.dataset && triggerEl.dataset.loanId) || lastCollLoanId || '';
                 var cid = (row && row.dataset.customer) || (triggerEl && triggerEl.dataset && triggerEl.dataset.custId) || lastCollCustId || '';
+                if (lid) lastCollLoanId = String(lid);
+                if (cid) lastCollCustId = String(cid);
                 var wrap = document.querySelector('.collection-scroll-wrap');
                 sessionStorage.setItem('fns:collState:' + (location.pathname + location.search), JSON.stringify({
                     loanId: String(lid),
@@ -1575,6 +1635,10 @@
         }
 
         function restoreCollectionListState() {
+            // Always restore collapsed areas FIRST so scrollTop and row positions match!
+            applySavedCollapsedAreas();
+            updateCounts();
+
             var saved = null;
             try {
                 var raw = sessionStorage.getItem('fns:collState:' + (location.pathname + location.search));
@@ -1582,15 +1646,18 @@
             } catch (_) {}
             if (!saved) return false;
 
+            if (saved.loanId) lastCollLoanId = String(saved.loanId);
+            if (saved.customerId) lastCollCustId = String(saved.customerId);
+
             var targetRow = saved.loanId
                 ? document.getElementById('loan-row-' + saved.loanId)
                 : (saved.customerId ? document.querySelector('tr[data-customer="' + saved.customerId + '"]') : null);
 
             if (targetRow) {
                 var areaGrp = targetRow.dataset.areaGroup;
-                if (areaGrp && targetRow.classList.contains('area-row-hidden')) {
-                    var toggleRow = document.querySelector('.collection-area-toggle[data-area-toggle="' + areaGrp + '"]');
-                    toggleRow && toggleRow.click();
+                if (areaGrp && targetRow.classList.contains('area-row-hidden') && !(saved.scrollTop > 0)) {
+                    setAreaCollapsed(areaGrp, false, false);
+                    updateCounts();
                 }
             }
 
@@ -1601,15 +1668,30 @@
             if (typeof saved.windowScrollY === 'number' && saved.windowScrollY > 0) {
                 window.scrollTo(0, saved.windowScrollY);
             }
-            if (targetRow) {
+            if (targetRow && !targetRow.classList.contains('area-row-hidden')) {
                 if (!(saved.scrollTop > 0) && !(saved.windowScrollY > 0)) {
                     targetRow.scrollIntoView({ block: 'center' });
                 }
                 targetRow.classList.add('coll-row-highlight');
                 setTimeout(function () { targetRow.classList.remove('coll-row-highlight'); }, 2200);
             }
-            return Boolean(saved.scrollTop > 0 || saved.windowScrollY > 0 || targetRow);
+            return Boolean((saved.scrollTop && saved.scrollTop > 0) || (saved.windowScrollY && saved.windowScrollY > 0) || targetRow);
         }
+
+        // Persist scroll position smoothly while scrolling & before leaving / submitting menu actions
+        var scrollSaveTimer = null;
+        var collWrapEl = document.querySelector('.collection-scroll-wrap');
+        collWrapEl && collWrapEl.addEventListener('scroll', function () {
+            clearTimeout(scrollSaveTimer);
+            scrollSaveTimer = setTimeout(function () { saveCollectionListState(null); }, 150);
+        }, { passive: true });
+        window.addEventListener('pagehide', function () { saveCollectionListState(null); });
+        menu.addEventListener('click', function () { saveCollectionListState(null); }, true);
+        menu.addEventListener('submit', function () { saveCollectionListState(null); }, true);
+        collTbody && collTbody.addEventListener('click', function (e) {
+            var trig = e.target.closest('a[href], [data-change-area], [data-change-flag], .collect-input');
+            if (trig) saveCollectionListState(trig);
+        }, true);
 
         window.__fnsSaveListState = saveCollectionListState;
         window.__fnsRestoreListState = restoreCollectionListState;
