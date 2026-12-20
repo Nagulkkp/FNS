@@ -473,74 +473,78 @@
                                     $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
                                     $entryBal  = $entryBalanceMap[$txn->id] ?? null;
                                 @endphp
-                                <div class="khata-item bg-white">
-                                    @include('components.party-avatar', ['party' => $party, 'bg' => $avatarBg, 'size' => 'sm'])
-                                    <div class="flex-grow-1 min-w-0">
-                                        <div class="d-flex align-items-center gap-1 flex-wrap">
-                                            @if($area)
-                                                <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
-                                            @endif
-                                            @if($txn->ledger?->customer_id)
-                                                <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                                            @elseif($txn->ledger?->supplier_id)
-                                                <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
-                                            @else
-                                                <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
-                                            @endif
-                                        </div>
-                                        <div class="mt-1 d-flex align-items-center gap-2 flex-wrap tabular-nums" style="font-size:.72rem;color:#64748b">
-                                            <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
-                                            <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.58rem;padding:.1rem .35rem"><i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}</span>
-                                            <span>{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))?->format('h:i A') }}</span>
-                                            @if($txn->ledger?->is_loan)
-                                                @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
-                                                <span>· <span class="text-muted">bal</span> <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
-                                            @endif
-                                        </div>
-                                        @if($txn->note)
-                                            <div class="small text-muted text-truncate mt-1" style="font-size:.7rem">{{ $txn->note }}</div>
-                                        @endif
-                                        <div class="mt-1"><x-location-cell :txn="$txn" mode="collection" compact /></div>
-                                        @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
-                                            <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
-                                                @if((float)($txn->ledger->principal_amount ?? 0) > 0)
-                                                    <span class="badge-soft badge-soft--muted">Prin {{ money($txn->ledger->principal_amount) }}</span>
+                                <div class="khata-item bg-white flex-column align-items-stretch gap-1">
+                                    <div class="d-flex align-items-start gap-2 w-100">
+                                        @include('components.party-avatar', ['party' => $party, 'bg' => $avatarBg, 'size' => 'sm'])
+                                        <div class="flex-grow-1 min-w-0">
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                @if($area)
+                                                    <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                                                 @endif
-                                                @if((float)($txn->ledger->discount_amount ?? 0) > 0)
-                                                    <span class="badge-soft badge-soft--warning">Disc {{ money($txn->ledger->discount_amount) }}</span>
-                                                @endif
-                                                @if((float)($txn->ledger->referral_bonus ?? 0) > 0)
-                                                    <span class="badge-soft badge-soft--blue">Ref {{ money($txn->ledger->referral_bonus) }}@if($txn->ledger->referrerCustomer) → {{ party_name($txn->ledger->referrerCustomer) }}@endif</span>
+                                                @if($txn->ledger?->customer_id)
+                                                    <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                                @elseif($txn->ledger?->supplier_id)
+                                                    <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                                @else
+                                                    <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
                                                 @endif
                                             </div>
-                                        @endif
-                                        <div class="tabular-nums" style="font-size:.7rem;color:#9ca3af">{{ $txn->transaction_no }}</div>
+                                            <div class="d-flex align-items-center gap-1 flex-wrap tabular-nums" style="font-size:.7rem;color:#64748b">
+                                                <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
+                                                <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.56rem;padding:.06rem .3rem"><i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}</span>
+                                                <span>{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))?->format('h:i A') }}</span>
+                                                <span class="text-muted">· {{ $txn->transaction_no }}</span>
+                                            </div>
+                                            @if($txn->note)
+                                                <div class="small text-muted text-truncate" style="font-size:.69rem">{{ $txn->note }}</div>
+                                            @endif
+                                        </div>
+                                        <div class="text-end flex-shrink-0">
+                                            <div class="fw-bold tabular-nums" style="font-size:.88rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
+                                                {{ money($txn->amount) }}
+                                            </div>
+                                            <div style="font-size:.58rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
+                                                {{ $isGiven ? 'Given' : 'Collected' }}
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="text-end flex-shrink-0">
-                                        <div class="fw-semibold" style="font-size:.8rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
-                                            {{ money($txn->amount) }}
+                                    <div class="mob-card-footer">
+                                        <div class="mob-card-meta">
+                                            <x-txn-signal :txn="$txn" :entry-balance="$entryBal" />
+                                            @if($txn->ledger?->is_loan)
+                                                @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
+                                                <span class="tabular-nums" style="font-size:.68rem;color:#64748b">bal <span class="fw-semibold {{ $entryLoanBal <= 0.009 ? 'text-success' : 'text-danger' }}">{{ money($entryLoanBal) }}</span></span>
+                                            @endif
+                                            <x-location-cell :txn="$txn" mode="collection" compact />
+                                            @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
+                                                @if((float)($txn->ledger->principal_amount ?? 0) > 0)
+                                                    <span class="badge-soft badge-soft--muted" style="font-size:.58rem">Prin {{ money($txn->ledger->principal_amount) }}</span>
+                                                @endif
+                                                @if((float)($txn->ledger->discount_amount ?? 0) > 0)
+                                                    <span class="badge-soft badge-soft--warning" style="font-size:.58rem">Disc {{ money($txn->ledger->discount_amount) }}</span>
+                                                @endif
+                                                @if((float)($txn->ledger->referral_bonus ?? 0) > 0)
+                                                    <span class="badge-soft badge-soft--blue" style="font-size:.58rem">Ref {{ money($txn->ledger->referral_bonus) }}@if($txn->ledger->referrerCustomer) → {{ party_name($txn->ledger->referrerCustomer) }}@endif</span>
+                                                @endif
+                                            @endif
                                         </div>
-                                        <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
-                                            {{ $isGiven ? 'Given' : 'Collected' }}
-                                        </div>
-                                        <x-txn-signal :txn="$txn" :entry-balance="$entryBal" class="mt-1" />
-                                        <div class="d-flex gap-1 mt-2 justify-content-end">
-                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => request()->fullUrl()]) }}" class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
-                                                <x-lucide name="pencil" size="16" />
+                                        <div class="mob-card-actions">
+                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => request()->fullUrl()]) }}" class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--blue" title="Edit">
+                                                <x-lucide name="pencil" size="13" />
                                             </a>
                                             <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
                                                   onsubmit="return confirm('Mark this transaction inactive? It will be excluded from balances.')">
                                                 @csrf @method('PATCH')
-                                                <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
-                                                    <x-lucide name="pause" size="16" />
+                                                <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--amber" title="Mark inactive">
+                                                    <x-lucide name="pause" size="13" />
                                                 </button>
                                             </form>
                                             <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
                                                   onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
                                                 @csrf @method('DELETE')
                                                 <input type="hidden" name="redirect_to" value="{{ request()->fullUrl() }}">
-                                                <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
-                                                    <x-lucide name="trash-2" size="16" />
+                                                <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--red" title="Delete">
+                                                    <x-lucide name="trash-2" size="13" />
                                                 </button>
                                             </form>
                                         </div>

@@ -322,18 +322,18 @@
                     {{ strtoupper(substr(party_name($customer), 0, 1)) }}
                 </span>
                 <div class="flex-grow-1 min-w-0">
-                    <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
                         <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($customer) }}</span>
                         @if($customer->area)
-                            <span class="area-badge" style="font-size:.6rem;padding:.1rem .35rem" title="{{ $customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code }}">{{ $customer->area->code }}</span>
+                            <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem" title="{{ $customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code }}">{{ $customer->area->code }}</span>
                         @endif
                         @if($customer->has_missing_amount)
-                            <span class="badge bg-warning text-dark" style="font-size:.62rem"><i class="bi bi-exclamation-triangle-fill"></i> Nill</span>
+                            <span class="badge bg-warning text-dark" style="font-size:.58rem"><i class="bi bi-exclamation-triangle-fill"></i> Nill</span>
                         @endif
                         @if($colMeta)
                             <span role="button" tabindex="0"
                                   class="{{ $colMeta['soft_class'] }}"
-                                  style="font-size:.6rem;padding:.1rem .38rem;cursor:pointer"
+                                  style="font-size:.58rem;padding:.08rem .34rem;cursor:pointer"
                                   data-change-flag
                                   data-cust-id="{{ $customer->id }}"
                                   data-cust-name="{{ party_name($customer) }}"
@@ -341,19 +341,19 @@
                                   title="{{ !empty($col['profitable_trusted']) ? 'Collected exceeds total cash out (Net Profit > 0) · ' : '' }}Click to update Trust Flag">{{ $colMeta['short'] }}@if(!empty($col['profitable_trusted'])) · Extra Collected @endif</span>
                         @endif
                     </div>
-                    <div class="small text-muted d-flex align-items-center gap-2 flex-wrap" style="font-size:.72rem">
-                        <span>{{ $customer->phone }}</span>
+                    <div class="small text-muted d-flex align-items-center gap-1 flex-wrap mt-1" style="font-size:.71rem">
+                        @if($customer->phone)<span>{{ $customer->phone }}</span>@endif
                         @if(($col['days_unpaid'] ?? null) !== null)
                             <span class="{{ $col['days_unpaid'] >= 90 ? 'text-danger fw-semibold' : '' }}">Unpaid {{ $col['days_unpaid'] }}d</span>
                         @endif
                         @if($r && ($r['rated'] ?? false))
                             <x-rating-stars :rating="$r" :show-popover="false" :show-percent="true" bare />
                         @endif
+                        <x-location-cell :customer="$customer" mode="customer" compact />
                     </div>
                     @if($customer->referred_by)
-                        <div class="small text-muted" style="font-size:.72rem"><i class="bi bi-person-check text-success"></i> {{ $customer->referred_by }}</div>
+                        <div class="small text-muted" style="font-size:.7rem"><i class="bi bi-person-check text-success"></i> {{ $customer->referred_by }}</div>
                     @endif
-                    <div class="mt-1"><x-location-cell :customer="$customer" mode="customer" compact /></div>
                     @if((float)($customer->total_discount ?? 0) > 0 || (float)($customer->total_referral_bonus ?? 0) > 0 || (float)($customer->referral_earned ?? 0) > 0)
                         <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.66rem">
                             @if((float)($customer->total_discount ?? 0) > 0)

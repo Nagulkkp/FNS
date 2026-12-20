@@ -40,24 +40,34 @@
     }
 @endphp
 @if($url)
-    <div class="d-flex flex-column gap-1">
+    @if($compact)
         <a href="{{ $url }}" target="_blank" rel="external noopener" data-no-pjax
            onclick="event.stopPropagation()"
-           class="badge text-decoration-none d-inline-flex align-items-center gap-1 align-self-start"
-           style="font-size:.6rem;padding:.18rem .42rem;{{ $badgeStyle }}"
+           class="badge text-decoration-none d-inline-flex align-items-center gap-1"
+           style="font-size:.6rem;padding:.18rem .42rem;line-height:1.25;{{ $badgeStyle }}"
            title="Open {{ $label }} in Google Maps ({{ $coords }})">
             <i class="bi bi-geo-alt-fill"></i> {{ $label }}
         </a>
-        @if(!$compact && $addressLine)
-            <div class="small text-muted text-truncate" style="max-width:160px;font-size:.67rem" title="{{ $addressLine }}">{{ $addressLine }}</div>
-        @endif
-        @if(!$compact && $coords)
-            <div class="text-muted tabular-nums" style="font-size:.62rem">{{ $coords }}</div>
-        @endif
-    </div>
+    @else
+        <div class="d-flex flex-column gap-1">
+            <a href="{{ $url }}" target="_blank" rel="external noopener" data-no-pjax
+               onclick="event.stopPropagation()"
+               class="badge text-decoration-none d-inline-flex align-items-center gap-1 align-self-start"
+               style="font-size:.6rem;padding:.18rem .42rem;{{ $badgeStyle }}"
+               title="Open {{ $label }} in Google Maps ({{ $coords }})">
+                <i class="bi bi-geo-alt-fill"></i> {{ $label }}
+            </a>
+            @if($addressLine)
+                <div class="small text-muted text-truncate" style="max-width:160px;font-size:.67rem" title="{{ $addressLine }}">{{ $addressLine }}</div>
+            @endif
+            @if($coords)
+                <div class="text-muted tabular-nums" style="font-size:.62rem">{{ $coords }}</div>
+            @endif
+        </div>
+    @endif
 @elseif(!$compact && $addressLine)
     <div class="small text-muted text-truncate" style="max-width:160px;font-size:.67rem" title="{{ $addressLine }}">{{ $addressLine }}</div>
     <span class="text-muted" style="font-size:.6rem">No GPS</span>
-@else
+@elseif(!$compact)
     <span class="small text-muted">—</span>
 @endif

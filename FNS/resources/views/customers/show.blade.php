@@ -563,28 +563,24 @@
                                     <div class="passbook-entry {{ $entryMod }} txn-row" data-loan-id="{{ $txn->ledger_id }}" @if($hideOnInit) style="display:none" @endif>
                                         <div class="d-flex align-items-start justify-content-between gap-2">
                                             <div class="flex-grow-1 min-w-0">
-                                                <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
-                                                    <span class="badge-soft {{ $typePillCls }}">{{ $typeLabel }}</span>
-                                                    <span class="badge-soft badge-soft--muted text-uppercase">{{ $txn->payment_method }}</span>
-                                                    <span class="small text-muted tabular-nums">{{ $txn->transaction_no }}</span>
+                                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                    <span class="badge-soft {{ $typePillCls }}" style="font-size:.62rem;padding:.14rem .42rem">{{ $typeLabel }}</span>
+                                                    <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.6rem;padding:.12rem .36rem">{{ $txn->payment_method }}</span>
+                                                    <span class="text-muted tabular-nums" style="font-size:.7rem">{{ $txn->transaction_no }}</span>
                                                 </div>
-                                                <div class="small text-muted tabular-nums">
+                                                <div class="text-muted tabular-nums mt-1" style="font-size:.73rem;line-height:1.3">
                                                     {{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))->format('h:i A') }}
                                                 </div>
-                                                @if($txn->transaction_type === 'payment' && $txn->punctuality)
-                                                    <div class="mt-1"><x-punctuality-badge :punctuality="$txn->punctuality" /></div>
-                                                @endif
                                                 @if($txn->note)
-                                                    <div class="small text-dark mt-1">{{ $txn->note }}</div>
+                                                    <div class="small text-dark text-truncate mt-1" style="font-size:.72rem" title="{{ $txn->note }}">{{ $txn->note }}</div>
                                                 @endif
-                                                <div class="mt-1"><x-location-cell :txn="$txn" :customer="$customer" mode="collection" compact /></div>
                                             </div>
                                             <div class="text-end flex-shrink-0">
-                                                <div class="fw-bold fs-6 tabular-nums {{ $amtCls }}">
+                                                <div class="fw-bold tabular-nums {{ $amtCls }}" style="font-size:.96rem;line-height:1.25">
                                                     {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
                                                 </div>
                                                 <div class="text-muted tabular-nums running-bal-cell"
-                                                     style="font-size:.7rem;"
+                                                     style="font-size:.68rem;line-height:1.3"
                                                      data-bal-prefix="Bal: "
                                                      data-bal-all="{{ money($allBal) }}"
                                                      data-bal-ledger="{{ money($ledgerBal) }}"
@@ -594,27 +590,35 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="d-flex align-items-center justify-content-end gap-1 mt-2 pt-2 border-top border-light">
-                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => $profileSelfUrl]) }}"
-                                               class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
-                                                <x-lucide name="pencil" size="14" />
-                                            </a>
-                                            <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
-                                                @csrf @method('PATCH')
-                                                <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
-                                                <button class="btn-pill btn-pill--icon btn-pill--amber" title="Mark inactive">
-                                                    <x-lucide name="pause" size="14" />
-                                                </button>
-                                            </form>
-                                            <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
-                                                  onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
-                                                @csrf @method('DELETE')
-                                                <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
-                                                <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
-                                                    <x-lucide name="trash-2" size="14" />
-                                                </button>
-                                            </form>
+                                        <div class="mob-card-footer">
+                                            <div class="mob-card-meta">
+                                                @if($txn->transaction_type === 'payment' && $txn->punctuality)
+                                                    <x-punctuality-badge :punctuality="$txn->punctuality" />
+                                                @endif
+                                                <x-location-cell :txn="$txn" :customer="$customer" mode="collection" compact />
+                                            </div>
+                                            <div class="mob-card-actions">
+                                                <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => $profileSelfUrl]) }}"
+                                                   class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--blue" title="Edit">
+                                                    <x-lucide name="pencil" size="13" />
+                                                </a>
+                                                <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" class="d-inline"
+                                                      onsubmit="return confirm('Mark {{ $txn->transaction_no }} inactive? It will be excluded from balances.')">
+                                                    @csrf @method('PATCH')
+                                                    <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
+                                                    <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--amber" title="Mark inactive">
+                                                        <x-lucide name="pause" size="13" />
+                                                    </button>
+                                                </form>
+                                                <form action="{{ route('transactions.destroy', $txn) }}" method="POST" class="d-inline"
+                                                      onsubmit="return confirm('Delete {{ $txn->transaction_no }} ({{ money($txn->amount) }})? Cannot be undone.')">
+                                                    @csrf @method('DELETE')
+                                                    <input type="hidden" name="redirect_to" value="{{ $profileSelfUrl }}">
+                                                    <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--red" title="Delete">
+                                                        <x-lucide name="trash-2" size="13" />
+                                                    </button>
+                                                </form>
+                                            </div>
                                         </div>
                                     </div>
                                 @empty

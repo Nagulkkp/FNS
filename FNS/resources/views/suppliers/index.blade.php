@@ -62,7 +62,7 @@
         <div class="customer-card-list bg-white rounded-3 overflow-hidden" style="box-shadow:0 1px 3px rgba(0,0,0,.06)">
             @forelse($suppliers as $supplier)
                 <a href="{{ route('suppliers.show', $supplier) }}"
-                   class="d-flex align-items-center gap-3 px-3 py-3 text-decoration-none border-bottom customer-card-item">
+                   class="d-flex align-items-center gap-2 px-3 py-2 text-decoration-none border-bottom customer-card-item">
                     <span class="avatar flex-shrink-0">{{ strtoupper(substr(party_name($supplier),0,1)) }}</span>
                     <div class="flex-grow-1 min-w-0">
                         <div class="fw-semibold text-dark text-truncate">{{ party_name($supplier) }}</div>

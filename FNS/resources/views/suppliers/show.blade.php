@@ -123,24 +123,27 @@
                         <div class="d-lg-none">
                             <div class="customer-card-list rounded-2 overflow-hidden border">
                                 @forelse($transactions as $txn)
-                                    <div @class(['d-flex align-items-start gap-3 px-3 py-3 border-bottom customer-card-item', 'bg-white' => $txn->is_active, 'table-warning-subtle' => ! $txn->is_active])>
-                                        <div class="flex-grow-1 min-w-0">
-                                            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                                <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span>
-                                                <span class="small text-muted">{{ $txn->transaction_no }}</span>
-                                                @unless($txn->is_active)
-                                                    <span class="badge-soft badge-soft--muted" style="font-size:.6rem">Inactive</span>
-                                                @endunless
+                                    <div @class(['px-3 py-2 border-bottom customer-card-item', 'bg-white' => $txn->is_active, 'table-warning-subtle' => ! $txn->is_active])>
+                                        <div class="d-flex align-items-start justify-content-between gap-2">
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                    <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}" style="font-size:.62rem">{{ ucfirst($txn->transaction_type) }}</span>
+                                                    <span class="text-muted tabular-nums" style="font-size:.72rem">{{ $txn->transaction_no }}</span>
+                                                    @unless($txn->is_active)
+                                                        <span class="badge-soft badge-soft--muted" style="font-size:.58rem">Inactive</span>
+                                                    @endunless
+                                                </div>
+                                                <div class="text-muted tabular-nums" style="font-size:.72rem">{{ $txn->transaction_date->format('d M Y') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span></div>
+                                                @if($txn->note)
+                                                    <div class="small text-muted text-truncate" style="font-size:.7rem">{{ $txn->note }}</div>
+                                                @endif
                                             </div>
-                                            <div class="small text-muted">{{ $txn->transaction_date->format('d M Y') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span></div>
-                                            @if($txn->note)
-                                                <div class="small text-truncate mt-1">{{ $txn->note }}</div>
-                                            @endif
+                                            <div class="fw-bold text-nowrap tabular-nums {{ $txn->transaction_type === 'credit' ? 'text-danger' : 'text-success' }}" style="font-size:.9rem">{{ money($txn->amount) }}</div>
                                         </div>
-                                        <div class="text-end flex-shrink-0">
-                                            <div class="fw-semibold text-nowrap">{{ money($txn->amount) }}</div>
-                                            <div class="mt-1">
-                                                @include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $backHere])
+                                        <div class="mob-card-footer">
+                                            <span class="mob-card-meta small text-muted">{{ $txn->transaction_type === 'credit' ? 'Supplier Return' : 'Received' }}</span>
+                                            <div class="mob-card-actions">
+                                                @include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $backHere, 'compact' => true])
                                             </div>
                                         </div>
                                     </div>

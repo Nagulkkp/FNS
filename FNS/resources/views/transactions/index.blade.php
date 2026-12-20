@@ -431,52 +431,52 @@
                         </div>
                     </div>
 
-                    {{-- Bottom Row: Date/Time/Txn + Loan Bal on left; Compact 3-button group on right --}}
-                    <div class="d-flex align-items-center justify-content-between gap-2 mt-2">
-                        <div class="min-w-0" style="font-size:.73rem;color:#6b7280">
+                    {{-- Bottom Row: Date/Time/Txn + Badges on left; Compact action icons on right --}}
+                    <div class="mob-card-footer">
+                        <div class="min-w-0 flex-grow-1" style="font-size:.71rem;color:#6b7280">
                             <div class="text-truncate tabular-nums">
-                                <span class="badge-soft badge-soft--muted text-uppercase me-1" style="font-size:.58rem;padding:.08rem .32rem">{{ strtoupper($txn->payment_method ?? 'cash') }}</span>
-                                {{ $txn->transaction_date->format('d M Y') }} &bull; {{ $timeStr }} &bull; {{ $txn->transaction_no }}
+                                <span class="badge-soft badge-soft--muted text-uppercase me-1" style="font-size:.56rem;padding:.06rem .3rem">{{ strtoupper($txn->payment_method ?? 'cash') }}</span>
+                                {{ $txn->transaction_date->format('d M Y') }} · {{ $timeStr }} · {{ $txn->transaction_no }}
                             </div>
                             @if($txn->note)
-                                <div class="text-truncate text-muted" style="font-size:.7rem">{{ $txn->note }}</div>
+                                <div class="text-truncate text-muted" style="font-size:.69rem">{{ $txn->note }}</div>
                             @endif
-                            <div class="mt-1"><x-location-cell :txn="$txn" mode="collection" compact /></div>
-                            @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
-                                <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
+                            <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                <x-location-cell :txn="$txn" mode="collection" compact />
+                                @if($txn->ledger?->is_loan)
+                                    @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
+                                    <span class="badge rounded-pill tabular-nums {{ $entryLoanBal <= 0.009 ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size:.6rem;padding:.15rem .42rem">
+                                        Bal: {{ money($entryLoanBal) }}
+                                    </span>
+                                @endif
+                                @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
                                     @if((float)($txn->ledger->principal_amount ?? 0) > 0)
-                                        <span class="badge-soft badge-soft--muted">Prin {{ money($txn->ledger->principal_amount) }}</span>
+                                        <span class="badge-soft badge-soft--muted" style="font-size:.58rem">Prin {{ money($txn->ledger->principal_amount) }}</span>
                                     @endif
                                     @if((float)($txn->ledger->discount_amount ?? 0) > 0)
-                                        <span class="badge-soft badge-soft--warning">Disc {{ money($txn->ledger->discount_amount) }}</span>
+                                        <span class="badge-soft badge-soft--warning" style="font-size:.58rem">Disc {{ money($txn->ledger->discount_amount) }}</span>
                                     @endif
                                     @if((float)($txn->ledger->referral_bonus ?? 0) > 0)
-                                        <span class="badge-soft badge-soft--blue">Ref {{ money($txn->ledger->referral_bonus) }}@if($txn->ledger->referrerCustomer) → {{ party_name($txn->ledger->referrerCustomer) }}@endif</span>
+                                        <span class="badge-soft badge-soft--blue" style="font-size:.58rem">Ref {{ money($txn->ledger->referral_bonus) }}@if($txn->ledger->referrerCustomer) → {{ party_name($txn->ledger->referrerCustomer) }}@endif</span>
                                     @endif
-                                </div>
-                            @endif
-                            @if($txn->ledger?->is_loan)
-                                @php $entryLoanBal = $entryBal ?? $txn->ledger->remaining; @endphp
-                                <span class="badge rounded-pill mt-1 tabular-nums {{ $entryLoanBal <= 0.009 ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}" style="font-size:.66rem">
-                                    Loan bal: {{ money($entryLoanBal) }}
-                                </span>
-                            @endif
+                                @endif
+                            </div>
                         </div>
-                        <div class="d-flex gap-1 flex-shrink-0">
-                            <a href="{{ route('transactions.edit', $txn) }}" class="btn-pill btn-pill--icon btn-pill--blue" title="Edit">
-                                <x-lucide name="pencil" size="16" />
+                        <div class="mob-card-actions">
+                            <a href="{{ route('transactions.edit', $txn) }}" class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--blue" title="Edit">
+                                <x-lucide name="pencil" size="13" />
                             </a>
                             @if($waText)
                                 <a href="https://wa.me/{{ $waPhone }}?text={{ $waText }}" target="_blank" rel="external noopener" data-no-pjax
-                                   class="btn-pill btn-pill--icon btn-pill--green" title="WhatsApp Receipt">
-                                    <x-lucide name="message-circle" size="16" />
+                                   class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--green" title="WhatsApp Receipt">
+                                    <x-lucide name="message-circle" size="13" />
                                 </a>
                             @endif
                             <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
                                   onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
                                 @csrf @method('DELETE')
-                                <button class="btn-pill btn-pill--icon btn-pill--red" title="Delete">
-                                    <x-lucide name="trash-2" size="16" />
+                                <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--red" title="Delete">
+                                    <x-lucide name="trash-2" size="13" />
                                 </button>
                             </form>
                         </div>

@@ -373,7 +373,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="cust-action-bar mt-2">
+                            <div class="cust-action-bar mt-1">
                                 @if($cStop['has_location'])
                                     <button type="button" class="btn-pill btn-pill--brand route-step-btn" style="height:26px;font-size:.7rem"
                                             data-cust-id="{{ $cStop['customer_id'] }}"
@@ -432,7 +432,7 @@
                 {{-- Mobile Card List (< 1024px) --}}
                 <div class="only-mobile-block khata-list-wrap border-0">
                     @forelse($report['timeline'] as $stop)
-                        <div class="p-3 border-bottom bg-white">
+                        <div class="px-3 py-2 border-bottom bg-white">
                             <div class="d-flex align-items-start justify-content-between gap-2">
                                 <div class="d-flex align-items-start gap-2 min-w-0">
                                     <span class="badge rounded-pill bg-success mt-1 flex-shrink-0">#{{ $stop['visit_order'] }}</span>
@@ -456,14 +456,14 @@
                                 </div>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 mt-1">
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <x-punctuality-badge :punctuality="$stop['punctuality']" />
                                     @if($stop['previous_time'])
-                                        <span class="small text-muted" style="font-size:.74rem">Prev: {{ $stop['previous_time'] }}</span>
+                                        <span class="small text-muted" style="font-size:.72rem">Prev: {{ $stop['previous_time'] }}</span>
                                     @endif
                                 </div>
-                                <div class="small text-muted"
+                                <div class="small text-muted" style="font-size:.72rem"
                                      @if($stop['mapped_leg_index'] !== null) data-leg-mobile-cell="{{ $stop['mapped_leg_index'] }}" @endif>
                                     @if(!$stop['has_location'])
                                         No GPS
@@ -475,7 +475,7 @@
                                 </div>
                             </div>
 
-                            <div class="cust-action-bar mt-2">
+                            <div class="cust-action-bar mt-1">
                                 @if($stop['has_location'])
                                     <button type="button" class="btn-pill btn-pill--brand route-zoom-btn"
                                             data-cust-id="{{ $stop['customer_id'] }}"

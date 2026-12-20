@@ -1275,19 +1275,49 @@
     .net-bal-pill--give    { background: #fff1f2; color: #e11d48; border-color: #fecdd3; }
     .net-bal-pill--settled { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
 
+    .passbook-timeline {
+        display: flex;
+        flex-direction: column;
+        gap: .5rem;
+    }
     .passbook-entry {
         position: relative;
         background: #fff;
         border: 1px solid #e2e8f0;
         border-left: 4px solid #cbd5e1;
-        border-radius: .85rem;
-        padding: .8rem .95rem;
+        border-radius: .75rem;
+        padding: .6rem .75rem;
         transition: border-color .15s, box-shadow .15s;
     }
     .passbook-entry:hover { box-shadow: var(--shadow-sm); border-color: #cbd5e1; }
     .passbook-entry--in  { border-left-color: #059669; }
     .passbook-entry--out { border-left-color: #e11d48; }
     .passbook-entry--adj { border-left-color: #d97706; }
+    .mob-card-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem;
+        margin-top: .35rem;
+        padding-top: .35rem;
+        border-top: 1px solid #f1f5f9;
+        flex-wrap: wrap;
+    }
+    .mob-card-meta {
+        display: flex;
+        align-items: center;
+        gap: .3rem;
+        flex-wrap: wrap;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    .mob-card-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: .3rem;
+        flex-shrink: 0;
+        margin-left: auto;
+    }
 
     /* ─── Floating Toast Notifications ────────────────────────── */
     .fns-toast-container {
@@ -1377,7 +1407,9 @@
         background: linear-gradient(90deg, #4f46e5, #059669);
     }
     @media (max-width: 767.98px) {
-        .btn-pill--icon { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+        .khata-item { padding: .55rem .75rem; gap: .55rem; }
+        .btn-pill--icon:not(.btn-pill--mob-sm) { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+        .btn-pill--mob-sm { width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important; padding: 0 !important; justify-content: center; }
     }
 
     /* ─── Dashboard Due Loans & Recent Transactions Rows ────────── */
