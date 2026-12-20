@@ -111,6 +111,29 @@ class Transaction extends Model
         return $ts instanceof Carbon ? $ts : Carbon::parse($ts);
     }
 
+    public function hasCollectionLocation(): bool
+    {
+        return $this->collector_lat !== null && $this->collector_lng !== null;
+    }
+
+    public function getCollectionLocationUrlAttribute(): ?string
+    {
+        if (! $this->hasCollectionLocation()) {
+            return null;
+        }
+
+        return 'https://www.google.com/maps/dir/?api=1&destination=' . $this->collector_lat . ',' . $this->collector_lng;
+    }
+
+    public function getCollectionLocationCoordsAttribute(): ?string
+    {
+        if (! $this->hasCollectionLocation()) {
+            return null;
+        }
+
+        return number_format((float) $this->collector_lat, 5) . ', ' . number_format((float) $this->collector_lng, 5);
+    }
+
     public function setPreviousCollection(?self $previous): void
     {
         $this->preloadedPreviousCollection = $previous;

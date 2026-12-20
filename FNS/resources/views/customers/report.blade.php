@@ -55,7 +55,7 @@
                 </a>
             </li>
             <li>
-                <a class="dropdown-item" href="{{ route('customers.report.export.pdf', request()->query()) }}">
+                <a class="dropdown-item" href="{{ route('customers.report.export.pdf', request()->query()) }}" target="_blank" rel="noopener" data-no-pjax>
                     <i class="bi bi-file-earmark-pdf me-2 text-danger"></i> PDF
                 </a>
             </li>
@@ -353,6 +353,7 @@
                     @if($customer->referred_by)
                         <div class="small text-muted" style="font-size:.72rem"><i class="bi bi-person-check text-success"></i> {{ $customer->referred_by }}</div>
                     @endif
+                    <div class="mt-1"><x-location-cell :customer="$customer" mode="customer" compact /></div>
                     @if((float)($customer->total_discount ?? 0) > 0 || (float)($customer->total_referral_bonus ?? 0) > 0 || (float)($customer->referral_earned ?? 0) > 0)
                         <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.66rem">
                             @if((float)($customer->total_discount ?? 0) > 0)
@@ -450,6 +451,7 @@
                                 @endif
                             </td>
                             <td class="small">{{ $customer->phone }}</td>
+                            <td><x-location-cell :customer="$customer" mode="customer" /></td>
                             <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
                             <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
                             <td class="text-end small" data-sort-val="{{ (float)($customer->total_discount ?? 0) + (float)($customer->total_referral_bonus ?? 0) }}">
@@ -491,7 +493,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="11" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
+                        <tr><td colspan="12" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -556,6 +558,7 @@
                                 @endif
                             </td>
                             <td class="small">{{ $customer->phone }}</td>
+                            <td><x-location-cell :customer="$customer" mode="customer" /></td>
                             <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
                             <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
                             <td class="text-end small" data-sort-val="{{ (float)($customer->total_discount ?? 0) + (float)($customer->total_referral_bonus ?? 0) }}">
@@ -597,7 +600,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="11" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
+                        <tr><td colspan="12" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>

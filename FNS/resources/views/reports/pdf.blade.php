@@ -76,21 +76,37 @@
 
     <table>
         <thead>
-            <tr><th>Date</th><th>Txn No</th><th>Party</th><th>Type</th><th>Method</th><th class="text-end">Amount</th></tr>
+            <tr><th>Date</th><th>Txn No</th><th>Party</th><th>Type</th><th>Method</th><th>Collection Location</th><th class="text-end">Amount</th></tr>
         </thead>
         <tbody>
             @forelse($report['transactions'] as $txn)
-                @php $party = party_name($txn->ledger->customer ?? $txn->ledger->supplier); @endphp
+                @php
+                    $partyObj = $txn->ledger?->customer ?? $txn->ledger?->supplier;
+                    $party = party_name($partyObj);
+                    $cust = $txn->ledger?->customer;
+                    $hasEntryGps = $txn->hasCollectionLocation();
+                    $hasCustGps = $cust && $cust->hasLocation();
+                    $locUrl = $hasEntryGps ? $txn->collection_location_url : ($hasCustGps ? $cust->navigation_url : null);
+                    $locLabel = $hasEntryGps ? 'Collection GPS' : ($hasCustGps ? 'Cust Pin' : null);
+                @endphp
                 <tr>
                     <td>{{ $txn->transaction_date->format('d M Y') }}</td>
                     <td>{{ $txn->transaction_no }}</td>
                     <td>{{ $party }}</td>
                     <td>{{ ucfirst($txn->transaction_type) }}</td>
                     <td>{{ ucfirst($txn->payment_method) }}</td>
+                    <td style="font-size:9px;">
+                        @if($locUrl)
+                            <a href="{{ $locUrl }}" style="color:#1d4ed8;text-decoration:underline;font-weight:bold;">{{ $locLabel }}</a>
+                            <div style="color:#1d4ed8;font-size:7px;word-break:break-all;">{{ $locUrl }}</div>
+                        @else
+                            <span style="color:#9ca3af;">—</span>
+                        @endif
+                    </td>
                     <td class="text-end">{{ money($txn->amount) }}</td>
                 </tr>
             @empty
-                <tr><td colspan="6" style="text-align:center;">No transactions.</td></tr>
+                <tr><td colspan="7" style="text-align:center;">No transactions.</td></tr>
             @endforelse
         </tbody>
     </table>

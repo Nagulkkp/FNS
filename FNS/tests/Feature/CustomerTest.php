@@ -45,9 +45,35 @@ class CustomerTest extends TestCase
 
     public function test_customer_creation_validates_required_fields(): void
     {
-        $this->actingAs($this->admin())
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
             ->post('/customers', ['name' => '', 'phone' => ''])
-            ->assertSessionHasErrors(['name', 'phone']);
+            ->assertSessionHasErrors(['name'])
+            ->assertSessionDoesntHaveErrors(['phone']);
+
+        // Creating a customer without phone succeeds
+        $this->actingAs($admin)
+            ->post('/customers', [
+                'name'   => 'No Phone Customer',
+                'phone'  => '',
+                'status' => 'active',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('customers', [
+            'name'  => 'No Phone Customer',
+            'phone' => null,
+        ]);
+
+        // Invalid phone format is still rejected when provided
+        $this->actingAs($admin)
+            ->post('/customers', [
+                'name'   => 'Bad Phone Customer',
+                'phone'  => 'abc',
+                'status' => 'active',
+            ])
+            ->assertSessionHasErrors(['phone']);
     }
 
     public function test_admin_can_update_a_customer(): void

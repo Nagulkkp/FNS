@@ -752,6 +752,8 @@ class CustomerController extends Controller
                 'transactions.amount',
                 'transactions.transaction_date',
                 'transactions.collected_at',
+                'transactions.collector_lat',
+                'transactions.collector_lng',
                 'transactions.note',
                 'transactions.created_at',
             ])
@@ -931,7 +933,7 @@ class CustomerController extends Controller
                 return preg_match('/^[=+\-@\t\r]/', $s) ? "'" . $s : $s;
             };
             fputcsv($out, [
-                'Code', 'Name', 'Area', 'Phone', 'Referred By',
+                'Code', 'Name', 'Area', 'Phone', 'Permanent Address / Landmark', 'Permanent Location URL', 'Referred By',
                 'Trust Flag', 'Last Payment Date', 'Days Unpaid',
                 'Total Lent', 'Total Collected', 'Total Discount', 'Referral Bonus', 'Net Profit / Loss',
                 'Rating %', 'Rating', 'Recommended Limit', 'Outstanding',
@@ -945,6 +947,8 @@ class CustomerController extends Controller
                     $csvSafe(party_name($c)),
                     $csvSafe($c->area?->code),
                     $csvSafe($c->phone),
+                    $csvSafe(\App\Services\TodayCollectionReportService::formatLocationText($c->address, $c->landmark) ?? ''),
+                    $csvSafe($c->hasLocation() ? $c->navigation_url : ''),
                     $csvSafe($c->referred_by),
                     $csvSafe($col['meta']['label'] ?? 'Will Pay'),
                     $csvSafe($col['last_payment_date'] ?? ''),
@@ -978,7 +982,7 @@ class CustomerController extends Controller
         $trustFlag       = $request->input('trust_flag', '');
         $unpaidFilter    = $request->input('unpaid_filter', '');
 
-        $pdf = Pdf::loadView('customers.report-pdf', compact(
+        $html = view('customers.report-pdf', compact(
             'customers',
             'ratings',
             'collectability',
@@ -986,10 +990,16 @@ class CustomerController extends Controller
             'filter',
             'trustFlag',
             'unpaidFilter'
-        ))->setPaper('a4', 'landscape');
+        ))->render();
+        $html = preg_replace('/>\s+</', '><', $html) ?? $html;
+
+        $pdf = Pdf::loadHTML($html)
+            ->setOption('isRemoteEnabled', false)
+            ->setOption('isFontSubsettingEnabled', true)
+            ->setPaper('a4', 'landscape');
 
         $label = $filter ? "-{$filter}" : '';
-        return $pdf->download('customer-profit-report' . $label . '-' . now()->format('Y-m-d') . '.pdf');
+        return $pdf->stream('customer-profit-report' . $label . '-' . now()->format('Y-m-d') . '.pdf');
     }
 
     public function reportExcelExport(Request $request)

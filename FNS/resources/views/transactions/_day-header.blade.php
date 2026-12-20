@@ -5,7 +5,7 @@
     $dayNet     = $dayCredit - $dayPayment - $dayDebit;
 @endphp
 <tr style="background:#f8fafc;border-top:2px solid #e2e8f0">
-    <td colspan="5" class="small fw-bold py-2">
+    <td colspan="6" class="small fw-bold py-2">
         {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
         <span class="ms-2 fw-semibold tabular-nums {{ $dayNet >= 0 ? 'text-danger' : 'text-success' }}" style="font-size:0.85em">
             {{ $dayNet >= 0 ? '▲ '.money($dayNet).' pending' : '▼ '.money(abs($dayNet)).' surplus' }}

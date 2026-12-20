@@ -68,6 +68,7 @@ class ReportService
                 'transactions.id', 'transactions.ledger_id', 'transactions.transaction_no',
                 'transactions.transaction_type', 'transactions.amount', 'transactions.payment_method',
                 'transactions.transaction_date', 'transactions.collected_at', 'transactions.created_at',
+                'transactions.collector_lat', 'transactions.collector_lng',
                 'transactions.note', 'transactions.is_active',
             ])
             ->orderBy('transaction_date', $dir)

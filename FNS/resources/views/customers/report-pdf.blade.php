@@ -6,7 +6,8 @@
     body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #1f2937; margin: 0; padding: 0; }
     h1 { font-size: 15px; margin: 0 0 4px; color: #111827; }
     .meta { font-size: 9px; color: #6b7280; margin-bottom: 14px; }
-    table { width: 100%; border-collapse: collapse; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .page-break { page-break-after: always; }
     th { background: #f1f5f9; padding: 6px 8px; text-align: left; font-size: 9px;
          text-transform: uppercase; letter-spacing: .04em; color: #475569;
          border-bottom: 2px solid #e2e8f0; }
@@ -59,75 +60,75 @@
     </div>
 </div>
 
-<table>
+@php
+    $custChunks = $customers->isEmpty() ? collect([collect()]) : $customers->values()->chunk(25);
+    $totalCustChunks = $custChunks->count();
+@endphp
+@foreach($custChunks as $chunkIdx => $chunkCustomers)
+<table class="@if($chunkIdx < $totalCustChunks - 1) page-break @endif">
     <thead>
         <tr>
-            <th>#</th>
-            <th>Customer</th>
-            <th>Area</th>
-            <th>Phone</th>
-            <th>Trust Flag</th>
-            <th>Last Paid</th>
-            <th class="num">Total Lent</th>
-            <th class="num">Collected</th>
-            <th class="num">Discount</th>
-            <th class="num">Ref. Bonus</th>
-            <th class="num">Net Profit / Loss</th>
-            <th>Status</th>
-            <th>Rating</th>
-            <th class="num">Outstanding</th>
+            <th style="width:3%">#</th>
+            <th style="width:13%">Customer</th>
+            <th style="width:5%">Area</th>
+            <th style="width:8%">Phone</th>
+            <th style="width:14%">Permanent Location</th>
+            <th style="width:8%">Trust Flag</th>
+            <th style="width:8%">Last Paid</th>
+            <th style="width:7%" class="num">Lent</th>
+            <th style="width:7%" class="num">Collected</th>
+            <th style="width:6%" class="num">Disc</th>
+            <th style="width:6%" class="num">Ref</th>
+            <th style="width:7%" class="num">Net P/L</th>
+            <th style="width:8%" class="num">Outst.</th>
         </tr>
     </thead>
     <tbody>
-        @foreach($customers as $i => $c)
+        @foreach($chunkCustomers as $i => $c)
             @php
                 $profit = (float) $c->loan_profit;
                 $r   = $ratings[$c->id] ?? [];
                 $col = ($collectability ?? [])[$c->id] ?? null;
                 $flagKey = $col['flag'] ?? 'reliable';
                 $flagLabel = $col['meta']['label'] ?? 'Will Pay';
+                $permAddr = \App\Services\TodayCollectionReportService::formatLocationText($c->address, $c->landmark);
             @endphp
             <tr>
-                <td>{{ $i + 1 }}</td>
+                <td>{{ ($chunkIdx * 25) + $loop->iteration }}</td>
                 <td>
                     <strong>{{ party_name($c) }}</strong><br>
-                    <span style="color:#9ca3af;font-size:8px">{{ $c->customer_code }}</span>
+                    <span style="color:#9ca3af;font-size:7px">{{ $c->customer_code }}</span>
                 </td>
                 <td>{{ $c->area?->code ?? '—' }}</td>
                 <td>{{ $c->phone }}</td>
-                <td>
-                    <span class="badge badge-trust-{{ $flagKey }}">{{ $flagLabel }}</span>
+                <td style="font-size:7.5px">
+                    @if($permAddr){{ $permAddr }}<br>@endif
+                    @if($c->hasLocation())
+                        <a href="{{ $c->navigation_url }}" style="color:#1d4ed8;font-weight:bold;text-decoration:underline;">Permanent Map</a>
+                    @elseif(!$permAddr)
+                        <span style="color:#9ca3af">No GPS</span>
+                    @endif
                 </td>
-                <td>
+                <td><span class="badge badge-trust-{{ $flagKey }}">{{ $flagLabel }}</span></td>
+                <td style="font-size:7.5px">
                     @if(!empty($col['last_payment_date']))
                         {{ \Carbon\Carbon::parse($col['last_payment_date'])->format('d M Y') }}
-                        @if(($col['days_unpaid'] ?? null) !== null)
-                            <br><span style="color:#6b7280;font-size:8px">{{ $col['days_unpaid'] }}d ago</span>
-                        @endif
+                        @if(($col['days_unpaid'] ?? null) !== null)<br><span style="color:#6b7280;font-size:7px">{{ $col['days_unpaid'] }}d ago</span>@endif
                     @else
                         <span style="color:#9ca3af">No payment</span>
                     @endif
                 </td>
-                <td class="num">₹{{ number_format((float)$c->total_lent, 2) }}</td>
-                <td class="num">₹{{ number_format((float)$c->total_collected, 2) }}</td>
-                <td class="num">{{ (float)($c->total_discount ?? 0) > 0 ? '₹'.number_format((float)$c->total_discount, 2) : '—' }}</td>
-                <td class="num">{{ (float)($c->total_referral_bonus ?? 0) > 0 ? '₹'.number_format((float)$c->total_referral_bonus, 2) : '—' }}</td>
-                <td class="num {{ $profit >= 0 ? 'profit' : 'loss' }}">
-                    {{ $profit >= 0 ? '' : '−' }}₹{{ number_format(abs($profit), 2) }}
-                </td>
-                <td>
-                    <span class="badge {{ $profit >= 0 ? 'badge-profit' : 'badge-loss' }}">
-                        {{ $profit >= 0 ? 'Profit' : 'Loss' }}
-                    </span>
-                </td>
-                <td>{{ $r['label'] ?? 'Unrated' }} {{ isset($r['percent']) && $r['percent'] !== null ? '('.$r['percent'].'%)' : '' }}</td>
-                <td class="num {{ ($r['outstanding'] ?? 0) > 0 ? 'loss' : '' }}">
-                    {{ ($r['outstanding'] ?? 0) > 0 ? '₹'.number_format($r['outstanding'], 2) : '—' }}
-                </td>
+                <td class="num">₹{{ number_format((float)$c->total_lent, 0) }}</td>
+                <td class="num">₹{{ number_format((float)$c->total_collected, 0) }}</td>
+                <td class="num">{{ (float)($c->total_discount ?? 0) > 0 ? '₹'.number_format((float)$c->total_discount, 0) : '—' }}</td>
+                <td class="num">{{ (float)($c->total_referral_bonus ?? 0) > 0 ? '₹'.number_format((float)$c->total_referral_bonus, 0) : '—' }}</td>
+                <td class="num {{ $profit >= 0 ? 'profit' : 'loss' }}">{{ $profit >= 0 ? '' : '−' }}₹{{ number_format(abs($profit), 0) }}</td>
+                <td class="num {{ ($r['outstanding'] ?? 0) > 0 ? 'loss' : '' }}">{{ ($r['outstanding'] ?? 0) > 0 ? '₹'.number_format($r['outstanding'], 0) : '—' }}</td>
             </tr>
         @endforeach
     </tbody>
 </table>
+@endforeach
 
 <div class="footer">MFNS — Customer Profit Report · {{ now()->format('d M Y') }}</div>
 </body>

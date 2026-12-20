@@ -8,7 +8,7 @@
 @endphp
 
 <x-page-header title="Customers" subtitle="Manage customers, balances and collections" icon="bi-people">
-    <a href="{{ route('reports.index') }}" class="btn btn-outline-secondary btn-sm">
+    <a href="{{ route('reports.index') }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-file-bar-graph me-1"></i> View Report
     </a>
     <a href="{{ route('customers.create') }}" class="btn btn-brand btn-sm">
@@ -22,32 +22,51 @@
     {{-- ══ LEFT PANEL: customer list ══ --}}
     <div class="khata-list-col">
 
-        {{-- Tabs --}}
+        {{-- Tabs + compact headline totals (single row on desktop) --}}
         <div class="khata-tabs">
             <a href="{{ route('customers.index', request()->except('page')) }}" class="khata-tab active">
                 Customers <span class="khata-tab-badge" id="khataTabBadge">{{ $customers->total() }}</span>
             </a>
             <a href="{{ route('suppliers.index') }}" class="khata-tab">Suppliers</a>
-            <button type="button" class="btn-icon btn-icon-view ms-auto khata-list-expand-btn d-none d-lg-inline-flex"
-                    onclick="toggleExpandList(this)" title="Expand List" style="margin:.25rem .5rem .25rem auto;flex-shrink:0">
+
+            <div class="khata-tabs-totals d-none d-md-flex align-items-center gap-3 ms-auto pe-2">
+                <div class="khata-total-item">
+                    <span class="khata-total-label">You'll Give</span>
+                    <span class="khata-total-val text-danger tabular-nums" id="khataYoullGive">{{ money($youllGiveTotal) }}</span>
+                    <i class="bi bi-arrow-down-left text-danger" style="font-size:.75rem"></i>
+                </div>
+                <div class="khata-total-item">
+                    <span class="khata-total-label">You'll Get</span>
+                    <span class="khata-total-val text-success tabular-nums" id="khataYoullGet">{{ money($youllGetTotal) }}</span>
+                    <i class="bi bi-arrow-up-right text-success" style="font-size:.75rem"></i>
+                </div>
+                <a href="{{ route('customers.report', request()->only(['area_id', 'trust_flag', 'unpaid_filter', 'unpaid_since'])) }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-outline-secondary btn-sm py-0 px-2 khata-report-btn" style="height:26px;line-height:24px">
+                    <i class="bi bi-file-bar-graph me-1"></i>Collectability Report
+                </a>
+            </div>
+
+            <button type="button" class="btn-icon btn-icon-view khata-list-expand-btn d-none d-lg-inline-flex"
+                    onclick="toggleExpandList(this)" title="Expand List" style="margin:.2rem .4rem .2rem 0;flex-shrink:0">
                 <i class="bi bi-arrows-fullscreen"></i>
             </button>
         </div>
 
-        {{-- Totals bar --}}
+        {{-- Totals bar (compact single-line KPI strip; mobile shows Give/Get here too) --}}
         <div class="khata-totals">
-            <div class="khata-total-item">
-                <span class="khata-total-label">You'll Give</span>
-                <span class="khata-total-val text-danger tabular-nums" id="khataYoullGive">{{ money($youllGiveTotal) }}</span>
-                <i class="bi bi-arrow-down-left text-danger" style="font-size:.8rem"></i>
-            </div>
-            <div class="khata-total-item">
-                <span class="khata-total-label">You'll Get</span>
-                <span class="khata-total-val text-success tabular-nums" id="khataYoullGet">{{ money($youllGetTotal) }}</span>
-                <i class="bi bi-arrow-up-right text-success" style="font-size:.8rem"></i>
+            <div class="d-flex d-md-none align-items-center justify-content-between w-100 gap-2">
+                <div class="khata-total-item">
+                    <span class="khata-total-label">You'll Give</span>
+                    <span class="khata-total-val text-danger tabular-nums">{{ money($youllGiveTotal) }}</span>
+                    <i class="bi bi-arrow-down-left text-danger" style="font-size:.75rem"></i>
+                </div>
+                <div class="khata-total-item">
+                    <span class="khata-total-label">You'll Get</span>
+                    <span class="khata-total-val text-success tabular-nums">{{ money($youllGetTotal) }}</span>
+                    <i class="bi bi-arrow-up-right text-success" style="font-size:.75rem"></i>
+                </div>
             </div>
             @if(!empty($headerBreakdown))
-                <div class="d-flex align-items-center gap-2 flex-wrap w-100 pt-1 border-top border-light-subtle" style="font-size:.72rem">
+                <div class="d-flex align-items-center gap-1 khata-breakdown-strip" style="font-size:.7rem">
                     <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle tabular-nums" title="Will Pay (Trusted active)">
                         <i class="bi bi-shield-check me-1"></i>Will Pay: <strong id="khataReliableTotal">{{ money($headerBreakdown['reliable_amount'] ?? 0) }}</strong> (<span id="khataReliableCount">{{ $headerBreakdown['reliable_count'] ?? 0 }}</span>)
                     </span>
@@ -62,26 +81,9 @@
                     </span>
                 </div>
             @endif
-            <div class="d-none d-xl-flex align-items-center gap-1 ms-2 preset-pills">
-                @php $custTodayStr = now()->toDateString(); @endphp
-                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request('trust_flag') && !request('unpaid_filter') && !request('unpaid_since') && !request()->boolean('missing') && !request()->filled('from') && !request()->filled('to') ? 'is-active' : '' }}">All</a>
-                <a href="{{ route('customers.index', ['trust_flag' => 'reliable']) }}" class="preset-pill {{ request('trust_flag') === 'reliable' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'reliable' ? '' : 'color:#15803d;border-color:#bbf7d0' }}">Will Pay</a>
-                <a href="{{ route('customers.index', ['trust_flag' => 'partial_chance']) }}" class="preset-pill {{ request('trust_flag') === 'partial_chance' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'partial_chance' ? '' : 'color:#b45309;border-color:#fde68a' }}">Chance</a>
-                <a href="{{ route('customers.index', ['trust_flag' => 'not_payable']) }}" class="preset-pill {{ request('trust_flag') === 'not_payable' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'not_payable' ? '' : 'color:#b91c1c;border-color:#fecaca' }}">Won't Pay / Nill</a>
-                <a href="{{ route('customers.index', ['unpaid_filter' => '6_months']) }}" class="preset-pill {{ request('unpaid_filter') === '6_months' ? 'is-active' : '' }}">6m+ Unpaid</a>
-                <a href="{{ route('customers.index', ['from' => $custTodayStr, 'to' => $custTodayStr]) }}" class="preset-pill {{ request('from') === $custTodayStr && request('to') === $custTodayStr ? 'is-active' : '' }}">Added Today</a>
-                <a href="{{ route('customers.index', ['filter' => 'get']) }}" class="preset-pill {{ request('filter') === 'get' ? 'is-active' : '' }}">You'll Get</a>
-                <a href="{{ route('customers.index', ['filter' => 'give']) }}" class="preset-pill {{ request('filter') === 'give' ? 'is-active' : '' }}">You'll Give</a>
-                <a href="{{ route('customers.index', ['filter' => 'settled']) }}" class="preset-pill {{ request('filter') === 'settled' ? 'is-active' : '' }}">Settled</a>
-                <a href="{{ route('customers.index', ['filter' => 'opening']) }}" class="preset-pill {{ request('filter') === 'opening' ? 'is-active' : '' }}">Opening Bal</a>
-                <a href="{{ route('customers.index', ['missing' => 1]) }}" class="preset-pill {{ request()->boolean('missing') ? 'is-active' : '' }}">Missing</a>
-            </div>
-            <a href="{{ route('customers.report', request()->only(['area_id', 'trust_flag', 'unpaid_filter', 'unpaid_since'])) }}" class="btn btn-outline-secondary btn-sm ms-auto khata-report-btn">
-                <i class="bi bi-file-bar-graph me-1"></i> Collectability Report
-            </a>
         </div>
 
-        {{-- Compact single-row search + collapsible Alpine filter popover/sheet --}}
+        {{-- Compact single-row search + inline Added Date (xl+) + collapsible Alpine filter popover/sheet --}}
         @php
             $custFilterCount = collect([
                 request('area_id'),
@@ -103,55 +105,73 @@
               class="khata-filter-area compact-filter-popover">
             <input type="hidden" name="user_lat" id="custUserLat" value="{{ request('user_lat') }}">
             <input type="hidden" name="user_lng" id="custUserLng" value="{{ request('user_lng') }}">
-            <div class="d-flex align-items-center gap-2 flex-nowrap">
-                <div class="input-group input-group-sm flex-grow-1" style="min-width:0">
-                    <span class="input-group-text bg-white border-end-0" style="border-radius:.5rem 0 0 .5rem">
-                        <x-lucide name="search" size="15" class="text-muted" />
+            <div class="khata-search-inline-bar">
+                <div class="input-group input-group-sm flex-grow-1" style="min-width:160px">
+                    <span class="input-group-text bg-white border-end-0" style="border-radius:.45rem 0 0 .45rem">
+                        <x-lucide name="search" size="14" class="text-muted" />
                     </span>
                     <input type="text" name="search" value="{{ request('search') }}"
                            class="form-control border-start-0 ps-0"
-                           style="border-radius:0 .5rem .5rem 0;height:38px"
+                           style="border-radius:0 .45rem .45rem 0;height:34px"
                            placeholder="Search name or phone…">
                 </div>
-                <button type="button" id="nearestFirstBtn"
-                        class="btn {{ $sortBy === 'nearest' ? 'btn-brand' : 'btn-soft' }} btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
-                        style="height:38px" title="Sort customers nearest to your current GPS">
-                    <x-lucide name="compass" size="15" />
-                    <span class="d-none d-sm-inline">Nearest</span>
-                </button>
-                <button type="button" @click="open = !open"
-                        class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1"
-                        style="height:38px" title="Filters">
-                    <x-lucide name="sliders-horizontal" size="15" />
-                    <span class="d-none d-sm-inline">Filters</span>
-                    @if($custFilterCount > 0)
-                        <span class="badge rounded-pill bg-success">{{ $custFilterCount }}</span>
-                    @endif
-                </button>
-                <a href="{{ route('customers.index') }}" id="khataClearBtn" class="btn btn-soft btn-sm flex-shrink-0" style="height:38px" title="Clear">
-                    <i class="bi bi-x-lg"></i>
-                </a>
+
+                <div class="khata-added-date-inline d-flex align-items-center gap-1 flex-shrink-0">
+                    <span class="small text-muted fw-medium d-flex align-items-center gap-1" style="font-size:.72rem;white-space:nowrap">
+                        <i class="bi bi-calendar-plus text-brand"></i> <span class="d-none d-xl-inline">Added:</span>
+                    </span>
+                    <input type="date" name="from" id="custFromDate" value="{{ request('from') }}"
+                           max="{{ now()->toDateString() }}"
+                           class="form-control form-control-sm khata-date-inp"
+                           title="Added from date">
+                    <span class="small text-muted">–</span>
+                    <input type="date" name="to" id="custToDate" value="{{ request('to') }}"
+                           max="{{ now()->toDateString() }}"
+                           class="form-control form-control-sm khata-date-inp"
+                           title="Added to date">
+                    <button type="button" id="custAddedTodayBtn"
+                            class="btn btn-sm py-0 px-2 {{ request('from') === now()->toDateString() && request('to') === now()->toDateString() ? 'btn-brand' : 'btn-soft' }}"
+                            style="height:34px;white-space:nowrap;font-size:.74rem">
+                        Today
+                    </button>
+                </div>
+
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" id="nearestFirstBtn"
+                            class="btn {{ $sortBy === 'nearest' ? 'btn-brand' : 'btn-soft' }} btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1 px-2"
+                            style="height:34px" title="Sort customers nearest to your current GPS">
+                        <x-lucide name="compass" size="14" />
+                        <span class="d-none d-sm-inline">Nearest</span>
+                    </button>
+                    <button type="button" @click="open = !open"
+                            class="btn btn-soft btn-sm flex-shrink-0 d-inline-flex align-items-center gap-1 px-2"
+                            style="height:34px" title="Filters">
+                        <x-lucide name="sliders-horizontal" size="14" />
+                        <span class="d-none d-sm-inline">Filters</span>
+                        @if($custFilterCount > 0)
+                            <span class="badge rounded-pill bg-success">{{ $custFilterCount }}</span>
+                        @endif
+                    </button>
+                    <a href="{{ route('customers.index') }}" id="khataClearBtn" class="btn btn-soft btn-sm flex-shrink-0 px-2 d-inline-flex align-items-center" style="height:34px" title="Clear">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                </div>
             </div>
 
-            {{-- Added-date range row (visible directly in header bar on web & mobile) --}}
-            <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
-                <span class="small text-muted fw-medium d-flex align-items-center gap-1" style="font-size:.75rem;white-space:nowrap">
-                    <i class="bi bi-calendar-plus text-brand"></i> Added Date:
-                </span>
-                <input type="date" name="from" id="custFromDate" value="{{ request('from') }}"
-                       max="{{ now()->toDateString() }}"
-                       class="form-control form-control-sm" style="max-width:142px;flex:1 1 125px"
-                       title="Added from date">
-                <span class="small text-muted">–</span>
-                <input type="date" name="to" id="custToDate" value="{{ request('to') }}"
-                       max="{{ now()->toDateString() }}"
-                       class="form-control form-control-sm" style="max-width:142px;flex:1 1 125px"
-                       title="Added to date">
-                <button type="button" id="custAddedTodayBtn"
-                        class="btn btn-sm {{ request('from') === now()->toDateString() && request('to') === now()->toDateString() ? 'btn-brand' : 'btn-soft' }}"
-                        style="white-space:nowrap">
-                    Today
-                </button>
+            {{-- Quick preset pills (compact single horizontal scrollable row on desktop) --}}
+            <div class="d-none d-xl-flex align-items-center gap-1 mt-1 khata-preset-scroll preset-pills">
+                @php $custTodayStr = now()->toDateString(); @endphp
+                <a href="{{ route('customers.index') }}" class="preset-pill {{ !request('filter') && !request('trust_flag') && !request('unpaid_filter') && !request('unpaid_since') && !request()->boolean('missing') && !request()->filled('from') && !request()->filled('to') ? 'is-active' : '' }}">All</a>
+                <a href="{{ route('customers.index', ['trust_flag' => 'reliable']) }}" class="preset-pill {{ request('trust_flag') === 'reliable' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'reliable' ? '' : 'color:#15803d;border-color:#bbf7d0' }}">Will Pay</a>
+                <a href="{{ route('customers.index', ['trust_flag' => 'partial_chance']) }}" class="preset-pill {{ request('trust_flag') === 'partial_chance' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'partial_chance' ? '' : 'color:#b45309;border-color:#fde68a' }}">Chance</a>
+                <a href="{{ route('customers.index', ['trust_flag' => 'not_payable']) }}" class="preset-pill {{ request('trust_flag') === 'not_payable' ? 'is-active' : '' }}" style="{{ request('trust_flag') === 'not_payable' ? '' : 'color:#b91c1c;border-color:#fecaca' }}">Won't Pay / Nill</a>
+                <a href="{{ route('customers.index', ['unpaid_filter' => '6_months']) }}" class="preset-pill {{ request('unpaid_filter') === '6_months' ? 'is-active' : '' }}">6m+ Unpaid</a>
+                <a href="{{ route('customers.index', ['from' => $custTodayStr, 'to' => $custTodayStr]) }}" class="preset-pill {{ request('from') === $custTodayStr && request('to') === $custTodayStr ? 'is-active' : '' }}">Added Today</a>
+                <a href="{{ route('customers.index', ['filter' => 'get']) }}" class="preset-pill {{ request('filter') === 'get' ? 'is-active' : '' }}">You'll Get</a>
+                <a href="{{ route('customers.index', ['filter' => 'give']) }}" class="preset-pill {{ request('filter') === 'give' ? 'is-active' : '' }}">You'll Give</a>
+                <a href="{{ route('customers.index', ['filter' => 'settled']) }}" class="preset-pill {{ request('filter') === 'settled' ? 'is-active' : '' }}">Settled</a>
+                <a href="{{ route('customers.index', ['filter' => 'opening']) }}" class="preset-pill {{ request('filter') === 'opening' ? 'is-active' : '' }}">Opening Bal</a>
+                <a href="{{ route('customers.index', ['missing' => 1]) }}" class="preset-pill {{ request()->boolean('missing') ? 'is-active' : '' }}">Missing</a>
             </div>
 
             <div class="compact-filter-backdrop d-md-none" x-show="open" x-cloak @click="open = false"></div>
@@ -309,19 +329,40 @@
 
 @push('styles')
 <style>
+/* ── Compact page header on Customers page for maximum grid space ── */
+@media (min-width: 992px) {
+    .page-header {
+        margin-bottom: .4rem !important;
+        gap: .6rem !important;
+    }
+    .page-header__titles {
+        display: flex;
+        align-items: baseline;
+        gap: .6rem;
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+    .page-header__title { font-size: 1.05rem !important; white-space: nowrap; }
+    .page-header__subtitle { font-size: .74rem !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
 /* ── Split-view shell ───────────────────────────────────── */
 .khata-split-view {
     display: flex;
-    height: calc(100vh - 168px);   /* viewport − topbar − page-header − padding */
+    height: calc(100vh - 106px);   /* viewport − topbar − compact page-header; cancels main pb-5 */
+    min-height: 460px;
     overflow: hidden;
-    margin: 0 -1rem -1rem;         /* bleed to side/bottom edges; header sits above */
+    margin: 0 -.75rem -2.75rem;    /* reclaim unused side/bottom padding without horizontal overflow */
     background: var(--bg);
+    border: 1px solid #e2e8f0;
+    border-radius: .65rem;
 }
 
 /* ── Left panel ─────────────────────────────────────────── */
 .khata-list-col {
     width: 410px;
-    min-width: 300px;
+    min-width: 0;
+    max-width: 100%;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -350,56 +391,102 @@
 /* ── Tabs ───────────────────────────────────────────────── */
 .khata-tabs {
     display: flex;
-    border-bottom: 2px solid #f1f5f9;
-    padding: 0 1rem;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0 .85rem;
     flex-shrink: 0;
+    min-height: 38px;
 }
 .khata-tab {
-    padding: .75rem 1rem;
+    padding: .5rem .8rem;
     font-size: .82rem;
     font-weight: 600;
     color: #6b7280;
     text-decoration: none;
     border-bottom: 2px solid transparent;
-    margin-bottom: -2px;
+    margin-bottom: -1px;
     transition: color .15s, border-color .15s;
     display: flex;
     align-items: center;
-    gap: .4rem;
+    gap: .35rem;
+    white-space: nowrap;
 }
 .khata-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
 .khata-tab:hover  { color: var(--brand); }
 .khata-tab-badge  {
     background: var(--brand); color: #fff;
-    font-size: .65rem; font-weight: 700;
-    padding: .1rem .45rem; border-radius: 1rem;
+    font-size: .64rem; font-weight: 700;
+    padding: .08rem .42rem; border-radius: 1rem;
 }
 
-/* ── Totals bar ─────────────────────────────────────────── */
+/* ── Totals bar (compact single-line KPI strip) ─────────── */
 .khata-totals {
     display: flex;
     align-items: center;
-    gap: .75rem;
-    padding: .6rem 1rem;
+    gap: .5rem;
+    padding: .3rem .85rem;
     border-bottom: 1px solid #f1f5f9;
     flex-shrink: 0;
     flex-wrap: wrap;
+    background: #fff;
 }
+.khata-breakdown-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+    padding-bottom: 1px;
+}
+.khata-breakdown-strip::-webkit-scrollbar { display: none; }
+.khata-breakdown-strip .badge { white-space: nowrap; font-size: .69rem; padding: .22rem .5rem; }
 .khata-total-item {
     display: flex;
     align-items: baseline;
     gap: .25rem;
+    white-space: nowrap;
 }
-.khata-total-label { font-size: .7rem; color: #6b7280; }
-.khata-total-val   { font-size: .9rem; font-weight: 700; }
-.khata-report-btn  { font-size: .72rem; }
+.khata-total-label { font-size: .69rem; color: #6b7280; }
+.khata-total-val   { font-size: .86rem; font-weight: 700; }
+.khata-report-btn  { font-size: .71rem; white-space: nowrap; }
 
 /* ── Filter area ────────────────────────────────────────── */
 .khata-filter-area {
-    padding: .6rem 1rem;
-    border-bottom: 1px solid #f1f5f9;
+    padding: .38rem .85rem;
+    border-bottom: 1px solid #e2e8f0;
     flex-shrink: 0;
     background: #fafbfc;
+}
+.khata-search-inline-bar {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    flex-wrap: nowrap;
+}
+.khata-date-inp {
+    width: 128px;
+    height: 34px;
+    font-size: .74rem;
+    padding: .15rem .35rem;
+}
+.khata-preset-scroll {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+    padding-bottom: 1px;
+}
+.khata-preset-scroll::-webkit-scrollbar { display: none; }
+.khata-preset-scroll .preset-pill {
+    padding: .16rem .55rem;
+    font-size: .69rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+@media (max-width: 1199.98px) {
+    .khata-search-inline-bar { flex-wrap: wrap; }
+    .khata-added-date-inline { order: 3; width: 100%; }
+    .khata-date-inp { flex: 1 1 120px; width: auto; max-width: 150px; }
 }
 .khata-search-row {
     display: flex;
@@ -480,29 +567,29 @@
 /* ── Column header (desktop list-expanded only) ─────────── */
 .khata-col-header {
     display: none;
-    padding: .35rem 1rem;
+    padding: .3rem .85rem;
     border-bottom: 1px solid #e2e8f0;
     background: #f8fafc;
     flex-shrink: 0;
-    font-size: .65rem;
+    font-size: .63rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: .07em;
+    letter-spacing: .06em;
     color: #9ca3af;
 }
 @media (min-width: 992px) {
     .list-expanded .khata-col-header {
         display: grid !important;
         grid-template-columns:
-            40px
-            minmax(160px, 2fr)
-            minmax(100px, 1fr)
-            minmax(105px, 1.05fr)
-            minmax(60px,  .7fr)
-            minmax(88px,  1.05fr)
-            minmax(88px,  1.05fr)
-            minmax(95px,  1.15fr);
-        column-gap: .75rem;
+            34px
+            minmax(210px, 2.5fr)
+            minmax(74px,  .75fr)
+            minmax(94px,  .9fr)
+            minmax(52px,  .5fr)
+            minmax(82px,  .85fr)
+            minmax(82px,  .85fr)
+            minmax(90px,  .95fr);
+        column-gap: .6rem;
         align-items: center;
     }
 }
@@ -530,21 +617,30 @@
     .list-expanded .khata-customer-item.d-lg-flex {
         display: grid !important;
         grid-template-columns:
-            40px                    /* avatar         */
-            minmax(160px, 2fr)      /* name + date    */
-            minmax(100px, 1fr)      /* area / route   */
-            minmax(105px, 1.05fr)   /* phone & mode   */
-            minmax(60px,  .7fr)     /* signal         */
-            minmax(88px,  1.05fr)   /* given          */
-            minmax(88px,  1.05fr)   /* collected      */
-            minmax(95px,  1.15fr);  /* balance        */
+            34px                    /* avatar         */
+            minmax(210px, 2.5fr)    /* name + date    */
+            minmax(74px,  .75fr)    /* area / route   */
+            minmax(94px,  .9fr)     /* phone & mode   */
+            minmax(52px,  .5fr)     /* signal         */
+            minmax(82px,  .85fr)    /* given          */
+            minmax(82px,  .85fr)    /* collected      */
+            minmax(90px,  .95fr);   /* balance        */
         align-items: center;
-        column-gap: .75rem;
+        column-gap: .6rem;
+        padding: .42rem .85rem;
     }
     /* remove Bootstrap px-2 padding from info cell; column-gap handles spacing */
     .list-expanded .khata-customer-item.d-lg-flex .cust-col-info {
         padding-left: 0 !important;
         padding-right: 0 !important;
+    }
+    /* hide duplicate Area badge inside Customer column (shown in Area/Route column) */
+    .list-expanded .khata-customer-item.d-lg-flex .cust-area-inline {
+        display: none !important;
+    }
+    /* keep customer name row crisp on one single line to show more rows */
+    .list-expanded .khata-customer-item.d-lg-flex .cust-name-line {
+        flex-wrap: nowrap !important;
     }
     /* show extra columns as vertical flex stacks inside their grid cell */
     .list-expanded .khata-customer-item.d-lg-flex .cust-col-extra {
@@ -568,15 +664,16 @@
 .khata-customer-list {
     flex: 1;
     overflow-y: auto;
+    overflow-x: auto;
 }
-.khata-customer-list::-webkit-scrollbar { width: 4px; }
+.khata-customer-list::-webkit-scrollbar { width: 6px; height: 6px; }
 .khata-customer-list::-webkit-scrollbar-track { background: transparent; }
-.khata-customer-list::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
+.khata-customer-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 
 .khata-customer-item {
     display: flex;
     align-items: center;
-    padding: .75rem 1rem;
+    padding: .55rem .9rem;
     border-bottom: 1px solid #f1f5f9;
     cursor: pointer;
     transition: background .12s;
@@ -652,7 +749,7 @@
 .panel-entry-note    { font-size: .75rem; color: #4b5563; margin-top: .1rem; font-style: italic; }
 
 /* Pagination sits flush inside the list footer */
-.khata-list-pagination { flex-shrink: 0; }
+.khata-list-pagination { flex-shrink: 0; padding: .35rem .85rem !important; }
 .khata-list-pagination .khata-pagination-bar { margin-top: 0; }
 </style>
 @endpush

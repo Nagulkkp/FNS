@@ -2,15 +2,18 @@
 
 namespace App\Exports;
 
+use App\Services\TodayCollectionReportService;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize
+class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize, WithEvents
 {
     public function __construct(
         private $customers,
@@ -30,6 +33,8 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
                 party_name($c),
                 $c->area?->code ?? '—',
                 $c->phone,
+                TodayCollectionReportService::formatLocationText($c->address, $c->landmark) ?? '—',
+                $c->hasLocation() ? $c->navigation_url : '',
                 $c->referred_by ?? '—',
                 $col['meta']['label'] ?? '—',
                 $col['last_payment_date'] ?? '—',
@@ -56,7 +61,7 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
         $sym = currency_symbol();
 
         return [
-            'Code', 'Name', 'Area', 'Phone', 'Referred By',
+            'Code', 'Name', 'Area', 'Phone', 'Permanent Address / Landmark', 'Permanent Location URL', 'Referred By',
             'Trust Flag', 'Last Paid', 'Days Unpaid',
             "Total Lent ({$sym})", "Total Collected ({$sym})", "Discount ({$sym})", "Referral Bonus ({$sym})", "Net Profit / Loss ({$sym})", 'Status',
             'Rating', 'Rating %', 'Recommended Limit', 'Outstanding',
@@ -76,6 +81,26 @@ class CustomerProfitExport implements FromCollection, WithHeadings, WithTitle, W
                 'font' => ['bold' => true],
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F0F4FF']],
             ],
+        ];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event) {
+                $sheet = $event->sheet->getDelegate();
+                $highestRow = $sheet->getHighestRow();
+                for ($row = 2; $row <= $highestRow; $row++) {
+                    $cell = $sheet->getCell("F{$row}");
+                    $url = (string) $cell->getValue();
+                    if ($url !== '' && str_starts_with($url, 'https://')) {
+                        $cell->getHyperlink()->setUrl($url);
+                        $sheet->getStyle("F{$row}")->getFont()
+                            ->setUnderline(true)
+                            ->getColor()->setARGB('FF1D4ED8');
+                    }
+                }
+            },
         ];
     }
 }

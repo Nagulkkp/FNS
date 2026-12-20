@@ -672,4 +672,100 @@ class LocationAndRouteReportTest extends TestCase
         $this->assertStringContainsString('No GPS', $custPdfHtml);
         $this->assertStringContainsString('href="https://www.google.com/maps/dir/?api=1&amp;destination=13.08100000,80.22100000"', $custPdfHtml);
     }
+
+    public function test_location_columns_appear_across_collection_customer_and_transaction_reports(): void
+    {
+        $admin = $this->admin();
+        $area = Area::create(['code' => 'LOC', 'name' => 'Location Test Area', 'sort_order' => 1]);
+        $customer = Customer::factory()->create([
+            'name'            => 'Geo Party',
+            'phone'           => '9840099999',
+            'area_id'         => $area->id,
+            'address'         => '100 Anna Salai',
+            'landmark'        => 'Near Metro',
+            'latitude'        => 13.06000000,
+            'longitude'       => 80.24000000,
+            'opening_balance' => 1000,
+            'current_balance' => 1000,
+        ]);
+
+        // Collection recorded at a DIFFERENT GPS coordinate from the customer's permanent pin
+        $txn = app(TransactionService::class)->record([
+            'ledger_type'      => 'customer',
+            'customer_id'      => $customer->id,
+            'transaction_type' => 'payment',
+            'amount'           => 250,
+            'transaction_date' => today()->toDateString(),
+            'collector_lat'    => '13.09990000',
+            'collector_lng'    => '80.28880000',
+        ]);
+
+        $this->assertTrue($txn->hasCollectionLocation());
+        $this->assertSame('https://www.google.com/maps/dir/?api=1&destination=13.09990000,80.28880000', $txn->collection_location_url);
+
+        // 1. Period Report & PDF & Excel show COLLECTION GPS (13.0999, 80.2888)
+        $this->actingAs($admin)
+            ->get(route('reports.index', ['period' => 'daily']))
+            ->assertOk()
+            ->assertSee('Collection GPS')
+            ->assertSee('13.09990000,80.28880000', false);
+
+        $report = app(\App\Services\ReportService::class)->generate('daily', null, null);
+        $repPdfHtml = view('reports.pdf', ['report' => $report, 'setting' => \App\Models\Setting::current()])->render();
+        $this->assertStringContainsString('Collection GPS', $repPdfHtml);
+        $this->assertStringContainsString('13.09990000,80.28880000', $repPdfHtml);
+
+        $this->actingAs($admin)
+            ->get(route('reports.excel', ['period' => 'daily']))
+            ->assertOk();
+
+        // 2. Transactions index shows Collection GPS
+        $this->actingAs($admin)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertSee('Collection GPS')
+            ->assertSee('13.09990000,80.28880000', false);
+
+        // 3. Customer full transaction history (show page) shows Collection GPS
+        $this->actingAs($admin)
+            ->get(route('customers.show', $customer))
+            ->assertOk()
+            ->assertSee('Collection GPS')
+            ->assertSee('13.09990000,80.28880000', false);
+
+        // 4. Customer Report & PDF & Excel & CSV show PERMANENT location (13.06, 80.24), NOT entry GPS
+        $this->actingAs($admin)
+            ->get(route('customers.report'))
+            ->assertOk()
+            ->assertSee('Permanent Location')
+            ->assertSee('Permanent Map')
+            ->assertSee('13.06000000,80.24000000', false)
+            ->assertDontSee('13.09990000,80.28880000', false);
+
+        $this->actingAs($admin)
+            ->get(route('customers.report.export.pdf'))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($admin)
+            ->get(route('customers.report.export.excel'))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $csvRes = $this->actingAs($admin)
+            ->get(route('customers.report.export'))
+            ->assertOk();
+        $csvContent = $csvRes->streamedContent();
+        $this->assertStringContainsString('Permanent Location URL', $csvContent);
+        $this->assertStringContainsString('13.06000000,80.24000000', $csvContent);
+        $this->assertStringNotContainsString('13.09990000,80.28880000', $csvContent);
+
+        // 5. Today's Collection Route map starts from live userLocationStop ("You")
+        $routeHtml = $this->actingAs($admin)
+            ->get(route('reports.today-collections'))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('var visitedSourceStops = (userLocationStop && collectedStops.length >= 1)', $routeHtml);
+        $this->assertStringContainsString('OSRM Road Route (From You)', $routeHtml);
+    }
 }

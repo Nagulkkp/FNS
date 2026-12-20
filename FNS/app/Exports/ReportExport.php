@@ -4,19 +4,26 @@ namespace App\Exports;
 
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize
+class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyles, ShouldAutoSize, WithEvents
 {
     public function __construct(private array $report) {}
 
     public function collection()
     {
         $rows = $this->report['transactions']->map(function ($txn) {
-            $party = party_name($txn->ledger->customer ?? $txn->ledger->supplier);
+            $cust = $txn->ledger?->customer;
+            $party = party_name($cust ?? $txn->ledger?->supplier);
+            $hasEntryGps = $txn->hasCollectionLocation();
+            $hasCustGps = $cust && $cust->hasLocation();
+            $locSource = $hasEntryGps ? 'Collection GPS' : ($hasCustGps ? 'Customer Pin' : 'No GPS');
+            $locUrl = $hasEntryGps ? $txn->collection_location_url : ($hasCustGps ? $cust->navigation_url : '');
 
             return [
                 'transaction_no' => $txn->transaction_no,
@@ -26,12 +33,17 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
                 'method' => ucfirst($txn->payment_method),
                 'amount' => number_format((float) $txn->amount, 2),
                 'note' => $txn->note,
+                'location_source' => $locSource,
+                'location_url' => $locUrl,
             ];
         });
 
         foreach ($this->report['incentive_loans'] ?? collect() as $il) {
-            $custName = party_name($il->customer);
+            $cust = $il->customer;
+            $custName = party_name($cust);
             $refName  = $il->referrerCustomer ? party_name($il->referrerCustomer) : null;
+            $locSource = ($cust && $cust->hasLocation()) ? 'Customer Pin' : 'No GPS';
+            $locUrl = ($cust && $cust->hasLocation()) ? $cust->navigation_url : '';
             if ((float) $il->discount_amount > 0) {
                 $rows->push([
                     'transaction_no' => $il->ledger_no,
@@ -41,6 +53,8 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
                     'method' => 'Cash',
                     'amount' => number_format((float) $il->discount_amount, 2),
                     'note' => $il->incentive_note ?: 'Customer loan discount',
+                    'location_source' => $locSource,
+                    'location_url' => $locUrl,
                 ]);
             }
             if ((float) $il->referral_bonus > 0) {
@@ -52,6 +66,8 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
                     'method' => 'Cash',
                     'amount' => number_format((float) $il->referral_bonus, 2),
                     'note' => $il->incentive_note ?: 'Referral bonus (non-returnable)',
+                    'location_source' => $locSource,
+                    'location_url' => $locUrl,
                 ]);
             }
         }
@@ -61,7 +77,7 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
 
     public function headings(): array
     {
-        return ['Transaction No', 'Date', 'Party', 'Type', 'Method', 'Amount', 'Note'];
+        return ['Transaction No', 'Date', 'Party', 'Type', 'Method', 'Amount', 'Note', 'Location Type', 'Collection Location URL'];
     }
 
     public function title(): string
@@ -73,6 +89,26 @@ class ReportExport implements FromCollection, WithHeadings, WithTitle, WithStyle
     {
         return [
             1 => ['font' => ['bold' => true]],
+        ];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event) {
+                $sheet = $event->sheet->getDelegate();
+                $highestRow = $sheet->getHighestRow();
+                for ($row = 2; $row <= $highestRow; $row++) {
+                    $cell = $sheet->getCell("I{$row}");
+                    $url = (string) $cell->getValue();
+                    if ($url !== '' && str_starts_with($url, 'https://')) {
+                        $cell->getHyperlink()->setUrl($url);
+                        $sheet->getStyle("I{$row}")->getFont()
+                            ->setUnderline(true)
+                            ->getColor()->setARGB('FF1D4ED8');
+                    }
+                }
+            },
         ];
     }
 }

@@ -17,6 +17,7 @@
         <th data-col="1">Area <span class="sort-icon text-muted small"></span></th>
         <th data-col="2">Trust Flag / Unpaid</th>
         <th data-col="3">Phone</th>
+        <th>Permanent Location</th>
         <th data-col="4" class="text-end">Lent <span class="sort-icon text-muted small"></span></th>
         <th data-col="5" class="text-end">Collected <span class="sort-icon text-muted small"></span></th>
         <th data-col="6" class="text-end">Disc / Ref <span class="sort-icon text-muted small"></span></th>
@@ -26,7 +27,7 @@
         <th data-col="10" class="text-center">Loans (C/A) <span class="sort-icon text-muted small"></span></th>
     </tr>
     <tr class="cr-grand-total-row" style="background:#eef2f6;border-top:1px solid #cbd5e1;border-bottom:2px solid #cbd5e1">
-        <td colspan="4" class="small fw-bold text-uppercase text-slate-700 py-2" style="letter-spacing:.04em;font-size:.7rem">
+        <td colspan="5" class="small fw-bold text-uppercase text-slate-700 py-2" style="letter-spacing:.04em;font-size:.7rem">
             Total ({{ number_format($gtCount) }} {{ $gtCount === 1 ? 'customer' : 'customers' }})
         </td>
         <td class="text-end small fw-bold tabular-nums py-2">{{ money($gtLent) }}</td>

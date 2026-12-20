@@ -433,6 +433,7 @@
                             @if($txn->note)
                                 <div class="text-truncate text-muted" style="font-size:.7rem">{{ $txn->note }}</div>
                             @endif
+                            <div class="mt-1"><x-location-cell :txn="$txn" mode="collection" compact /></div>
                             @if($isGiven && $txn->ledger?->is_loan && ((float)($txn->ledger->principal_amount ?? 0) > 0 || (float)($txn->ledger->discount_amount ?? 0) > 0 || (float)($txn->ledger->referral_bonus ?? 0) > 0))
                                 <div class="d-flex flex-wrap gap-1 mt-1" style="font-size:.62rem">
                                     @if((float)($txn->ledger->principal_amount ?? 0) > 0)
@@ -483,19 +484,21 @@
     <div class="table-responsive table-sticky table-sticky-page">
         <table class="table table-hover align-middle mb-0 desktop-fixed-table">
             <colgroup>
-                <col style="width:23%">
-                <col style="width:9%">
+                <col style="width:20%">
+                <col style="width:8%">
+                <col style="width:11%">
                 <col style="width:12%">
-                <col style="width:14%">
                 <col style="width:11%">
                 <col style="width:9%">
-                <col style="width:10%">
-                <col style="width:12%">
+                <col style="width:9%">
+                <col style="width:9%">
+                <col style="width:11%">
             </colgroup>
             <thead class="table-light">
                 <tr>
                     <th>Party</th>
                     <th>Area</th>
+                    <th>Location</th>
                     <th>Mode &amp; Time</th>
                     <th>Ref &amp; Notes</th>
                     <th class="text-center">Signals</th>
@@ -506,7 +509,7 @@
             </thead>
             <tbody>
                 @if($transactions->isEmpty())
-                    <tr><td colspan="8" class="p-0 border-0">
+                    <tr><td colspan="9" class="p-0 border-0">
                         <x-empty-state
                             icon="receipt"
                             title="No transactions found"

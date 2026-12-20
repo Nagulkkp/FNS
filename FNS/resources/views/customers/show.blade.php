@@ -89,7 +89,7 @@
 
                     <hr>
                     <div class="text-start small">
-                        <p class="mb-1"><i class="bi bi-telephone"></i> {{ $customer->phone }}</p>
+                        <p class="mb-1"><i class="bi bi-telephone"></i> {{ $customer->phone ?: '—' }}</p>
                         <p class="mb-1"><i class="bi bi-envelope"></i> {{ $customer->email ?? '—' }}</p>
                         @if($customer->referred_by)
                             <p class="mb-1"><i class="bi bi-person-check text-success"></i> Ref: <strong>{{ $customer->referred_by }}</strong></p>
@@ -570,6 +570,7 @@
                                                 @if($txn->note)
                                                     <div class="small text-dark mt-1">{{ $txn->note }}</div>
                                                 @endif
+                                                <div class="mt-1"><x-location-cell :txn="$txn" :customer="$customer" mode="collection" compact /></div>
                                             </div>
                                             <div class="text-end flex-shrink-0">
                                                 <div class="fw-bold fs-6 tabular-nums {{ $amtCls }}">
@@ -643,6 +644,7 @@
                                             <th data-col="1">Txn No <span class="sort-icon text-muted small"></span></th>
                                             <th data-col="2">Type &amp; Mode <span class="sort-icon text-muted small"></span></th>
                                             <th data-col="3">Note <span class="sort-icon text-muted small"></span></th>
+                                            <th>Location</th>
                                             <th data-col="4" class="text-end">Amount <span class="sort-icon text-muted small"></span></th>
                                             <th data-col="5" class="text-end">Running Bal <span class="sort-icon text-muted small"></span></th>
                                             <th class="text-end">Actions</th>
@@ -674,6 +676,7 @@
                                                     @endif
                                                 </td>
                                                 <td class="small">{{ $txn->note ?? '—' }}</td>
+                                                <td><x-location-cell :txn="$txn" :customer="$customer" mode="collection" /></td>
                                                 <td class="text-end fw-bold tabular-nums text-nowrap {{ $amtCls }}" data-sort-val="{{ $txn->amount }}">
                                                     {{ $txn->transaction_type === 'payment' ? '+' : '-' }}{{ money($txn->amount) }}
                                                 </td>
@@ -711,7 +714,7 @@
                                                 </td>
                                             </tr>
                                         @empty
-                                            <tr><td colspan="7" class="p-0"><x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." /></td></tr>
+                                            <tr><td colspan="8" class="p-0"><x-empty-state icon="receipt" title="No transactions yet" subtitle="Record a Given or Collected entry to start this passbook." /></td></tr>
                                         @endforelse
                                         @if((float) $customer->opening_balance != 0.0)
                                             <tr class="txn-row table-light" data-loan-id="all-opening" style="display:none">

@@ -26,7 +26,7 @@
 @endphp
 
 <x-page-header title="Today's Collection & Route Report" subtitle="Chronological visit route, punctuality & travel distance" icon="bi-geo-alt-fill">
-    <a href="{{ $pdfExportUrl }}" id="routePdfExportBtn" data-base-url="{{ route('reports.today-collections.pdf') }}" data-no-pjax class="btn btn-soft btn-sm text-danger" title="Download Route Report as PDF with clickable Google Maps links">
+    <a href="{{ $pdfExportUrl }}" id="routePdfExportBtn" data-base-url="{{ route('reports.today-collections.pdf') }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-soft btn-sm text-danger" title="Open Route Report PDF in new tab (with clickable Google Maps links)">
         <i class="bi bi-file-earmark-pdf me-1"></i> PDF
     </a>
     <a href="{{ $excelExportUrl }}" id="routeExcelExportBtn" data-base-url="{{ route('reports.today-collections.excel') }}" data-no-pjax class="btn btn-soft btn-sm text-success" title="Download Route Report as Excel with clickable Google Maps links">
@@ -63,7 +63,7 @@
     <a href="{{ route('collections.index') }}" class="btn btn-soft btn-sm">
         <i class="bi bi-cash-coin me-1"></i> Daily Collection
     </a>
-    <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm">
+    <a href="{{ route('reports.index') }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-soft btn-sm">
         <x-lucide name="bar-chart-2" size="15" class="me-1" /> Period Reports
     </a>
 </x-page-header>
@@ -560,8 +560,9 @@
                                                 @endif
                                                 @if($stop['navigation_url'])
                                                     <a href="{{ $stop['navigation_url'] }}" target="_blank" rel="external noopener" data-no-pjax
-                                                       class="btn-pill btn-pill--blue" style="height:24px;padding:0 .5rem;font-size:.66rem">
-                                                        <x-lucide name="navigation" size="12" /> Nav
+                                                       class="btn-pill btn-pill--blue" style="height:24px;padding:0 .5rem;font-size:.66rem"
+                                                       title="{{ $stop['location_source'] === 'entry' ? 'Collection GPS (Entry location)' : 'Customer saved permanent pin' }}">
+                                                        <x-lucide name="navigation" size="12" /> {{ $stop['location_source'] === 'entry' ? 'Entry GPS' : 'Nav' }}
                                                     </a>
                                                 @endif
                                                 <button type="button"
@@ -877,6 +878,39 @@
             return group;
         }
 
+        function computeBearingDeg(lat1, lng1, lat2, lng2) {
+            var toRad = function (d) { return d * Math.PI / 180; };
+            var toDeg = function (r) { return r * 180 / Math.PI; };
+            var dLng = toRad(lng2 - lng1);
+            var y = Math.sin(dLng) * Math.cos(toRad(lat2));
+            var x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2))
+                  - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLng);
+            return (toDeg(Math.atan2(y, x)) + 360) % 360;
+        }
+
+        function addRouteDirectionArrows(stops, targetGroup) {
+            var valid = (stops || []).filter(isValidCoordStop);
+            for (var i = 1; i < valid.length; i++) {
+                var a = valid[i - 1];
+                var b = valid[i];
+                var distKm = haversineKm(a.latitude, a.longitude, b.latitude, b.longitude);
+                if (distKm < 0.08) continue;
+                var midLat = (Number(a.latitude) + Number(b.latitude)) / 2;
+                var midLng = (Number(a.longitude) + Number(b.longitude)) / 2;
+                var bearing = computeBearingDeg(Number(a.latitude), Number(a.longitude), Number(b.latitude), Number(b.longitude));
+                var arrowIcon = L.divIcon({
+                    className: 'route-arrow-wrap',
+                    html: '<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;transform:rotate(' + bearing.toFixed(1) + 'deg);">'
+                        + '<svg width="14" height="14" viewBox="0 0 14 14" fill="none">'
+                        + '<path d="M7 1L12.5 11.5L7 8.8L1.5 11.5L7 1Z" fill="#ffffff" stroke="#174ea6" stroke-width="1.3" stroke-linejoin="round"/>'
+                        + '</svg></div>',
+                    iconSize: [18, 18],
+                    iconAnchor: [9, 9]
+                });
+                L.marker([midLat, midLng], { icon: arrowIcon, interactive: false, keyboard: false }).addTo(targetGroup);
+            }
+        }
+
         function orderStopsNearestFrom(stops, startLat, startLng) {
             var remaining = (stops || []).slice();
             var ordered = [];
@@ -1107,7 +1141,7 @@
             activeMarkers = [];
             markersByCustomerId = {};
 
-            if (userLocationStop && routeMode === 'customer') {
+            if (userLocationStop) {
                 allLatLngs.push([userLocationStop.latitude, userLocationStop.longitude]);
             }
 
@@ -1170,6 +1204,7 @@
                 var custLatLngs = custWaypoints.filter(isValidCoordStop).map(function (s) { return [s.latitude, s.longitude]; });
                 if (custLatLngs.length >= 2) {
                     createGoogleBlueRouteLayer(custLatLngs, true).addTo(routeLineGroup);
+                    addRouteDirectionArrows(custWaypoints, routeLineGroup);
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
                         badgeEl.textContent = 'Calculating OSRM road route…';
@@ -1179,6 +1214,7 @@
                         if (res.coords.length >= 2) {
                             routeLineGroup.clearLayers();
                             createGoogleBlueRouteLayer(res.coords, false).addTo(routeLineGroup);
+                            addRouteDirectionArrows(custWaypoints, routeLineGroup);
                         }
                         setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
                         if (badgeEl) {
@@ -1240,17 +1276,9 @@
                     markersByCustomerId[String(stop.customer_id)] = marker;
                 });
 
-                if (visitedLatLngs.length >= 2) {
-                    L.polyline(visitedLatLngs, {
-                        color: '#16a34a',
-                        weight: 4,
-                        opacity: 0.85,
-                        dashArray: '8, 6'
-                    }).addTo(routeLineGroup);
-                }
-
                 // Pending stops ordered from current GPS ("You") -> 1st customer -> 2nd -> ...
-                // Only plotted on the map when the user explicitly toggles "Pending: On".
+                // Only red pins are plotted when the user explicitly toggles "Pending: On" —
+                // NO second route line is drawn, keeping the visited path crystal clear.
                 var orderedPending = userLocationStop
                     ? orderStopsNearestFrom(pendingMarkers, userLocationStop.latitude, userLocationStop.longitude)
                     : pendingMarkers.slice();
@@ -1261,20 +1289,7 @@
 
                 var pendingRouteStops = [];
                 if (showPendingPins) {
-                    if (userLocationStop && orderedPending.length > 0) {
-                        pendingRouteStops = [userLocationStop].concat(orderedPending);
-                    } else if (collectedStops.length > 0 && orderedPending.length > 0) {
-                        pendingRouteStops = [collectedStops[collectedStops.length - 1]].concat(orderedPending);
-                    } else {
-                        pendingRouteStops = orderedPending.slice();
-                    }
-
-                    var pendingLatLngs = pendingRouteStops.filter(isValidCoordStop).map(function (s) {
-                        return [s.latitude, s.longitude];
-                    });
-                    if (pendingLatLngs.length >= 2) {
-                        createGoogleBlueRouteLayer(pendingLatLngs, true).addTo(pendingLineGroup);
-                    }
+                    pendingRouteStops = orderedPending.slice();
 
                     orderedPending.forEach(function (cust, pIdx) {
                         var latLng = [cust.latitude, cust.longitude];
@@ -1316,12 +1331,18 @@
                     });
                 }
 
-                // Distance travelled in Collection Date Route strictly covers visited stops (#1 -> #2 -> ... -> #N).
-                var visitedSourceStops = collectedStops;
-                var hasVisitedRoute = collectedStops.filter(isValidCoordStop).length >= 2;
-                var hasPendingRoute = showPendingPins && pendingRouteStops.filter(isValidCoordStop).length >= 2;
+                // ONE single continuous route line: Your Current Location -> #1 -> #2 -> #3 -> ... -> #N
+                var visitedSourceStops = (userLocationStop && collectedStops.length >= 1)
+                    ? [userLocationStop].concat(collectedStops)
+                    : collectedStops;
+                var visitedValidCoords = visitedSourceStops.filter(isValidCoordStop).map(function (s) {
+                    return [s.latitude, s.longitude];
+                });
+                var hasVisitedRoute = visitedValidCoords.length >= 2;
 
-                if (hasVisitedRoute || hasPendingRoute) {
+                if (hasVisitedRoute) {
+                    createGoogleBlueRouteLayer(visitedValidCoords, true).addTo(routeLineGroup);
+                    addRouteDirectionArrows(visitedSourceStops, routeLineGroup);
                     if (badgeEl) {
                         badgeEl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
                         badgeEl.textContent = 'Linking OSRM road route…';
@@ -1333,8 +1354,9 @@
 
                 var visitedPromise = hasVisitedRoute
                     ? fetchOsrmRoadRoute(visitedSourceStops, function (offset, legs) {
+                        var legShift = (visitedSourceStops.length > collectedStops.length) ? -1 : 0;
                         legs.forEach(function (leg, legIdx) {
-                            var globalLegIdx = offset + legIdx;
+                            var globalLegIdx = offset + legIdx + legShift;
                             if (globalLegIdx < 0) return;
                             var legKm = (leg.distance / 1000).toFixed(2);
                             var cell = document.querySelector('[data-leg-cell="' + globalLegIdx + '"]');
@@ -1351,49 +1373,23 @@
                         if (seq !== renderSeq) return null;
                         if (res.coords.length >= 2) {
                             routeLineGroup.clearLayers();
-                            L.polyline(res.coords, {
-                                color: '#16a34a',
-                                weight: 4.5,
-                                opacity: 0.92,
-                                lineCap: 'round',
-                                lineJoin: 'round'
-                            }).addTo(routeLineGroup);
+                            createGoogleBlueRouteLayer(res.coords, false).addTo(routeLineGroup);
+                            addRouteDirectionArrows(visitedSourceStops, routeLineGroup);
                         }
                         setKmDisplays((res.meters / 1000).toFixed(2) + ' km');
                         return res;
                     })
                     : Promise.resolve(null);
 
-                var pendingPromise = hasPendingRoute
-                    ? fetchOsrmRoadRoute(pendingRouteStops).then(function (res) {
-                        if (seq !== renderSeq) return null;
-                        if (res.coords.length >= 2) {
-                            pendingLineGroup.clearLayers();
-                            createGoogleBlueRouteLayer(res.coords, false).addTo(pendingLineGroup);
-                        }
-                        return res;
-                    })
-                    : Promise.resolve(null);
-
-                Promise.all([visitedPromise, pendingPromise]).then(function (pair) {
-                    if (seq !== renderSeq) return;
-                    var vRes = pair[0];
-                    var pRes = pair[1];
-                    if (!badgeEl) return;
-
+                visitedPromise.then(function (vRes) {
+                    if (seq !== renderSeq || !badgeEl) return;
                     if (vRes && hasVisitedRoute) {
                         badgeEl.className = vRes.osrmOk
                             ? 'badge bg-primary-subtle text-primary-emphasis border border-primary-subtle'
                             : 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-                        badgeEl.textContent = vRes.osrmOk ? 'OSRM Road Route' : 'Haversine Fallback';
-                    } else if (pRes) {
-                        var aheadKm = (pRes.meters / 1000).toFixed(2);
-                        badgeEl.className = pRes.osrmOk
-                            ? 'badge bg-primary-subtle text-primary-emphasis border border-primary-subtle'
-                            : 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-                        badgeEl.textContent = pRes.osrmOk
-                            ? ('OSRM Blue Route' + (userLocationStop ? ' From You' : '') + ' (' + aheadKm + ' km)')
-                            : ('Route (' + aheadKm + ' km ahead)');
+                        badgeEl.textContent = vRes.osrmOk
+                            ? (userLocationStop ? 'OSRM Road Route (From You)' : 'OSRM Road Route')
+                            : 'Haversine Fallback';
                     }
                 });
             }
@@ -1476,12 +1472,10 @@
                     longitude: uLng,
                     is_user_origin: true
                 };
-                if (routeMode === 'customer' || showPendingPins) {
-                    renderRouteMapLayers();
-                }
+                renderRouteMapLayers();
                 if (flyToUser) {
                     map.flyTo([uLat, uLng], 15, { duration: 0.7 });
-                } else if ((routeMode === 'customer' || showPendingPins) && allLatLngs.length > 0 && guidedIdx < 0) {
+                } else if (allLatLngs.length > 0 && guidedIdx < 0) {
                     map.fitBounds(L.latLngBounds(allLatLngs), { padding: [36, 36], maxZoom: 16 });
                 }
                 hydratePendingDistances(uLat, uLng, true);

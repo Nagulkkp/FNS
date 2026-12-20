@@ -81,12 +81,18 @@ class ReportController extends Controller
             $request->filled('sort_dir') ? (string) $request->input('sort_dir') : 'desc',
         );
 
-        $pdf = Pdf::loadView('reports.pdf', [
+        $html = view('reports.pdf', [
             'report' => $report,
             'setting' => app_setting(),
-        ])->setPaper('a4');
+        ])->render();
+        $html = preg_replace('/>\s+</', '><', $html) ?? $html;
 
-        return $pdf->download('report-' . $report['from'] . '-to-' . $report['to'] . '.pdf');
+        $pdf = Pdf::loadHTML($html)
+            ->setOption('isRemoteEnabled', false)
+            ->setOption('isFontSubsettingEnabled', true)
+            ->setPaper('a4');
+
+        return $pdf->stream('report-' . $report['from'] . '-to-' . $report['to'] . '.pdf');
     }
 
     public function exportExcel(Request $request)
@@ -118,16 +124,22 @@ class ReportController extends Controller
     {
         [$report, $routeMode, $areas, $statusFilter, $rows, $areaLabel, $filenameBase] = $this->resolveRouteReport($request);
 
-        $pdf = Pdf::loadView('reports.today_collections_pdf', [
+        $html = view('reports.today_collections_pdf', [
             'report'       => $report,
             'routeMode'    => $routeMode,
             'rows'         => $rows,
             'areaLabel'    => $areaLabel,
             'statusFilter' => $statusFilter,
             'setting'      => app_setting(),
-        ])->setPaper('a4', 'landscape');
+        ])->render();
+        $html = preg_replace('/>\s+</', '><', $html) ?? $html;
 
-        return $pdf->download($filenameBase . '.pdf');
+        $pdf = Pdf::loadHTML($html)
+            ->setOption('isRemoteEnabled', false)
+            ->setOption('isFontSubsettingEnabled', true)
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->stream($filenameBase . '.pdf');
     }
 
     public function exportTodayCollectionsExcel(Request $request)

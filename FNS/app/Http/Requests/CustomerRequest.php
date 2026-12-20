@@ -19,7 +19,7 @@ class CustomerRequest extends FormRequest
 
         return [
             'name'            => ['required', 'string', 'max:255'],
-            'phone'           => ['required', 'string', 'regex:/^[0-9+\-\s]{7,20}$/'],
+            'phone'           => ['nullable', 'string', 'regex:/^[0-9+\-\s]{7,20}$/'],
             'email'           => ['nullable', 'email', 'max:255'],
             'address'         => ['nullable', 'string', 'max:1000'],
             'opening_balance' => ['nullable', 'numeric', 'min:-99999999', 'max:99999999'],

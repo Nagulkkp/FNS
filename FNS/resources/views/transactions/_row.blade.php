@@ -62,6 +62,11 @@
         @endif
     </td>
 
+    {{-- Location (Collection GPS or Customer Pin fallback) --}}
+    <td>
+        <x-location-cell :txn="$txn" mode="collection" />
+    </td>
+
     {{-- Mode & Time --}}
     <td>
         <span class="badge-soft {{ $methodPill }} text-uppercase" style="font-size:.62rem">

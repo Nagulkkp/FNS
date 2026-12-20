@@ -53,6 +53,9 @@
         @endif
     </td>
     <td>
+        <x-location-cell :txn="$txn" mode="collection" />
+    </td>
+    <td>
         <div class="d-flex align-items-center gap-1 flex-wrap">
             <span class="badge-soft {{ $methodPill }} text-uppercase" style="font-size:.62rem">
                 <i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}
