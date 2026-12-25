@@ -15,16 +15,17 @@
     <style>
         :root { --brand: #0f766e; }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html { overflow-x: hidden; }
         body {
             min-height: 100dvh; display: flex; align-items: center; justify-content: center;
             background: linear-gradient(135deg, #0b4f49 0%, #0f766e 55%, #14b8a6 100%);
             padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            position: relative; overflow-x: hidden;
+            position: relative; overflow-x: hidden; overflow-y: auto; margin: 0;
         }
         /* soft decorative blobs */
         body::before, body::after {
-            content: ''; position: absolute; border-radius: 50%;
+            content: ''; position: fixed; border-radius: 50%; pointer-events: none;
             background: rgba(255,255,255,.06); filter: blur(2px);
         }
         body::before { width: 360px; height: 360px; top: -120px; right: -90px; }

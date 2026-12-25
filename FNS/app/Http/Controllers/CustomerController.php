@@ -785,15 +785,27 @@ class CustomerController extends Controller
             $balanceMap[$txn->id] = round($runningBalance, 2);
         }
 
-        // Display newest first — full history
-        $transactions = $allTxns->reverse()->values();
-        $activeLoans  = $customer->ledgers()
+        // Totals across full history; display capped to latest 50 rows for fast mobile/split-view loads
+        $panelEntryCount = $allTxns->count();
+        $panelTotalGiven = (float) $allTxns->where('transaction_type', 'credit')->sum('amount');
+        $panelTotalGot   = (float) $allTxns->whereIn('transaction_type', ['payment', 'debit'])->sum('amount');
+        $transactions    = $allTxns->reverse()->take(50)->values();
+        $activeLoans     = $customer->ledgers()
             ->loans()
             ->where('status', 'active')
             ->orderBy('start_date')
             ->get(['id', 'ledger_no', 'balance_amount', 'collection_type']);
 
-        return view('customers.panel', compact('customer', 'transactions', 'balanceMap', 'activeLoans', 'collectabilityInfo'));
+        return view('customers.panel', compact(
+            'customer',
+            'transactions',
+            'balanceMap',
+            'activeLoans',
+            'collectabilityInfo',
+            'panelEntryCount',
+            'panelTotalGiven',
+            'panelTotalGot'
+        ));
     }
 
     public function toggleHidden(Customer $customer): RedirectResponse

@@ -3,10 +3,10 @@
   Also usable standalone (fallback redirect goes to customers.show).
 --}}
 @php
-    $bal               = $customer->current_balance;
-    $panelEntryCount   = $transactions->count();
-    $panelTotalGiven   = (float) $transactions->where('transaction_type', 'credit')->sum('amount');
-    $panelTotalGot     = (float) $transactions->whereIn('transaction_type', ['payment', 'debit'])->sum('amount');
+    $bal                = $customer->current_balance;
+    $panelEntryCount    = $panelEntryCount ?? $transactions->count();
+    $panelTotalGiven    = $panelTotalGiven ?? (float) $transactions->where('transaction_type', 'credit')->sum('amount');
+    $panelTotalGot      = $panelTotalGot ?? (float) $transactions->whereIn('transaction_type', ['payment', 'debit'])->sum('amount');
     $latestPanelPayment = $transactions->firstWhere('transaction_type', 'payment');
 @endphp
 
@@ -258,6 +258,14 @@
                 <p class="mt-2 small">No transactions yet.</p>
             </div>
         @endforelse
+        @if($panelEntryCount > $transactions->count())
+            <div class="text-center py-3 px-2 border-top bg-light">
+                <span class="small text-muted">Showing latest {{ $transactions->count() }} of {{ $panelEntryCount }} entries.</span>
+                <a href="{{ route('customers.show', $customer) }}" class="small fw-semibold ms-1 text-decoration-none">
+                    View Full Profile <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        @endif
     </div>
 
     {{-- ── Action buttons ── --}}

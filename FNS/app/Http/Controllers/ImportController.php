@@ -144,6 +144,80 @@ class ImportController extends Controller
         $rows         = $pdfImport->extracted_rows ?? [];
         $verifiedRows = [];
 
+        $normFn = static fn (string $name): string => strtolower(trim(preg_replace('/\s+/', ' ', $name)));
+
+        // Collect unique normalized party names and valid dates to batch-load matches in 4 queries total
+        $normNames = [];
+        $dates     = [];
+        foreach ($rows as $row) {
+            if (!empty($row['error'])) {
+                continue;
+            }
+            if (!empty($row['stored_name'])) {
+                $normNames[$normFn($row['stored_name'])] = true;
+            }
+            if (!empty($row['date'])) {
+                $dates[$row['date']] = true;
+            }
+        }
+
+        $nameList = array_keys($normNames);
+        $dateList = array_keys($dates);
+
+        $supplierMap = collect();
+        $customerMap = collect();
+        if (!empty($nameList)) {
+            $placeholders = implode(',', array_fill(0, count($nameList), '?'));
+            $supplierMap  = Supplier::whereRaw("LOWER(TRIM(name)) IN ({$placeholders})", $nameList)
+                ->get()
+                ->keyBy(fn ($s) => $normFn($s->name));
+
+            $missingForCustomers = array_values(array_filter($nameList, fn ($n) => !$supplierMap->has($n)));
+            if (!empty($missingForCustomers)) {
+                $custPlaceholders = implode(',', array_fill(0, count($missingForCustomers), '?'));
+                $customerMap      = Customer::whereRaw("LOWER(TRIM(name)) IN ({$custPlaceholders})", $missingForCustomers)
+                    ->get()
+                    ->keyBy(fn ($c) => $normFn($c->name));
+            }
+        }
+
+        $txnKey = static fn (int $partyId, ?string $date, ?string $type, mixed $amount): string =>
+            $partyId . '|' . ($date ?? '') . '|' . ($type ?? '') . '|' . number_format((float) $amount, 2, '.', '');
+
+        $supplierTxnMap = [];
+        $supplierIds    = $supplierMap->pluck('id')->all();
+        if (!empty($supplierIds) && !empty($dateList)) {
+            $sTxns = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                ->whereIn('ledgers.supplier_id', $supplierIds)
+                ->whereIn('transactions.transaction_date', $dateList)
+                ->select('transactions.*', 'ledgers.supplier_id as match_party_id')
+                ->get();
+            foreach ($sTxns as $t) {
+                $dStr = $t->transaction_date instanceof \Carbon\CarbonInterface
+                    ? $t->transaction_date->toDateString()
+                    : (string) $t->transaction_date;
+                $k = $txnKey((int) $t->match_party_id, $dStr, $t->transaction_type, $t->amount);
+                $supplierTxnMap[$k] ??= $t;
+            }
+        }
+
+        $customerTxnMap = [];
+        $customerIds    = $customerMap->pluck('id')->all();
+        if (!empty($customerIds) && !empty($dateList)) {
+            $cTxns = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
+                ->whereIn('ledgers.customer_id', $customerIds)
+                ->whereIn('transactions.transaction_date', $dateList)
+                ->select('transactions.*', 'ledgers.customer_id as match_party_id')
+                ->get();
+            foreach ($cTxns as $t) {
+                $dStr = $t->transaction_date instanceof \Carbon\CarbonInterface
+                    ? $t->transaction_date->toDateString()
+                    : (string) $t->transaction_date;
+                $k = $txnKey((int) $t->match_party_id, $dStr, $t->transaction_type, $t->amount);
+                $customerTxnMap[$k] ??= $t;
+            }
+        }
+
         foreach ($rows as $row) {
             if (!empty($row['error'])) {
                 $verifiedRows[] = array_merge($row, ['status' => 'error', 'db_customer' => null, 'db_transaction' => null]);
@@ -157,33 +231,21 @@ class ImportController extends Controller
             $status      = 'not_found';
 
             if ($storedName) {
-                $normName = strtolower(trim(preg_replace('/\s+/', ' ', $storedName)));
-                $supplier = Supplier::whereRaw('LOWER(TRIM(name)) = ?', [$normName])->first();
+                $normName = $normFn($storedName);
+                $supplier = $supplierMap->get($normName);
                 if (! $supplier) {
-                    $customer = Customer::whereRaw('LOWER(TRIM(name)) = ?', [$normName])->first();
+                    $customer = $customerMap->get($normName);
                 }
             }
 
             if ($supplier) {
-                $transaction = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->where('ledgers.supplier_id', $supplier->id)
-                    ->where('transactions.transaction_date', $row['date'])
-                    ->where('transactions.transaction_type', $row['transaction_type'])
-                    ->where('transactions.amount', $row['amount'])
-                    ->select('transactions.*')
-                    ->first();
-
-                $status = $transaction ? 'matched' : 'amount_mismatch';
+                $k           = $txnKey((int) $supplier->id, $row['date'] ?? null, $row['transaction_type'] ?? null, $row['amount'] ?? 0);
+                $transaction = $supplierTxnMap[$k] ?? null;
+                $status      = $transaction ? 'matched' : 'amount_mismatch';
             } elseif ($customer) {
-                $transaction = Transaction::join('ledgers', 'ledgers.id', '=', 'transactions.ledger_id')
-                    ->where('ledgers.customer_id', $customer->id)
-                    ->where('transactions.transaction_date', $row['date'])
-                    ->where('transactions.transaction_type', $row['transaction_type'])
-                    ->where('transactions.amount', $row['amount'])
-                    ->select('transactions.*')
-                    ->first();
-
-                $status = $transaction ? 'matched' : 'amount_mismatch';
+                $k           = $txnKey((int) $customer->id, $row['date'] ?? null, $row['transaction_type'] ?? null, $row['amount'] ?? 0);
+                $transaction = $customerTxnMap[$k] ?? null;
+                $status      = $transaction ? 'matched' : 'amount_mismatch';
             }
 
             $verifiedRows[] = array_merge($row, [
