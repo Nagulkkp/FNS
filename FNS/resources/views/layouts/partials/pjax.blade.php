@@ -508,7 +508,26 @@
         });
     }
 
+    function cleanupOpenModals() {
+        try {
+            document.querySelectorAll('.modal.show').forEach(function (el) {
+                if (window.bootstrap && bootstrap.Modal) {
+                    var inst = bootstrap.Modal.getInstance(el);
+                    if (inst) { inst.hide(); }
+                }
+                el.classList.remove('show');
+                el.style.display = 'none';
+                el.setAttribute('aria-hidden', 'true');
+            });
+            document.querySelectorAll('.modal-backdrop').forEach(function (b) { b.remove(); });
+            document.body.classList.remove('modal-open');
+            document.body.style.removeProperty('overflow');
+            document.body.style.removeProperty('padding-right');
+        } catch (e) {}
+    }
+
     function swap(doc, finalUrl, opts) {
+        cleanupOpenModals();
         window.__fnsSaveListState = null;
         window.__fnsRestoreListState = null;
 
@@ -586,7 +605,8 @@
         } catch (_) {}
 
         var isCustDetail = /^\/customers\/\d+(\/|$)/.test(path);
-        var fromCollections = isCustDetail && (from === 'collections' || retPath.indexOf('/collections') === 0);
+        var fromSimpleCollections = isCustDetail && (retPath === '/collections/simple' || retPath.indexOf('/collections/simple/') === 0);
+        var fromCollections = isCustDetail && !fromSimpleCollections && (from === 'collections' || retPath.indexOf('/collections') === 0);
         var fromNonCustomers = isCustDetail && ((from && from !== 'customers') || (retPath && retPath.indexOf('/customers') !== 0));
 
         document.querySelectorAll('.sidebar .nav-link, .bottom-nav a').forEach(function (a) {
@@ -596,12 +616,18 @@
             try { lp = new URL(href, location.origin).pathname; } catch (_) { return; }
 
             var active;
-            if (fromCollections && lp === '/collections') {
+            if (fromSimpleCollections && lp === '/collections/simple') {
+                active = true;
+            } else if (fromSimpleCollections && lp === '/collections') {
+                active = false;
+            } else if (fromCollections && lp === '/collections') {
                 active = true;
             } else if (fromNonCustomers && lp === '/customers') {
                 active = false;
             } else if (fromNonCustomers && retPath && (retPath === lp || (lp !== '/' && retPath.indexOf(lp + '/') === 0))) {
                 active = true;
+            } else if (lp === '/collections' && (path === '/collections/simple' || path.indexOf('/collections/simple/') === 0)) {
+                active = false;
             } else if (lp === '/collections' && path.indexOf('/loans/') === 0) {
                 active = true;
             } else {

@@ -343,17 +343,21 @@ class DailyCollectionController extends Controller
             ->where('transaction_date', '>=', $todayStr)
             ->where('transaction_date', '<', $tomorrowStr)
             ->orderBy('id')
-            ->get(['id', 'amount', 'transaction_no', 'transaction_date', 'payment_method', 'collected_at', 'created_at']);
+            ->get(['id', 'amount', 'transaction_no', 'transaction_date', 'payment_method', 'collected_at', 'collector_lat', 'collector_lng', 'created_at']);
 
         return response()->json([
             'entries' => $entries->map(fn ($t) => [
-                'id'       => $t->id,
-                'amount'   => (float) $t->amount,
-                'no'       => $t->transaction_no,
-                'date'     => $t->transaction_date ? $t->transaction_date->toDateString() : today()->toDateString(),
-                'method'   => $t->payment_method,
-                'time'     => ($t->collected_at ?? $t->created_at)?->timezone(config('app.timezone'))->format('d M Y, h:i A') ?? '—',
-                'edit_url' => route('transactions.edit', [
+                'id'           => $t->id,
+                'amount'       => (float) $t->amount,
+                'no'           => $t->transaction_no,
+                'date'         => $t->transaction_date ? $t->transaction_date->toDateString() : today()->toDateString(),
+                'method'       => $t->payment_method,
+                'time'         => ($t->collected_at ?? $t->created_at)?->timezone(config('app.timezone'))->format('d M Y, h:i A') ?? '—',
+                'has_location' => $t->hasCollectionLocation(),
+                'location_url' => $t->collection_location_url,
+                'lat'          => $t->collector_lat !== null ? (float) $t->collector_lat : null,
+                'lng'          => $t->collector_lng !== null ? (float) $t->collector_lng : null,
+                'edit_url'     => route('transactions.edit', [
                     'transaction' => $t->id,
                     'redirect_to' => route('collections.index'),
                 ]),
@@ -698,5 +702,185 @@ class DailyCollectionController extends Controller
             'remaining_formatted' => money($customer->current_balance),
             'whatsapp_url'        => $whatsappUrl,
         ]);
+    }
+
+    /**
+     * Simplified Khatabook-style mobile Daily Collection UI.
+     * Available only when Settings -> Mobile Layout is set to "app".
+     */
+    public function simple(Request $request)
+    {
+        if ((app_setting('mobile_layout', 'app') ?? 'app') !== 'app') {
+            return redirect()->route('collections.index');
+        }
+
+        $todayStr    = today()->toDateString();
+        $tomorrowStr = today()->addDay()->toDateString();
+        $areas       = Area::allOrdered();
+
+        // Load exact Daily Collection scope (active loans + loans collected today),
+        // excluding hidden and inactive customers.
+        $loans = Ledger::query()
+            ->loans()
+            ->with(['customer.area'])
+            ->where(function ($w) use ($todayStr, $tomorrowStr) {
+                $w->where('status', 'active')
+                    ->orWhereHas('transactions', fn ($t) => $t
+                        ->where('is_active', true)
+                        ->where('transaction_type', 'payment')
+                        ->where('transaction_date', '>=', $todayStr)
+                        ->where('transaction_date', '<', $tomorrowStr));
+            })
+            ->whereHas('customer', fn ($c) => $c
+                ->where('is_hidden', false)
+                ->where('status', 'active'))
+            ->get();
+
+        // Exact same default route order as DailyCollectionController::index()
+        $loans = $loans->sortBy([
+            fn ($a, $b) => ($a->customer?->area?->sort_order ?? 9999) <=> ($b->customer?->area?->sort_order ?? 9999),
+            fn ($a, $b) => strcasecmp($a->customer?->area?->code ?? '~', $b->customer?->area?->code ?? '~'),
+            fn ($a, $b) => strcasecmp($a->customer?->name ?? '', $b->customer?->name ?? ''),
+            fn ($a, $b) => $a->id <=> $b->id,
+        ])->values();
+
+        $loanIds = $loans->pluck('id')->all();
+
+        // Also include new loans disbursed today even if their status differs
+        $todayDisbursedMap = [];
+        // Batch query: today's collected count & sum per loan
+        $todayMap = [];
+        // Batch query: latest payment date per loan (for human-readable "2 days ago")
+        $lastPayMap = [];
+
+        if (! empty($loanIds)) {
+            $todayRows = Transaction::query()
+                ->whereIn('ledger_id', $loanIds)
+                ->where('is_active', true)
+                ->whereIn('transaction_type', ['payment', 'credit'])
+                ->where('transaction_date', '>=', $todayStr)
+                ->where('transaction_date', '<', $tomorrowStr)
+                ->groupBy('ledger_id', 'transaction_type')
+                ->selectRaw('ledger_id, transaction_type, COUNT(*) as cnt, COALESCE(SUM(amount), 0) as amt')
+                ->get();
+            $loansById = $loans->keyBy('id');
+            foreach ($todayRows as $r) {
+                $lid = (int) $r->ledger_id;
+                if ($r->transaction_type === 'payment') {
+                    $todayMap[$lid] = [
+                        'count'  => (int) $r->cnt,
+                        'amount' => round((float) $r->amt, 2),
+                    ];
+                } else {
+                    $loanRow = $loansById->get($lid);
+                    if ($loanRow && $loanRow->start_date && $loanRow->start_date->toDateString() === $todayStr) {
+                        $todayDisbursedMap[$lid] = round((float) $r->amt, 2);
+                    }
+                }
+            }
+
+            $lastPayRows = Transaction::query()
+                ->whereIn('ledger_id', $loanIds)
+                ->where('is_active', true)
+                ->where('transaction_type', 'payment')
+                ->groupBy('ledger_id')
+                ->selectRaw('ledger_id, MAX(transaction_date) as last_date')
+                ->get();
+            foreach ($lastPayRows as $r) {
+                $lastPayMap[(int) $r->ledger_id] = (string) $r->last_date;
+            }
+        }
+
+        // Batch query: ALL loans (active + completed) per customer for quick overview inside bottom sheet
+        $customerIds = $loans->pluck('customer_id')->filter()->unique()->values()->all();
+        $customerLoansMap = [];
+        if (! empty($customerIds)) {
+            $allCustLoans = Ledger::query()
+                ->loans()
+                ->whereIn('customer_id', $customerIds)
+                ->orderByDesc('start_date')
+                ->orderByDesc('id')
+                ->get(['id', 'customer_id', 'ledger_no', 'is_loan', 'total_amount', 'paid_amount', 'balance_amount', 'status', 'start_date', 'due_date']);
+            foreach ($allCustLoans as $cl) {
+                $customerLoansMap[(int) $cl->customer_id][] = [
+                    'id'           => (int) $cl->id,
+                    'ledger_no'    => (string) $cl->ledger_no,
+                    'loan_amount'  => round((float) $cl->total_amount, 2),
+                    'paid_amount'  => round((float) $cl->paid_amount, 2),
+                    'remaining'    => round((float) $cl->balance_amount, 2),
+                    'status'       => (string) $cl->status,
+                    'status_label' => (string) $cl->status_label,
+                    'start_date'   => $cl->start_date?->format('d M Y') ?? '—',
+                    'url'          => route('loans.show', ['loan' => $cl->id, 'return_to' => route('collections.simple')]),
+                ];
+            }
+        }
+
+        $nextDueMap = Ledger::nextDueDatesFor($loans);
+
+        $rows = $loans->values()->map(function (Ledger $loan, int $idx) use ($todayMap, $todayDisbursedMap, $lastPayMap, $nextDueMap, $todayStr) {
+            $cust      = $loan->customer;
+            $areaId    = $cust?->area_id;
+            $todayInfo = $todayMap[$loan->id] ?? ['count' => 0, 'amount' => 0.0];
+            $todayDisb = $todayDisbursedMap[$loan->id] ?? 0.0;
+            $nextDue   = $nextDueMap[$loan->id] ?? null;
+            $lastDate  = $lastPayMap[$loan->id] ?? $loan->start_date?->toDateString();
+
+            $isOverdue = $loan->status === 'active'
+                && $loan->balance_amount > 0.009
+                && $loan->due_date
+                && $loan->due_date->toDateString() < $todayStr;
+            $isDueToday = $loan->status === 'active'
+                && $loan->balance_amount > 0.009
+                && (($nextDue && $nextDue <= $todayStr) || $isOverdue);
+
+            return [
+                'id'              => (int) $loan->id,
+                'route_idx'       => $idx,
+                'ledger_no'       => (string) $loan->ledger_no,
+                'customer_id'     => (int) ($cust?->id ?? 0),
+                'name'            => party_name($cust),
+                'phone'           => (string) ($cust?->phone && $cust->phone !== '0000000000' ? $cust->phone : ''),
+                'area_id'         => $areaId ? (int) $areaId : null,
+                'area_code'       => (string) ($cust?->area?->code ?? ''),
+                'area_name'       => (string) ($cust?->area?->name ?? ''),
+                'area_order'      => $cust?->area?->sort_order ?? 9999,
+                'type'            => ucfirst((string) ($loan->collection_type ?? 'weekly')),
+                'is_missing'      => (bool) ($cust?->has_missing_amount ?? false),
+                'status'          => (string) $loan->status,
+                'status_label'    => (string) $loan->status_label,
+                'is_overdue'      => $isOverdue,
+                'is_due_today'    => $isDueToday,
+                'loan_amount'     => round((float) $loan->total_amount, 2),
+                'paid_amount'     => round((float) $loan->paid_amount, 2),
+                'remaining'       => round((float) $loan->balance_amount, 2),
+                'installment'     => round((float) $loan->suggestedCollectionAmount(), 2),
+                'start_date'      => $loan->start_date?->toDateString() ?? '',
+                'last_date'       => $lastDate ? substr($lastDate, 0, 10) : '',
+                'today_count'     => $todayInfo['count'],
+                'today_amount'    => $todayInfo['amount'],
+                'today_disbursed' => $todayDisb,
+                'loan_url'        => route('loans.show', ['loan' => $loan->id, 'return_to' => route('collections.simple')]),
+                'edit_loan_url'   => route('loans.edit', ['loan' => $loan->id, 'return_to' => route('collections.simple')]),
+                'customer_url'    => $cust ? route('customers.show', ['customer' => $cust->id, 'from' => 'collections', 'return_to' => route('collections.simple')]) : '#',
+                'collect_url'   => route('collections.collect', $loan),
+                'entries_url'   => route('collections.today-entries', $loan),
+                'has_location'  => $cust ? $cust->hasLocation() : false,
+                'nav_url'       => $cust?->navigation_url,
+            ];
+        })->values()->all();
+
+        $currency = currency_symbol();
+        $todayIso = $todayStr;
+        $yesterdayIso = today()->subDay()->toDateString();
+
+        return view('collections.simple', compact(
+            'rows',
+            'customerLoansMap',
+            'areas',
+            'currency',
+            'todayIso',
+            'yesterdayIso'
+        ));
     }
 }

@@ -6,7 +6,8 @@
     $fromSource = request()->query('from');
     $returnPath = (string) parse_url((string) request()->query('return_to', ''), PHP_URL_PATH);
     $viewingCustProfile = request()->routeIs('customers.show', 'customers.edit', 'customers.inactive-transactions');
-    $fromCollections = $viewingCustProfile && ($fromSource === 'collections' || str_starts_with($returnPath, '/collections'));
+    $fromSimpleCollections = $viewingCustProfile && str_starts_with($returnPath, '/collections/simple');
+    $fromCollections = $viewingCustProfile && ! $fromSimpleCollections && ($fromSource === 'collections' || str_starts_with($returnPath, '/collections'));
     $fromNonCustomers = $viewingCustProfile && (
         ($fromSource && $fromSource !== 'customers')
         || ($returnPath !== '' && ! str_starts_with($returnPath, '/customers'))
@@ -76,7 +77,10 @@
             <li><a class="nav-link {{ request()->routeIs('suppliers.*') ? 'active' : '' }}" href="{{ route('suppliers.index') }}"><i class="bi bi-truck"></i> Suppliers</a></li>
 
             <li class="nav-section">Collections</li>
-            <li><a class="nav-link {{ (request()->routeIs('collections.*') || request()->routeIs('loans.*') || $fromCollections) ? 'active' : '' }}" href="{{ route('collections.index') }}"><i class="bi bi-cash-coin"></i> Daily Collection</a></li>
+            <li><a class="nav-link {{ (request()->routeIs('collections.index') || request()->routeIs('loans.*') || $fromCollections) ? 'active' : '' }}" href="{{ route('collections.index') }}"><i class="bi bi-cash-coin"></i> Daily Collection</a></li>
+            @if((app_setting('mobile_layout', 'app') ?? 'app') === 'app')
+                <li><a class="nav-link {{ (request()->routeIs('collections.simple') || $fromSimpleCollections) ? 'active' : '' }}" href="{{ route('collections.simple') }}"><i class="bi bi-lightning-charge"></i> Simple Collection</a></li>
+            @endif
 
             <li class="nav-section">Accounts</li>
             <li><a class="nav-link {{ (request()->routeIs('ledgers.*') || ($fromNonCustomers && str_starts_with($returnPath, '/ledgers'))) ? 'active' : '' }}" href="{{ route('ledgers.index') }}"><i class="bi bi-journals"></i> Ledgers</a></li>

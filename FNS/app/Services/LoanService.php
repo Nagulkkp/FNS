@@ -27,6 +27,22 @@ class LoanService
     public function create(Customer $customer, array $data): Ledger
     {
         return DB::transaction(function () use ($customer, $data) {
+            // Issuing a new loan reactivates an inactive, nill (missing), or not_payable customer
+            // so both their pending old loan(s) and the new active loan appear in collections.
+            $reactivate = [];
+            if ($customer->status !== 'active') {
+                $reactivate['status'] = 'active';
+            }
+            if ($customer->has_missing_amount) {
+                $reactivate['has_missing_amount'] = false;
+            }
+            if ($customer->payment_flag === 'not_payable') {
+                $reactivate['payment_flag'] = null;
+            }
+            if (! empty($reactivate)) {
+                $customer->update($reactivate);
+            }
+
             $startDate = ! empty($data['start_date'])
                 ? Carbon::parse($data['start_date'])
                 : now();
