@@ -95,7 +95,7 @@ APP_URL=http://localhost:8000
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_DATABASE=khatabook_clone
+DB_DATABASE=fns_db
 DB_USERNAME=root
 DB_PASSWORD=
 ```
@@ -107,7 +107,7 @@ DB_PASSWORD=
 Start MySQL in XAMPP, then create the database:
 
 ```sql
-CREATE DATABASE khatabook_clone CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE fns_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 ## Migrations & Seeders
