@@ -66,7 +66,7 @@ No extra role gate: active `super_admin`, `admin`, and `staff` can access (scope
 - Hero/summary grids reflow via Bootstrap grid & compact mobile spacing.
 
 ## Known Gotchas & Invariants to Preserve
-1. **GPS distance mismatch**: `DashboardService::todaysTravelDistanceKm()` reads **permanent** `customers.latitude/longitude`, whereas `TodayCollectionReportService` prefers `transactions.collector_lat/lng` with fallback to customer coordinates.
+1. **GPS distance parity**: `DashboardService::todaysTravelDistanceKm()` prefers `transactions.collector_lat/lng` with fallback to `customers.latitude/longitude`, matching `TodayCollectionReportService`.
 2. **Recent Transactions supplier link**: Supplier names render as plain text instead of linking to `suppliers.show`.
 3. **Cache safety**: All dashboard caches use `AppCache` version prefix; never bypass `AppCache::bump()` on writes.
 4. **Hidden/Nill exclusions**: Never include `customers.is_hidden = true` in stats or `has_missing_amount = true` in `today_target_customers` or `dueLoans`.

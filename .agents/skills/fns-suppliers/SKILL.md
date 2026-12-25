@@ -48,7 +48,7 @@ API mirror: `apiResource('suppliers')` (`auth:sanctum`, `active`, `can:manage-su
 - `suppliers/show`: respects `$appSetting->mobile_layout === 'app'` (`d-lg-none` cards vs `d-none d-lg-block` table).
 
 ## Known Gotchas
-1. **Helper text contradiction**: `suppliers/_form.blade.php` line 20 reads `"Positive = you owe the supplier."`, whereas `SupplierController`, `suppliers/index`, `suppliers/show`, and `DashboardService` all treat `current_balance > 0` as **"You'll Get"** and `< 0` as **"You'll Give"**.
+1. ~~Helper text contradiction~~ — Fixed (`suppliers/_form.blade.php` now reads `"Positive = you'll get; Negative = you'll give."`).
 2. **`calculatedBalance()` difference**: `Supplier::calculatedBalance()` does **not** filter `ledgers.status != 'inactive'` (unlike `Customer::calculatedBalance()`).
 3. **`CustomerToSupplierService` code gen**: Uses `Supplier::count() + 1` loop instead of `SheetContext::nextCode()`.
 4. **Always included in totals**: Suppliers have no `is_hidden` column, so all suppliers are included in Dashboard & Report balance overviews.

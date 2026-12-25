@@ -83,8 +83,8 @@ API mirror: `apiResource('customers')` (`auth:sanctum`, `active`, `can:manage-cu
 - `customers/report`: Respects `$appSetting->mobile_layout === 'app'` (`< lg` cards vs `>= lg` 12-col table; `web` always table).
 
 ## Known Gotchas
-1. **`customers/show.blade.php` desktop table bug**: `all-opening` row renders 7 `<td>` cells instead of 8 (missing `Location` cell).
-2. **`CustomerController::updateArea`**: Validates `'exists:areas,id'` without `where('sheet_id', SheetContext::activeId())` (unlike `CustomerRequest`).
+1. ~~`customers/show.blade.php` desktop table bug~~ — Fixed (8 `<td>` cells matching `<thead>`).
+2. ~~`CustomerController::updateArea` sheet scope~~ — Fixed (`Rule::exists('areas','id')` scoped to `SheetContext::activeId()`).
 3. **API parity**: `CustomerResource` omits `area_id`, `is_hidden`, `has_missing_amount`, `payment_flag`.
 4. **Raw name in WhatsApp**: `customer-actions-bar.blade.php` uses raw `$customer->name` for outgoing WhatsApp text (intentional, do not mask outgoing recipient messages unless explicitly asked).
 5. **Unconditional responsive classes**: `customers/index` and `customers/show` do not check `mobile_layout`.

@@ -22,6 +22,7 @@ class SettingRequest extends FormRequest
     {
         return [
             'company_name' => ['required', 'string', 'max:255'],
+            'display_name' => ['nullable', 'string', 'max:100'],
             'company_phone' => ['nullable', 'string', 'regex:/^[0-9+\-\s]{7,20}$/'],
             'company_email' => ['nullable', 'email', 'max:255'],
             'company_address' => ['nullable', 'string', 'max:1000'],

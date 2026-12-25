@@ -170,11 +170,22 @@ class DashboardService
             ->where('transactions.transaction_type', 'payment')
             ->where('customers.is_hidden', false)
             ->where('transactions.transaction_date', $todayDate)
-            ->whereNotNull('customers.latitude')
-            ->whereNotNull('customers.longitude')
+            ->where(function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNotNull('transactions.collector_lat')
+                        ->whereNotNull('transactions.collector_lng');
+                })->orWhere(function ($sub) {
+                    $sub->whereNotNull('customers.latitude')
+                        ->whereNotNull('customers.longitude');
+                });
+            })
             ->orderByRaw('COALESCE(transactions.collected_at, transactions.created_at) asc')
             ->orderBy('transactions.id')
-            ->get(['customers.id as customer_id', 'customers.latitude', 'customers.longitude']);
+            ->get([
+                'customers.id as customer_id',
+                DB::raw('CASE WHEN transactions.collector_lat IS NOT NULL AND transactions.collector_lng IS NOT NULL THEN transactions.collector_lat ELSE customers.latitude END as latitude'),
+                DB::raw('CASE WHEN transactions.collector_lat IS NOT NULL AND transactions.collector_lng IS NOT NULL THEN transactions.collector_lng ELSE customers.longitude END as longitude'),
+            ]);
 
         $prev = null;
         $prevCustId = null;
