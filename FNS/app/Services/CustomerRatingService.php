@@ -68,7 +68,7 @@ class CustomerRatingService
         $sorted = array_values(array_unique(array_map('intval', $customerIds)));
         sort($sorted);
 
-        return AppCache::remember('ratings:' . md5(implode(',', $sorted)), 120, function () use ($sorted) {
+        return AppCache::remember('ratings:v2:' . md5(implode(',', $sorted)), 120, function () use ($sorted) {
             $loansByCustomer = Ledger::query()
                 ->loans()
                 ->where('status', '!=', 'inactive')
@@ -124,22 +124,31 @@ class CustomerRatingService
         $durations = [];
         $perLoan   = [];
         foreach ($completed as $loan) {
-            $last = $lastCollection->get($loan->id);
+            $last       = $lastCollection->get($loan->id);
+            $lastCarbon = $last ? Carbon::parse($last)->startOfDay() : null;
+            $startDay   = $loan->start_date ? $loan->start_date->copy()->startOfDay() : null;
+            $dueDay     = $loan->due_date ? $loan->due_date->copy()->startOfDay() : null;
+
             $days = null;
-            if ($loan->start_date && $last) {
-                $days        = abs($loan->start_date->diffInDays(Carbon::parse($last)));
+            if ($startDay && $lastCarbon) {
+                // Clamp advance/FIFO-prepaid loans (last payment before start_date) to 0 days
+                // instead of abs() which inflated negative diffs into fake late durations.
+                $days        = max(0, (int) round($startDay->diffInDays($lastCarbon, false)));
                 $durations[] = $days;
             }
+            $onTimeLoan = ($dueDay && $lastCarbon) ? $lastCarbon->lte($dueDay) : true;
+            $lateDays   = ($dueDay && $lastCarbon && ! $onTimeLoan)
+                ? max(0, (int) round($dueDay->diffInDays($lastCarbon, false)))
+                : 0;
             $perLoan[] = [
                 'ledger_no'    => $loan->ledger_no,
                 'start'        => $loan->start_date?->format('d M Y'),
                 'due'          => $loan->due_date?->format('d M Y'),
-                'last_payment' => $last ? Carbon::parse($last)->format('d M Y') : null,
+                'last_payment' => $lastCarbon?->format('d M Y'),
                 'days'         => $days,
+                'late_days'    => $lateDays,
                 'period_days'  => (int) ($loan->period_days ?: 100),
-                'on_time'      => ($loan->due_date && $last)
-                                    ? Carbon::parse($last)->lte($loan->due_date)
-                                    : true,
+                'on_time'      => $onTimeLoan,
             ];
         }
         $avgRepaymentDays = ! empty($durations)
@@ -152,7 +161,7 @@ class CustomerRatingService
         foreach ($completed as $loan) {
             $last = $lastCollection->get($loan->id);
             if ($loan->due_date && $last) {
-                Carbon::parse($last)->lte($loan->due_date) ? $onTime++ : $delayed++;
+                Carbon::parse($last)->startOfDay()->lte($loan->due_date->copy()->startOfDay()) ? $onTime++ : $delayed++;
             } else {
                 $onTime++; // completed without a due date set -> treat as fine
             }

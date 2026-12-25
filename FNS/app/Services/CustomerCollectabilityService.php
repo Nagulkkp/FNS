@@ -230,7 +230,7 @@ class CustomerCollectabilityService
             $effectiveStr = $lastPaid ?? $firstCredit ?? $createdStr;
 
             $daysUnpaid = $effectiveStr
-                ? max(0, (int) Carbon::parse($effectiveStr)->diffInDays($todayCarbon))
+                ? max(0, (int) round(Carbon::parse($effectiveStr)->startOfDay()->diffInDays($todayCarbon->copy()->startOfDay(), false)))
                 : null;
 
             $hasOverdue = isset($overdueCustomerIds[$cid]);

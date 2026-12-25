@@ -145,13 +145,13 @@ class Ledger extends Model
         return (float) $this->balance_amount;
     }
 
-    /** A loan is overdue when it is active, past due, and still owing. */
+    /** A loan is overdue when it is active, past its due date (strictly before today), and still owing. */
     public function isOverdue(): bool
     {
         return $this->is_loan
             && $this->status === 'active'
             && $this->due_date
-            && $this->due_date->isPast()
+            && $this->due_date->copy()->startOfDay()->lt(today())
             && $this->remaining > 0.009;
     }
 

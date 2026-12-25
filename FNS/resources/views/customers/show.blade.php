@@ -422,11 +422,21 @@
                                             <div style="font-size:.64rem;white-space:nowrap" class="mt-1">
                                                 @if($pl['on_time'])
                                                     <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> On-time</span>
+                                                    @if($pl['days'] !== null)<span class="text-muted"> · {{ $pl['days'] }}d</span>@endif
                                                 @else
                                                     <span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle-fill"></i> Delayed</span>
+                                                    @if(($pl['late_days'] ?? 0) > 0)
+                                                        <span class="text-danger"> · +{{ $pl['late_days'] }}d late</span>
+                                                    @elseif($pl['days'] !== null)
+                                                        <span class="text-muted"> · {{ $pl['days'] }}d</span>
+                                                    @endif
                                                 @endif
-                                                @if($pl['days'] !== null)<span class="text-muted"> · {{ $pl['days'] }}d</span>@endif
                                             </div>
+                                            @if(!empty($pl['last_payment']))
+                                                <div class="text-muted tabular-nums" style="font-size:.6rem;white-space:nowrap">
+                                                    Paid {{ $pl['last_payment'] }}@if(!$pl['on_time'] && $pl['days'] !== null) · {{ $pl['days'] }}d total @endif
+                                                </div>
+                                            @endif
                                         @endif
                                     </div>
                                 </div>
@@ -534,13 +544,23 @@
                                                 <div class="mt-1" style="font-size:.68rem;line-height:1.3;white-space:nowrap">
                                                     @if($pl['on_time'])
                                                         <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> On-time</span>
+                                                        @if($pl['days'] !== null)
+                                                            <span class="text-muted" title="Start → last payment: {{ $pl['last_payment'] }}"> · {{ $pl['days'] }}d</span>
+                                                        @endif
                                                     @else
                                                         <span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle-fill"></i> Delayed</span>
-                                                    @endif
-                                                    @if($pl['days'] !== null)
-                                                        <span class="text-muted" title="Last payment: {{ $pl['last_payment'] }}"> · {{ $pl['days'] }}d</span>
+                                                        @if(($pl['late_days'] ?? 0) > 0)
+                                                            <span class="text-danger" title="Due {{ $pl['due'] }} → Last paid {{ $pl['last_payment'] }} ({{ $pl['days'] }}d total)"> · +{{ $pl['late_days'] }}d late</span>
+                                                        @elseif($pl['days'] !== null)
+                                                            <span class="text-muted" title="Last payment: {{ $pl['last_payment'] }}"> · {{ $pl['days'] }}d</span>
+                                                        @endif
                                                     @endif
                                                 </div>
+                                                @if(!empty($pl['last_payment']))
+                                                    <div class="text-muted tabular-nums" style="font-size:.63rem;white-space:nowrap">
+                                                        Paid {{ $pl['last_payment'] }}@if(!$pl['on_time'] && $pl['days'] !== null) · {{ $pl['days'] }}d total @endif
+                                                    </div>
+                                                @endif
                                             @endif
                                         </td>
                                         <td>
@@ -571,7 +591,7 @@
                             <i class="bi bi-bar-chart-line me-1"></i>
                             Avg repayment: <strong class="{{ $rating['avg_repayment_days'] > $refDays ? 'text-danger' : 'text-success' }}">{{ $rating['avg_repayment_days'] }}d</strong>
                             &nbsp;·&nbsp; On-time: <strong>{{ $rating['on_time_pct'] }}%</strong>
-                            &nbsp;·&nbsp; <span title="Days = loan start → last payment transaction date"><i class="bi bi-info-circle"></i> days = start → last payment</span>
+                            &nbsp;·&nbsp; <span title="Total days = loan start → last payment; Late days = due date → last payment"><i class="bi bi-info-circle"></i> total = start → last paid · late = due → last paid</span>
                         </div>
                     @endif
                 </div>
