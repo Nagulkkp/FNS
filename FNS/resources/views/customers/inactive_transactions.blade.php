@@ -20,7 +20,55 @@
     </div>
 
     <div class="card">
-        <div class="table-responsive table-sticky">
+        {{-- Mobile Card Layout (< 768px) --}}
+        <div class="d-md-none">
+            @php $backHere = route('customers.inactive-transactions', $customer); @endphp
+            @forelse($transactions as $txn)
+                <div class="p-3 border-bottom">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}" style="font-size:.64rem">
+                                    {{ ucfirst($txn->transaction_type) }}
+                                </span>
+                                <span class="small text-muted tabular-nums">{{ $txn->transaction_no }}</span>
+                            </div>
+                            <div class="small text-muted mt-1">{{ $txn->transaction_date->format('d M Y') }}</div>
+                            @if($txn->note)
+                                <div class="small text-muted mt-1" style="word-break:break-word">{{ $txn->note }}</div>
+                            @endif
+                        </div>
+                        <div class="fw-bold tabular-nums text-nowrap">{{ money($txn->amount) }}</div>
+                    </div>
+                    <div class="d-flex gap-1 justify-content-end mt-2">
+                        <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => $backHere]) }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="min-height:32px" title="Edit">
+                            <i class="bi bi-pencil"></i>
+                        </a>
+                        <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
+                              onsubmit="return confirm('Reactivate this transaction? It will be included in balances again.')">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="redirect_to" value="{{ $backHere }}">
+                            <button class="btn btn-sm btn-outline-success py-0 px-2" style="min-height:32px" title="Reactivate">
+                                <i class="bi bi-arrow-counterclockwise"></i>
+                            </button>
+                        </form>
+                        <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
+                              onsubmit="return confirm('Permanently delete this transaction? This cannot be undone.')">
+                            @csrf @method('DELETE')
+                            <input type="hidden" name="redirect_to" value="{{ $backHere }}">
+                            <button class="btn btn-sm btn-outline-danger py-0 px-2" style="min-height:32px" title="Delete">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center text-muted py-4 small">No inactive transactions.</div>
+            @endforelse
+        </div>
+
+        {{-- Desktop Table (>= 768px) --}}
+        <div class="d-none d-md-block table-responsive table-sticky">
             <table class="table table-hover align-middle mb-0" style="font-size:.85rem">
                 <thead class="table-light">
                     <tr>

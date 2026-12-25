@@ -77,7 +77,7 @@
                     @if($ledger->remarks) &middot; {{ $ledger->remarks }} @endif
                 </span>
             </div>
-            <div class="text-end">
+            <div class="text-sm-end">
                 <div class="small text-muted">Outstanding balance</div>
                 <div class="h4 fw-bold mb-0 {{ $ledger->balance_amount > 0 ? 'text-debit' : 'text-credit' }}">{{ money($ledger->balance_amount) }}</div>
             </div>
@@ -110,9 +110,8 @@
                 </div>
             </div>
 
-            @if(($appSetting->mobile_layout ?? 'app') === 'app')
-                {{-- Mobile App Card Layout --}}
-                <div class="d-lg-none">
+            {{-- Mobile App Card Layout (< 768px) --}}
+            <div class="d-md-none">
                     <div class="customer-card-list rounded-2 overflow-hidden border">
                         @forelse($statement as $txn)
                             <div @class(['px-3 py-2 border-bottom customer-card-item', 'bg-white' => $txn->is_active, 'table-warning-subtle' => ! $txn->is_active])>
@@ -150,8 +149,8 @@
                     </div>
                 </div>
 
-                {{-- Desktop Table --}}
-                <div class="d-none d-lg-block">
+            {{-- Desktop Table (>= 768px) --}}
+            <div class="d-none d-md-block">
                     <div class="table-responsive table-sticky">
                         <table class="table table-sm table-hover align-middle mb-0">
                             <thead class="table-light">
@@ -182,37 +181,6 @@
                         </table>
                     </div>
                 </div>
-            @else
-                <div class="table-responsive table-sticky">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr><th>Date</th><th>Txn No</th><th>Type</th><th>Method</th><th>Note</th><th class="text-end">Credit</th><th class="text-end">Debit/Paid</th><th class="text-end">Balance</th><th class="text-end no-print">Actions</th></tr>
-                        </thead>
-                        <tbody>
-                            @forelse($statement as $txn)
-                                <tr @class(['table-warning-subtle' => ! $txn->is_active])>
-                                    <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                    <td class="small text-muted">
-                                        {{ $txn->transaction_no }}
-                                        @unless($txn->is_active)
-                                            <span class="badge-soft badge-soft--muted ms-1" style="font-size:.6rem">Inactive</span>
-                                        @endunless
-                                    </td>
-                                    <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
-                                    <td class="small text-uppercase">{{ $txn->payment_method }}</td>
-                                    <td class="small text-muted">{{ $txn->note ?? '—' }}</td>
-                                    <td class="text-end">{{ $txn->transaction_type === 'credit' ? money($txn->amount) : '—' }}</td>
-                                    <td class="text-end">{{ $txn->transaction_type !== 'credit' ? money($txn->amount) : '—' }}</td>
-                                    <td class="text-end fw-semibold">{{ $txn->running_balance !== null ? money($txn->running_balance) : '—' }}</td>
-                                    <td class="no-print">@include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => route('ledgers.show', $ledger)])</td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="9" class="text-center text-muted py-4">No transactions in this ledger.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            @endif
         </div>
     </div>
 @endsection

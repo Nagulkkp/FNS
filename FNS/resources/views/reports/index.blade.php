@@ -72,39 +72,56 @@
     $isLastMonth = $report['period'] === 'custom' && ($report['from'] ?? '') === $lastMoStart && ($report['to'] ?? '') === $lastMoEnd;
     $repAreaQ    = request('area_id') ? ['area_id' => request('area_id')] : [];
 @endphp
+@push('styles')
+<style>
+    .rep-filter-actions { width: 100%; }
+    @media (min-width: 768px) { .rep-filter-actions { width: auto; } }
+</style>
+@endpush
 <form method="GET" action="{{ route('reports.index') }}" id="reportFilterForm"
       x-data="{ open: false, period: @js($report['period']) }"
       @keydown.escape.window="open = false"
       class="khata-filter-area mb-3 compact-filter-popover">
-    <div class="d-flex align-items-center gap-1 gap-md-2 flex-nowrap flex-md-wrap">
-        <select name="period" x-model="period" class="form-select form-select-sm flex-grow-1 flex-md-grow-0" style="min-width:96px;max-width:132px;height:40px"
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <select name="period" x-model="period" class="form-select form-select-sm flex-grow-1 flex-md-grow-0" style="min-width:118px;max-width:155px;height:40px"
                 @change="if (period !== 'custom') $el.form.requestSubmit(); else open = true;">
             @foreach(['daily'=>'Daily','weekly'=>'Weekly','monthly'=>'Monthly','custom'=>'Custom Range'] as $val=>$label)
                 <option value="{{ $val }}" @selected($report['period']===$val)>{{ $label }}</option>
             @endforeach
         </select>
 
-        <select name="sort_dir" class="form-select form-select-sm flex-shrink-0" style="min-width:118px;max-width:148px;height:40px"
+        <select name="sort_dir" class="form-select form-select-sm flex-grow-1 flex-md-grow-0" style="min-width:118px;max-width:155px;height:40px"
                 title="Order By" onchange="this.form.requestSubmit()">
             <option value="desc" @selected(($report['sort_dir'] ?? 'desc') === 'desc')>Recent First</option>
             <option value="asc"  @selected(($report['sort_dir'] ?? 'desc') === 'asc')>Oldest First</option>
         </select>
 
-        <button type="button" @click="open = !open"
-                class="btn btn-soft btn-sm d-inline-flex align-items-center justify-content-center gap-1 flex-shrink-0 px-2 px-md-3" style="height:40px">
-            <i class="bi bi-sliders"></i>
-            <span class="d-none d-sm-inline">Filters</span>
-            @if($repFilterCount > 0)
-                <span class="badge rounded-pill bg-success">{{ $repFilterCount }}</span>
-            @endif
-        </button>
+        <div class="d-flex align-items-center gap-1 gap-md-2 rep-filter-actions flex-wrap flex-md-nowrap">
+            <button type="button" @click="open = !open"
+                    class="btn btn-soft btn-sm d-inline-flex align-items-center justify-content-center gap-1 flex-shrink-0 px-2 px-md-3" style="height:40px">
+                <i class="bi bi-sliders"></i>
+                <span class="d-none d-sm-inline">Filters</span>
+                @if($repFilterCount > 0)
+                    <span class="badge rounded-pill bg-success">{{ $repFilterCount }}</span>
+                @endif
+            </button>
 
-        <button class="btn btn-brand btn-sm flex-shrink-0 px-2 px-md-3" style="height:40px" title="Generate">
-            <i class="bi bi-funnel me-md-1"></i><span class="d-none d-sm-inline">Generate</span>
-        </button>
-        <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm flex-shrink-0 px-2 px-md-3 d-inline-flex align-items-center" title="Clear" style="height:40px">
-            <i class="bi bi-x-lg"></i>
-        </a>
+            <button class="btn btn-brand btn-sm flex-shrink-0 px-2 px-md-3" style="height:40px" title="Generate">
+                <i class="bi bi-funnel me-md-1"></i><span class="d-none d-sm-inline">Generate</span>
+            </button>
+            <a href="{{ route('reports.index') }}" class="btn btn-soft btn-sm flex-shrink-0 px-2 px-md-3 d-inline-flex align-items-center" title="Clear" style="height:40px">
+                <i class="bi bi-x-lg"></i>
+            </a>
+
+            <div class="ms-auto d-flex gap-1 gap-md-2 flex-shrink-0 d-md-none" data-no-pjax>
+                <a href="{{ route('reports.pdf', request()->query()) }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1 px-2" style="height:40px" title="Open PDF report in new tab">
+                    <i class="bi bi-file-pdf"></i> PDF
+                </a>
+                <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1 px-2" style="height:40px" title="Export Excel">
+                    <i class="bi bi-file-excel"></i> Excel
+                </a>
+            </div>
+        </div>
 
         {{-- Desktop Quick Period Presets + Live Period Summary Pill --}}
         <div class="d-none d-lg-flex align-items-center gap-2 ms-2 me-auto flex-wrap">
@@ -124,12 +141,12 @@
             </span>
         </div>
 
-        <div class="ms-auto d-flex gap-1 gap-md-2 flex-shrink-0" data-no-pjax>
-            <a href="{{ route('reports.pdf', request()->query()) }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1 px-2 px-md-3" style="height:40px" title="Open PDF report in new tab">
-                <i class="bi bi-file-pdf"></i> <span class="d-none d-sm-inline">PDF</span>
+        <div class="ms-auto d-none d-md-flex gap-2 flex-shrink-0" data-no-pjax>
+            <a href="{{ route('reports.pdf', request()->query()) }}" target="_blank" rel="noopener" data-no-pjax class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1 px-3" style="height:40px" title="Open PDF report in new tab">
+                <i class="bi bi-file-pdf"></i> PDF
             </a>
-            <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1 px-2 px-md-3" style="height:40px" title="Export Excel">
-                <i class="bi bi-file-excel"></i> <span class="d-none d-sm-inline">Excel</span>
+            <a href="{{ route('reports.excel', request()->query()) }}" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1 px-3" style="height:40px" title="Export Excel">
+                <i class="bi bi-file-excel"></i> Excel
             </a>
         </div>
     </div>
@@ -467,9 +484,10 @@
                                     $party     = $txn->ledger?->customer ?? $txn->ledger?->supplier;
                                     $area      = $txn->ledger?->customer?->area ?? null;
                                     $isGiven   = $txn->transaction_type === 'credit';
-                                    $avatarBg  = $isGiven ? '#dc2626' : '#16a34a';
+                                    $isSuppCredit = $isGiven && $txn->ledger?->ledger_type === 'supplier';
+                                    $avatarBg  = $isSuppCredit ? '#7c3aed' : ($isGiven ? '#dc2626' : '#16a34a');
                                     $typeIcon  = $isGiven ? 'bi-arrow-up-right-circle-fill' : ($txn->transaction_type === 'payment' ? 'bi-arrow-down-left-circle-fill' : 'bi-dash-circle-fill');
-                                    $typeColor = $isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning');
+                                    $typeColor = $isSuppCredit ? '' : ($isGiven ? 'text-danger' : ($txn->transaction_type === 'payment' ? 'text-success' : 'text-warning'));
                                     $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
                                     $entryBal  = $entryBalanceMap[$txn->id] ?? null;
                                 @endphp
@@ -485,6 +503,7 @@
                                                     <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                                                 @elseif($txn->ledger?->supplier_id)
                                                     <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                                    <span class="badge-soft badge-soft--violet" style="font-size:.58rem;padding:.08rem .32rem">Supplier</span>
                                                 @else
                                                     <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
                                                 @endif
@@ -500,11 +519,11 @@
                                             @endif
                                         </div>
                                         <div class="text-end flex-shrink-0">
-                                            <div class="fw-bold tabular-nums" style="font-size:.88rem;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
+                                            <div class="fw-bold tabular-nums" style="font-size:.88rem;color:{{ $isSuppCredit ? '#6d28d9' : ($isGiven ? '#dc2626' : '#16a34a') }}">
                                                 {{ money($txn->amount) }}
                                             </div>
-                                            <div style="font-size:.58rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isGiven ? '#dc2626' : '#16a34a' }}">
-                                                {{ $isGiven ? 'Given' : 'Collected' }}
+                                            <div style="font-size:.58rem;text-transform:uppercase;letter-spacing:.04em;color:{{ $isSuppCredit ? '#6d28d9' : ($isGiven ? '#dc2626' : '#16a34a') }}">
+                                                {{ $isSuppCredit ? 'Supp Return' : ($isGiven ? 'Given' : 'Collected') }}
                                             </div>
                                         </div>
                                     </div>
