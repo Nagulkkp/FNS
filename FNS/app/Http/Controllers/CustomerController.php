@@ -21,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
 class CustomerController extends Controller
@@ -615,7 +616,11 @@ class CustomerController extends Controller
     public function updateArea(Request $request, Customer $customer): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
-            'area_id' => ['nullable', 'integer', 'exists:areas,id'],
+            'area_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('areas', 'id')->where(fn ($q) => $q->where('sheet_id', SheetContext::activeId())),
+            ],
         ]);
 
         $areaId = $data['area_id'] ?? null;

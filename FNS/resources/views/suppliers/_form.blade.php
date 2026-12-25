@@ -18,7 +18,7 @@
     <div class="col-md-6">
         <label class="form-label">Opening Balance</label>
         <input type="number" step="0.01" name="opening_balance" value="{{ old('opening_balance', $supplier->opening_balance ?? 0) }}" class="form-control @error('opening_balance') is-invalid @enderror">
-        <div class="form-text">Positive = you owe the supplier.</div>
+        <div class="form-text">Positive = you'll get; Negative = you'll give.</div>
         @error('opening_balance') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
     <div class="col-12">

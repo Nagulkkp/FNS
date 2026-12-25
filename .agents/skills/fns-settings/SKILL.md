@@ -37,5 +37,5 @@ Global singleton (`settings.id = 1`, NOT sheet-scoped) controlling company brand
 - `Setting::saved` clears `app_setting_current`, reapplies timezone, and calls `AppCache::bump()`.
 - `party_name($party)` (`helpers.php`): checks `privacy_mode` FIRST (deterministic fake name by ID), THEN `display_name`, THEN `$party->name`.
 
-## Critical Bug Found
-- **`display_name` is missing from `SettingRequest::rules()`!** Because `SettingController::update()` uses `$request->safe()->except('logo')`, submitting the Custom Label (`display_name`) field in `settings/edit.blade.php` is **silently discarded** and never saved (even though `display_name` is in `Setting::$fillable` and read by `party_name()`). Fix this when updating settings in V2!
+## Recent Fix Note
+- `display_name` is now validated in `SettingRequest::rules()` (`nullable|string|max:100`) and persists properly on `PUT /settings`.

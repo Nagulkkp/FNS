@@ -740,6 +740,7 @@
                                                 <td class="small text-muted">—</td>
                                                 <td><span class="badge-soft badge-soft--muted">Opening Balance</span></td>
                                                 <td class="small text-muted">Carried forward balance</td>
+                                                <td class="small text-muted">—</td>
                                                 <td class="text-end small text-muted">—</td>
                                                 <td class="text-end small fw-semibold tabular-nums text-nowrap {{ $customer->opening_balance > 0 ? 'text-credit' : 'text-debit' }}">
                                                     {{ money($customer->opening_balance) }}

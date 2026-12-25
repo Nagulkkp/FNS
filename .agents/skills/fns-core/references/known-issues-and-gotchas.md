@@ -3,17 +3,17 @@
 Recorded verbatim from full read-only audit before V2 changes. Do **not** blindly alter these while implementing unrelated V2 features — fix intentionally when scheduled, and preserve awareness so nothing regresses.
 
 ## High-Priority Bugs & Data Integrity Notes
-1. **`SettingRequest::rules()` omits `display_name`**: `SettingController::update()` uses `$request->safe()->except('logo')`, so saving Custom Label (`display_name`) on `/settings` silently drops the field.
-2. **`customers/show.blade.php` desktop table (`all-opening` row)**: Renders 7 `<td>` cells instead of 8 (missing `Location` cell), shifting the opening balance column left by 1 cell.
-3. **`CustomerController::updateArea` missing sheet scope**: Validates `exists:areas,id` without `where('sheet_id', SheetContext::activeId())` (unlike `CustomerRequest`).
-4. **`suppliers/_form.blade.php` helper text contradiction**: Says `"Positive = you owe the supplier."`, contradicting `SupplierController`, `suppliers/index`, `suppliers/show`, and `DashboardService` (all treat `> 0` as `"You'll Get"` and `< 0` as `"You'll Give"`).
+1. ~~`SettingRequest::rules()` omits `display_name`~~ — **FIXED** (added `display_name` nullable string max:100).
+2. ~~`customers/show.blade.php` desktop table (`all-opening` row)~~ — **FIXED** (added missing `Location` `<td>` cell; now 8 columns matching `<thead>`).
+3. ~~`CustomerController::updateArea` missing sheet scope~~ — **FIXED** (`Rule::exists('areas', 'id')` scoped to `SheetContext::activeId()`).
+4. ~~`suppliers/_form.blade.php` helper text contradiction~~ — **FIXED** (now reads `"Positive = you'll get; Negative = you'll give."`).
 5. **`Supplier::calculatedBalance()` vs `Customer::calculatedBalance()`**: Customer excludes `ledgers.status = 'inactive'`; Supplier does NOT.
 6. **`TransactionController::index` `customer_net`**: Subtracts combined `total_collected` (customer + supplier payments/debits) from `customer_given`, even though `customer_collected` is already computed.
 7. **`LoanService::markCompleted`**: Sets `status = 'completed'` directly without checking/recalculating `balance_amount`.
 8. **`LoanController::edit/update` date validation**: Does not enforce `before_or_equal:today` on `start_date` (unlike `LoanController::store`).
 
 ## Cross-Page Consistency & GPS Notes
-9. **Dashboard vs Route Map GPS distance**: `DashboardService::todaysTravelDistanceKm()` uses permanent `customers.latitude/longitude`; `TodayCollectionReportService` prefers `transactions.collector_lat/lng` with fallback to customer coords.
+9. ~~Dashboard vs Route Map GPS distance~~ — **FIXED** (`DashboardService::todaysTravelDistanceKm()` now prefers `transactions.collector_lat/lng` with fallback to `customers.latitude/longitude`, matching `TodayCollectionReportService`).
 10. **Reports day-header net math**: `reports/_day-header.blade.php` excludes supplier credits from `$dayNet` without excluding supplier payments/debits.
 11. **Reports date basis**: `transactions` filter by `transaction_date`, while `incentive_loans` filter by `start_date`.
 12. **Daily Collection summary scope**: `todays_collection`, `todays_given`, `todays_cash_given`, `todays_cash_in_hand`, `completed_loans` are global cached values; `total_given`, `total_collected`, `total_outstanding`, `active_customers`, `active_loans` reflect the filtered set.
