@@ -175,7 +175,7 @@
         <span class="small text-muted tabular-nums">
             Showing <strong id="visibleRowCount">0</strong> of <strong id="totalRowCount">0</strong> loans
         </span>
-        <div class="d-flex align-items-center gap-2 flex-wrap dc-entry-date-bar" id="dcEntryDateBar">
+        <div class="d-flex align-items-center gap-2 flex-wrap flex-md-nowrap dc-entry-date-bar" id="dcEntryDateBar">
             <label for="dcGlobalEntryDate" class="small fw-semibold text-muted mb-0 d-flex align-items-center gap-1" style="white-space:nowrap">
                 <i class="bi bi-calendar-event text-brand"></i> Entry Date:
             </label>
@@ -254,8 +254,13 @@
 
         .dc-summary-compact {
             display: grid !important;
-            grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)) !important;
-            gap: .35rem !important;
+            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+            gap: .4rem !important;
+        }
+        @media (max-width: 1199.98px) {
+            .dc-summary-compact {
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
+            }
         }
         .dc-summary-compact .summary-tile {
             padding: .34rem .55rem !important;

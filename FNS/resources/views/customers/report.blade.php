@@ -249,8 +249,8 @@
                 <i class="bi bi-exclamation-triangle-fill"></i> Nill Only
             </a>
 
-            <span class="text-muted small ms-1 me-1">|</span>
-            <span class="small text-muted"><i class="bi bi-map"></i></span>
+            <span class="text-muted small ms-1 me-1 d-none d-md-inline">|</span>
+            <span class="small text-muted d-none d-md-inline"><i class="bi bi-map"></i></span>
 
             @php
                 $selectedAreaIds = array_values(array_unique(array_filter(array_map(
@@ -265,35 +265,75 @@
                 <input type="hidden" name="area_ids[]" value="{{ $aid }}">
             @endforeach
 
-            @if(! empty($selectedAreaIds))
-                <a href="{{ request()->fullUrlWithQuery(['area_ids' => null, 'area_id' => null, 'page' => null]) }}"
-                   class="btn area-pill filter-pill btn-outline-danger" title="Clear selected areas">
-                    <i class="bi bi-x-circle me-1"></i>Clear Areas ({{ count($selectedAreaIds) }})
-                </a>
-            @endif
+            <div class="cr-area-pills">
+                @if(! empty($selectedAreaIds))
+                    <a href="{{ request()->fullUrlWithQuery(['area_ids' => null, 'area_id' => null, 'page' => null]) }}"
+                       class="btn area-pill filter-pill btn-outline-danger flex-shrink-0" title="Clear selected areas">
+                        <i class="bi bi-x-circle me-1"></i>Clear Areas ({{ count($selectedAreaIds) }})
+                    </a>
+                @endif
 
-            {{-- Area code pills (multi-select toggle) --}}
-            @foreach($areas as $area)
-                @php
-                    $areaActive  = in_array((int) $area->id, $selectedAreaIds, true);
-                    $nextAreaIds = $areaActive
-                        ? array_values(array_diff($selectedAreaIds, [(int) $area->id]))
-                        : array_values(array_merge($selectedAreaIds, [(int) $area->id]));
-                @endphp
-                <a href="{{ request()->fullUrlWithQuery(['area_ids' => $nextAreaIds ?: null, 'area_id' => null, 'page' => null]) }}"
-                   class="btn area-pill filter-pill {{ $areaActive ? 'active btn-secondary' : 'btn-outline-secondary' }}">
-                    @if($areaActive)<i class="bi bi-check2 me-1"></i>@endif{{ $area->code }}
-                    @if($area->name)
-                        <span class="d-none d-md-inline {{ $areaActive ? 'opacity-75' : 'text-muted' }}" style="font-size:.7rem"> — {{ $area->name }}</span>
-                    @endif
-                </a>
-            @endforeach
+                {{-- Area code pills (multi-select toggle) --}}
+                @foreach($areas as $area)
+                    @php
+                        $areaActive  = in_array((int) $area->id, $selectedAreaIds, true);
+                        $nextAreaIds = $areaActive
+                            ? array_values(array_diff($selectedAreaIds, [(int) $area->id]))
+                            : array_values(array_merge($selectedAreaIds, [(int) $area->id]));
+                    @endphp
+                    <a href="{{ request()->fullUrlWithQuery(['area_ids' => $nextAreaIds ?: null, 'area_id' => null, 'page' => null]) }}"
+                       class="btn area-pill filter-pill flex-shrink-0 {{ $areaActive ? 'active btn-secondary' : 'btn-outline-secondary' }}">
+                        @if($areaActive)<i class="bi bi-check2 me-1"></i>@endif{{ $area->code }}
+                        @if($area->name)
+                            <span class="d-none d-md-inline {{ $areaActive ? 'opacity-75' : 'text-muted' }}" style="font-size:.7rem"> — {{ $area->name }}</span>
+                        @endif
+                    </a>
+                @endforeach
+            </div>
         </div>
     </div>
 </form>
 
+<style>
+    .cr-area-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .35rem;
+        align-items: center;
+        width: 100%;
+    }
+    .cr-summary-grid {
+        display: grid;
+        gap: .65rem;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    @media (max-width: 991.98px) {
+        .cr-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    }
+    @media (max-width: 767.98px) {
+        .cr-area-pills {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: .35rem;
+            scrollbar-width: thin;
+        }
+    }
+    .cr-table th,
+    .cr-table td {
+        padding: .42rem .38rem;
+        font-size: .76rem;
+    }
+    #reportTable th:first-child,
+    #reportTable td:first-child,
+    .cr-table th:first-child,
+    .cr-table td:first-child {
+        min-width: 150px;
+    }
+</style>
+
 {{-- ── Summary stats ── --}}
-<div class="summary-grid mb-3">
+<div class="summary-grid cr-summary-grid mb-3">
     <x-summary-tile :value="$customers->total()" label="Matching Customers" tone="blue" icon="bi-people" />
     <x-summary-tile :value="money($headerBreakdown['active_collectable_amount'] ?? 0)" hint="Will Pay + Chance (Realistic Recovery)" label="Active Collectable" tone="brand" icon="bi-cash-coin" />
     <x-summary-tile :value="money($headerBreakdown['reliable_amount'] ?? 0)" :hint="($headerBreakdown['reliable_count'] ?? 0).' trusted customers'" label="Will Pay (Trusted)" tone="success" icon="bi-shield-check" :href="request()->fullUrlWithQuery(['trust_flag' => 'reliable', 'page' => null])" />
@@ -305,8 +345,7 @@
 </div>
 
 {{-- ── Customer list ── --}}
-@if(($appSetting->mobile_layout ?? 'app') === 'app')
-    {{-- Mobile card layout --}}
+    {{-- Mobile card layout (< 992px) --}}
     <div class="d-lg-none khata-list-wrap">
         @forelse($customers as $customer)
             @php
@@ -389,10 +428,10 @@
         @endforelse
     </div>
 
-    {{-- Desktop table --}}
+    {{-- Desktop table (>= 992px) --}}
     <div class="d-none d-lg-block card">
         <div class="table-responsive table-sticky">
-            <table class="table table-hover align-middle mb-0" data-sortable>
+            <table class="table table-hover align-middle mb-0 cr-table" data-sortable>
                 @include('customers._report-table-head', ['columnTotals' => $columnTotals])
                 <tbody>
                     @forelse($customers as $customer)
@@ -499,114 +538,6 @@
             </table>
         </div>
     </div>
-@else
-    {{-- Always table --}}
-    <div class="card">
-        <div class="table-responsive table-sticky">
-            <table class="table table-hover align-middle mb-0" data-sortable>
-                @include('customers._report-table-head', ['columnTotals' => $columnTotals])
-                <tbody>
-                    @forelse($customers as $customer)
-                        @php
-                            $bal    = (float) $customer->current_balance;
-                            $profit = (float) $customer->loan_profit;
-                            $avatarBg = $bal > 0 ? '#16a34a' : ($bal < 0 ? '#dc2626' : '#6b7280');
-                            $r = $ratings[$customer->id] ?? null;
-                            $col = ($collectability ?? [])[$customer->id] ?? null;
-                            $colMeta = $col['meta'] ?? null;
-                        @endphp
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="avatar avatar-sm" style="background:{{ $avatarBg }};flex-shrink:0">
-                                        {{ strtoupper(substr(party_name($customer), 0, 1)) }}
-                                    </span>
-                                    <div>
-                                        <a href="{{ route('customers.show', $customer) }}" class="fw-semibold text-dark" style="font-size:.875rem">{{ party_name($customer) }}</a>
-                                        <div class="small text-muted" style="font-size:.72em">{{ $customer->customer_code }}</div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td data-sort-val="{{ $customer->area->code ?? '' }}">
-                                @if($customer->area)
-                                    <span class="area-badge" style="font-size:.65rem;padding:.15rem .4rem" title="{{ $customer->area->name ? $customer->area->code . ' — ' . $customer->area->name : $customer->area->code }}">{{ $customer->area->code }}</span>
-                                @else <span class="text-muted">—</span> @endif
-                            </td>
-                            <td>
-                                @if($colMeta)
-                                    <button type="button"
-                                            class="{{ $colMeta['soft_class'] }} border-0"
-                                            style="font-size:.68rem;cursor:pointer"
-                                            data-change-flag
-                                            data-cust-id="{{ $customer->id }}"
-                                            data-cust-name="{{ party_name($customer) }}"
-                                            data-manual-flag="{{ $customer->payment_flag ?? '' }}"
-                                            title="{{ !empty($col['profitable_trusted']) ? 'Collected exceeds total cash out (Net Profit > 0) · ' : '' }}Click to update Trust Flag">
-                                        {{ $colMeta['label'] }}
-                                    </button>
-                                    @if(!empty($col['profitable_trusted']))
-                                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle ms-1" style="font-size:.6rem" title="Collected more than total cash out (Net Profit > 0)">Extra Collected</span>
-                                    @endif
-                                @endif
-                                @if(!empty($col['last_payment_date']))
-                                    <div class="small text-muted mt-1" style="font-size:.7rem">
-                                        Paid {{ \Carbon\Carbon::parse($col['last_payment_date'])->format('d M Y') }}
-                                        @if(($col['days_unpaid'] ?? null) !== null)
-                                            · <span class="{{ $col['days_unpaid'] >= 90 ? 'text-danger fw-semibold' : '' }}">{{ $col['days_unpaid'] }}d ago</span>
-                                        @endif
-                                    </div>
-                                @endif
-                            </td>
-                            <td class="small">{{ $customer->phone }}</td>
-                            <td><x-location-cell :customer="$customer" mode="customer" /></td>
-                            <td class="text-end small" data-sort-val="{{ (float)$customer->total_lent }}">{{ money((float)$customer->total_lent) }}</td>
-                            <td class="text-end small text-credit" data-sort-val="{{ (float)$customer->total_collected }}">{{ money((float)$customer->total_collected) }}</td>
-                            <td class="text-end small" data-sort-val="{{ (float)($customer->total_discount ?? 0) + (float)($customer->total_referral_bonus ?? 0) }}">
-                                @if((float)($customer->total_discount ?? 0) > 0)
-                                    <div class="text-warning-emphasis fw-semibold">D: {{ money($customer->total_discount) }}</div>
-                                @endif
-                                @if((float)($customer->total_referral_bonus ?? 0) > 0)
-                                    <div class="text-info-emphasis fw-semibold">R: {{ money($customer->total_referral_bonus) }}</div>
-                                @endif
-                                @if((float)($customer->referral_earned ?? 0) > 0)
-                                    <div class="text-success small">+{{ money($customer->referral_earned) }} ref</div>
-                                @endif
-                                @if((float)($customer->total_discount ?? 0) <= 0 && (float)($customer->total_referral_bonus ?? 0) <= 0 && (float)($customer->referral_earned ?? 0) <= 0)
-                                    <span class="text-muted">—</span>
-                                @endif
-                            </td>
-                            <td class="text-end fw-semibold {{ $profit >= 0 ? 'text-credit' : 'text-debit' }}" data-sort-val="{{ $profit }}">
-                                @if($profit > 0.009)
-                                    <span class="badge-soft badge-soft--success">+{{ money($profit) }}</span>
-                                @elseif($profit < -0.009)
-                                    <span class="badge-soft badge-soft--danger">−{{ money(abs($profit)) }}</span>
-                                @else
-                                    <span class="text-muted small">Break-even</span>
-                                @endif
-                            </td>
-                            <td data-sort-val="{{ $r['percent'] ?? -1 }}">
-                                @if($r && ($r['rated'] ?? false))
-                                    <x-rating-stars :rating="$r" :show-percent="true" />
-                                @else
-                                    <span class="text-muted small">Unrated</span>
-                                @endif
-                            </td>
-                            <td class="text-end fw-semibold {{ ($r['outstanding'] ?? 0) > 0 ? 'text-debit' : 'text-muted' }}" data-sort-val="{{ $r['outstanding'] ?? 0 }}">
-                                {{ ($r['outstanding'] ?? 0) > 0 ? money($r['outstanding']) : '—' }}
-                            </td>
-                            <td class="text-center" data-sort-val="{{ ($r['completed_loans'] ?? 0) }}">
-                                <span class="text-success fw-semibold">{{ $r['completed_loans'] ?? 0 }}</span> /
-                                <span class="text-primary fw-semibold">{{ $r['active_loans'] ?? 0 }}</span>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="12" class="text-center text-muted py-5">No customers match the selected filters.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-@endif
 
 <x-pagination :paginator="$customers" label="customers" />
 

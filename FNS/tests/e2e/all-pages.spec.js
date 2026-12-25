@@ -27,7 +27,7 @@ const PAGE_SPECS = [
     { slug: 'txn-edit', path: (ids) => (ids.loan_disbursal || ids.txn) && `/transactions/${ids.loan_disbursal || ids.txn}/edit`, waitMs: 400 },
     { slug: 'reports', path: () => '/reports', waitMs: 500 },
     { slug: 'route-map-collection', path: () => '/reports/today-collections', waitMs: 1100 },
-    { slug: 'route-map-customer', path: () => '/reports/today-collections?mode=customer', waitMs: 1100 },
+    { slug: 'route-map-customer', path: () => '/reports/today-collections?route_mode=customer', waitMs: 1100 },
     { slug: 'reminders', path: () => '/reminders', waitMs: 400 },
     { slug: 'reminders-create', path: () => '/reminders/create', waitMs: 400 },
     { slug: 'areas', path: () => '/areas', waitMs: 400 },

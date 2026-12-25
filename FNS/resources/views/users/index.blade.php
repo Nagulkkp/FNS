@@ -22,9 +22,8 @@
         </div>
     </form>
 
-    @if(($appSetting->mobile_layout ?? 'app') === 'app')
-        {{-- Mobile App Card Layout --}}
-        <div class="d-lg-none">
+        {{-- Mobile App Card Layout (< 768px) --}}
+        <div class="d-md-none">
             <div class="customer-card-list bg-white rounded-3 overflow-hidden" style="box-shadow:0 1px 3px rgba(0,0,0,.06)">
                 @forelse($users as $user)
                     <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom customer-card-item">
@@ -34,6 +33,11 @@
                             <div class="small text-muted text-truncate">{{ $user->email }}</div>
                             @if($user->phone)
                                 <div class="small text-muted">{{ $user->phone }}</div>
+                            @endif
+                            @if($user->isStaff() && $user->sheets->isNotEmpty())
+                                <div class="small text-muted mt-1" style="font-size:.68rem">
+                                    Sheets: {{ $user->sheets->pluck('name')->implode(', ') }}
+                                </div>
                             @endif
                         </div>
                         <div class="text-end flex-shrink-0">
@@ -61,8 +65,8 @@
             </div>
         </div>
 
-        {{-- Desktop Table --}}
-        <div class="d-none d-lg-block card">
+        {{-- Desktop Table (>= 768px) --}}
+        <div class="d-none d-md-block card">
             <div class="table-responsive table-sticky">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light"><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
@@ -109,55 +113,6 @@
                 </table>
             </div>
         </div>
-    @else
-        <div class="card">
-            <div class="table-responsive table-sticky">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light"><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
-                    <tbody>
-                        @forelse($users as $user)
-                            <tr>
-                                <td class="fw-semibold">{{ $user->name }}</td>
-                                <td>{{ $user->email }}</td>
-                                <td>{{ $user->phone ?? '—' }}</td>
-                                <td>
-                                    @php
-                                        $roleBadge = $user->isSuperAdmin() ? 'badge-soft--danger' : ($user->isAdmin() ? 'badge-soft--violet' : 'badge-soft--muted');
-                                    @endphp
-                                    <span class="badge-soft {{ $roleBadge }}">
-                                        <i class="bi {{ $user->isAdmin() ? 'bi-shield-lock' : 'bi-person' }}"></i>{{ $user->roleLabel() }}
-                                    </span>
-                                    @if($user->isStaff() && $user->sheets->isNotEmpty())
-                                        <div class="small text-muted mt-1" style="font-size:.7rem">
-                                            Sheets: {{ $user->sheets->pluck('name')->implode(', ') }}
-                                        </div>
-                                    @endif
-                                </td>
-                                <td>
-                                    <span class="badge-soft {{ $user->status === 'active' ? 'badge-soft--success' : 'badge-soft--muted' }}">
-                                        <i class="bi bi-circle-fill" style="font-size:.45rem"></i>{{ ucfirst($user->status) }}
-                                    </span>
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex gap-1 align-items-center justify-content-end">
-                                        <a href="{{ route('users.edit', $user) }}" class="btn-icon btn-icon-edit" data-bs-toggle="tooltip" title="Edit"><i class="bi bi-pencil"></i></a>
-                                        @if($user->id !== auth()->id())
-                                            <form action="{{ route('users.destroy', $user) }}" method="POST" style="display:contents" onsubmit="return confirm('Delete this user?')">
-                                                @csrf @method('DELETE')
-                                                <button class="btn-icon btn-icon-delete" data-bs-toggle="tooltip" title="Delete"><i class="bi bi-trash"></i></button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="6" class="text-center text-muted py-4">No users found.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    @endif
 
     <x-pagination :paginator="$users" label="users" />
 @endsection

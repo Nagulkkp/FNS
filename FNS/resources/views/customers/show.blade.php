@@ -399,7 +399,86 @@
                             </div>
                         </div>
                     @endif
-                    <div class="table-responsive table-sticky">
+                    {{-- Mobile Loan Cards (< 768px) --}}
+                    <div class="d-md-none">
+                        @forelse($loans as $loan)
+                            @php
+                                $loanColor = $loan->status === 'completed' ? 'success' : ($loan->isOverdue() ? 'danger' : ($loan->status === 'inactive' ? 'muted' : 'blue'));
+                                $pl = $plMap->get($loan->ledger_no);
+                            @endphp
+                            <div class="p-2 px-3 border-bottom {{ (string) $defaultLoanId === (string) $loan->id ? 'bg-primary-subtle' : 'bg-white' }}" data-summary-loan-id="{{ $loan->id }}">
+                                <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+                                    <div class="min-w-0">
+                                        <button type="button"
+                                                class="btn btn-link btn-sm p-0 fw-bold text-decoration-none loan-id-select-btn"
+                                                data-loan-id="{{ $loan->id }}">{{ $loan->ledger_no }}</button>
+                                        <div class="text-muted tabular-nums" style="font-size:.7rem">
+                                            {{ optional($loan->start_date)->format('d M Y') ?? '—' }} → {{ optional($loan->due_date)->format('d M Y') ?? '—' }}
+                                        </div>
+                                    </div>
+                                    <div class="text-end flex-shrink-0">
+                                        <span class="badge-soft badge-soft--{{ $loanColor }}" style="font-size:.66rem">{{ $loan->status_label }}</span>
+                                        @if($pl)
+                                            <div style="font-size:.64rem;white-space:nowrap" class="mt-1">
+                                                @if($pl['on_time'])
+                                                    <span class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> On-time</span>
+                                                @else
+                                                    <span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle-fill"></i> Delayed</span>
+                                                @endif
+                                                @if($pl['days'] !== null)<span class="text-muted"> · {{ $pl['days'] }}d</span>@endif
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                                <div class="row g-1 text-center mt-1 mb-1">
+                                    <div class="col-4">
+                                        <div class="bg-light rounded px-1 py-1">
+                                            <div class="text-muted" style="font-size:.58rem;text-transform:uppercase">Loan</div>
+                                            <div class="fw-semibold tabular-nums" style="font-size:.76rem">{{ money($loan->loan_amount) }}</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="bg-light rounded px-1 py-1">
+                                            <div class="text-muted" style="font-size:.58rem;text-transform:uppercase">Collected</div>
+                                            <div class="fw-semibold text-credit tabular-nums" style="font-size:.76rem">{{ money($loan->collected) }}</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="bg-light rounded px-1 py-1">
+                                            <div class="text-muted" style="font-size:.58rem;text-transform:uppercase">Remaining</div>
+                                            <div class="fw-semibold tabular-nums loan-remaining {{ $loan->remaining <= 0.009 ? 'is-zero' : '' }}" style="font-size:.76rem">{{ money($loan->remaining) }}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                @if((float) ($loan->principal_amount ?? 0) > 0 || (float) ($loan->discount_amount ?? 0) > 0 || (float) ($loan->referral_bonus ?? 0) > 0)
+                                    <div class="d-flex flex-wrap gap-1 mb-1" style="font-size:.6rem">
+                                        @if((float) ($loan->principal_amount ?? 0) > 0)
+                                            <span class="badge-soft badge-soft--muted">Prin {{ money($loan->principal_amount) }}</span>
+                                        @endif
+                                        @if((float) ($loan->discount_amount ?? 0) > 0)
+                                            <span class="badge-soft badge-soft--warning">Disc {{ money($loan->discount_amount) }}</span>
+                                        @endif
+                                        @if((float) ($loan->referral_bonus ?? 0) > 0)
+                                            <span class="badge-soft badge-soft--blue">Ref {{ money($loan->referral_bonus) }}</span>
+                                        @endif
+                                    </div>
+                                @endif
+                                <div class="d-flex justify-content-end gap-1 pt-1">
+                                    <a href="{{ route('loans.show', $loan) }}" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:.72rem;min-height:30px">
+                                        <i class="bi bi-eye me-1"></i>View
+                                    </a>
+                                    <a href="{{ route('loans.edit', $loan) }}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:.72rem;min-height:30px">
+                                        <i class="bi bi-pencil me-1"></i>Edit
+                                    </a>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="text-center text-muted py-3 small">No loans yet.</div>
+                        @endforelse
+                    </div>
+
+                    {{-- Desktop Loans Table (>= 768px) --}}
+                    <div class="d-none d-md-block table-responsive table-sticky">
                         <table class="table table-sm table-hover align-middle mb-0">
                             <thead class="table-light">
                                 <tr>

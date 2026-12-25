@@ -194,7 +194,38 @@
     <div class="card" id="collections">
         <div class="card-body">
             <h6 class="fw-bold mb-3"><i class="bi bi-clock-history me-1"></i> Transaction &amp; Collection History</h6>
-            <div class="table-responsive table-sticky">
+            {{-- Mobile Card List (< 768px) --}}
+            <div class="d-md-none">
+                @forelse($transactions as $txn)
+                    <div class="py-2 border-bottom">
+                        <div class="d-flex align-items-start justify-content-between gap-2">
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}" style="font-size:.64rem">{{ ucfirst($txn->transaction_type) }}</span>
+                                    <span class="small text-muted tabular-nums">{{ $txn->transaction_no }}</span>
+                                </div>
+                                <div class="small text-muted tabular-nums mt-1">
+                                    {{ $txn->transaction_date->format('d M Y') }} · {{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))->format('h:i A') }} · <span class="text-uppercase">{{ $txn->payment_method }}</span>
+                                </div>
+                                @if($txn->note)
+                                    <div class="small text-muted text-truncate">{{ $txn->note }}</div>
+                                @endif
+                            </div>
+                            <div class="fw-bold tabular-nums text-nowrap {{ $txn->transaction_type === 'credit' ? 'text-danger' : 'text-success' }}">
+                                {{ money($txn->amount) }}
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end mt-1 no-print">
+                            @include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => route('loans.show', $loan), 'compact' => true])
+                        </div>
+                    </div>
+                @empty
+                    <div class="text-center text-muted py-4 small">No transactions yet.</div>
+                @endforelse
+            </div>
+
+            {{-- Desktop Table (>= 768px) --}}
+            <div class="d-none d-md-block table-responsive table-sticky">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>

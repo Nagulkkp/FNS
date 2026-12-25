@@ -2,7 +2,7 @@
 @section('title', 'Sheets')
 
 @section('content')
-    <x-page-header title="Sheets" subtitle="Separate books (like Khatabook) with isolated customers, suppliers, routes &amp; loans" icon="bi-journals">
+    <x-page-header title="Sheets" subtitle="Separate books (like Khatabook) with isolated customers, suppliers, routes & loans" icon="bi-journals">
         <button type="button" class="btn btn-brand btn-sm" data-bs-toggle="modal" data-bs-target="#createSheetModal">
             <i class="bi bi-plus-lg me-1"></i> New Sheet
         </button>

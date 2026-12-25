@@ -118,9 +118,8 @@
 
                     @php $backHere = request()->fullUrl(); @endphp
 
-                    @if(($appSetting->mobile_layout ?? 'app') === 'app')
-                        {{-- Mobile App Card Layout --}}
-                        <div class="d-lg-none">
+                    {{-- Mobile App Card Layout (< 768px) --}}
+                        <div class="d-md-none">
                             <div class="customer-card-list rounded-2 overflow-hidden border">
                                 @forelse($transactions as $txn)
                                     <div @class(['px-3 py-2 border-bottom customer-card-item', 'bg-white' => $txn->is_active, 'table-warning-subtle' => ! $txn->is_active])>
@@ -153,8 +152,8 @@
                             </div>
                         </div>
 
-                        {{-- Desktop Table --}}
-                        <div class="d-none d-lg-block">
+                        {{-- Desktop Table (>= 768px) --}}
+                        <div class="d-none d-md-block">
                             <div class="table-responsive table-sticky">
                                 <table class="table table-hover align-middle mb-0">
                                     <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Method</th><th>Note</th><th class="text-end">Amount</th><th class="text-end">Actions</th></tr></thead>
@@ -181,33 +180,6 @@
                                 </table>
                             </div>
                         </div>
-                    @else
-                        <div class="table-responsive table-sticky">
-                            <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light"><tr><th>Date</th><th>Txn No</th><th>Type</th><th>Method</th><th>Note</th><th class="text-end">Amount</th><th class="text-end">Actions</th></tr></thead>
-                                <tbody>
-                                    @forelse($transactions as $txn)
-                                        <tr @class(['table-warning-subtle' => ! $txn->is_active])>
-                                            <td class="small">{{ $txn->transaction_date->format('d M Y') }}</td>
-                                            <td class="small text-muted">
-                                                {{ $txn->transaction_no }}
-                                                @unless($txn->is_active)
-                                                    <span class="badge-soft badge-soft--muted ms-1" style="font-size:.6rem">Inactive</span>
-                                                @endunless
-                                            </td>
-                                            <td><span class="badge bg-{{ $txn->transaction_type === 'credit' ? 'danger' : ($txn->transaction_type === 'payment' ? 'success' : 'warning') }}">{{ ucfirst($txn->transaction_type) }}</span></td>
-                                            <td class="small text-uppercase">{{ $txn->payment_method }}</td>
-                                            <td class="small">{{ $txn->note ?? '—' }}</td>
-                                            <td class="text-end fw-semibold">{{ money($txn->amount) }}</td>
-                                            <td>@include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $backHere])</td>
-                                        </tr>
-                                    @empty
-                                        <tr><td colspan="7" class="text-center text-muted py-4">No transactions yet.</td></tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
-                    @endif
 
                     <x-pagination :paginator="$transactions" label="transactions" />
                 </div>

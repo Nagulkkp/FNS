@@ -1131,8 +1131,18 @@
             gap: .4rem;
         }
         .toolbar__search { grid-column: 1 / -1; min-width: 0; }
-        .toolbar__row .form-select,
-        .toolbar__row .form-control {
+        .toolbar__search .input-group { flex-wrap: nowrap; width: 100%; }
+        .toolbar__search .input-group .form-control {
+            width: 1% !important;
+            flex: 1 1 auto !important;
+            min-width: 0;
+        }
+        .toolbar__search .input-group .input-group-text {
+            flex: 0 0 auto;
+            width: auto !important;
+        }
+        .toolbar__row > .form-select,
+        .toolbar__row > .form-control {
             max-width: 100% !important;
             width: 100%;
         }

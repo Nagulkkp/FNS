@@ -13,19 +13,19 @@
             <table class="table table-hover align-middle mb-0" id="areaTable">
                 <thead>
                     <tr>
-                        <th style="width:36px"></th>
-                        <th style="width:50px">#</th>
+                        <th class="d-none d-sm-table-cell" style="width:36px"></th>
+                        <th style="width:34px">#</th>
                         <th>Code</th>
                         <th>Name</th>
-                        <th>Location</th>
+                        <th class="d-none d-sm-table-cell">Location</th>
                         <th class="text-center">Customers</th>
-                        <th class="text-end" style="width:110px">Actions</th>
+                        <th class="text-end" style="width:88px">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="sortableBody">
                     @forelse($areas as $area)
                         <tr data-id="{{ $area->id }}" class="draggable-row" draggable="true">
-                            <td class="drag-handle ps-3">
+                            <td class="drag-handle ps-3 d-none d-sm-table-cell">
                                 <i class="bi bi-grip-vertical fs-5"></i>
                             </td>
                             <td class="text-muted small sort-pos fw-semibold">{{ $loop->iteration }}</td>
@@ -33,14 +33,14 @@
                                 <span class="area-badge" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                             </td>
                             <td class="fw-semibold">{{ $area->name ?? '—' }}</td>
-                            <td class="text-muted small">{{ $area->location ?? '—' }}</td>
+                            <td class="text-muted small d-none d-sm-table-cell">{{ $area->location ?? '—' }}</td>
                             <td class="text-center">
                                 <a href="{{ route('customers.index', ['area_id' => $area->id]) }}"
                                    class="badge-soft badge-soft--success text-decoration-none">
                                     <i class="bi bi-people"></i> {{ $area->customers_count }}
                                 </a>
                             </td>
-                            <td class="text-end pe-3">
+                            <td class="text-end pe-2 text-nowrap">
                                 <a href="{{ route('areas.edit', $area) }}"
                                    class="btn-icon btn-icon-edit"
                                    data-bs-toggle="tooltip" title="Edit">
