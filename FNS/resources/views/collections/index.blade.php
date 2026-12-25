@@ -254,12 +254,18 @@
 
         .dc-summary-compact {
             display: grid !important;
-            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-            gap: .4rem !important;
+            grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+            gap: .38rem !important;
+        }
+        .dc-summary-compact > :last-child {
+            grid-column: span 2;
         }
         @media (max-width: 1199.98px) {
             .dc-summary-compact {
-                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
+                grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+            }
+            .dc-summary-compact > :last-child {
+                grid-column: auto;
             }
         }
         .dc-summary-compact .summary-tile {

@@ -71,14 +71,36 @@ test.describe('All Authenticated Pages Regression', () => {
             const diag = await page.evaluate(() => ({
                 text: (document.body?.innerText || '').slice(0, 3000),
                 sw: document.documentElement.scrollWidth,
+                sh: document.documentElement.scrollHeight,
                 iw: window.innerWidth,
                 brokenImgs: [...document.querySelectorAll('img')]
                     .filter((img) => !img.complete || img.naturalWidth === 0)
                     .map((img) => img.getAttribute('src') || '(no src)'),
             }));
 
+            // Avoid unreadable ultra-tall images (e.g. 390x47000px) in IDEs/viewers,
+            // and prevent fixed bottom-nav from slicing across the middle of full-page mobile shots.
+            const useFullPage = diag.sh <= 4500;
+            if (useFullPage) {
+                await page.evaluate(() => {
+                    const bnav = document.querySelector('.bottom-nav, nav.mobile-bottom-nav, #bottomNav');
+                    if (bnav) {
+                        bnav.dataset.origPos = bnav.style.position;
+                        bnav.style.position = 'static';
+                    }
+                });
+            }
             const shotFile = screenshotPath(testInfo.project.name, spec.slug);
-            await page.screenshot({ path: shotFile, fullPage: true });
+            await page.screenshot({ path: shotFile, fullPage: useFullPage });
+            if (useFullPage) {
+                await page.evaluate(() => {
+                    const bnav = document.querySelector('.bottom-nav, nav.mobile-bottom-nav, #bottomNav');
+                    if (bnav && 'origPos' in bnav.dataset) {
+                        bnav.style.position = bnav.dataset.origPos;
+                        delete bnav.dataset.origPos;
+                    }
+                });
+            }
             await testInfo.attach(spec.slug, { path: shotFile, contentType: 'image/png' });
 
             expect(diag.text, `Laravel error on ${route}`).not.toMatch(ERROR_PATTERN);

@@ -31,11 +31,12 @@ test.describe('Guest Pages', () => {
             const diag = await page.evaluate(() => ({
                 text: (document.body?.innerText || '').slice(0, 3000),
                 sw: document.documentElement.scrollWidth,
+                sh: document.documentElement.scrollHeight,
                 iw: window.innerWidth,
             }));
 
             const shotFile = screenshotPath(testInfo.project.name, slug);
-            await page.screenshot({ path: shotFile, fullPage: true });
+            await page.screenshot({ path: shotFile, fullPage: diag.sh <= 4500 });
             await testInfo.attach(slug, { path: shotFile, contentType: 'image/png' });
 
             expect(diag.text, `Laravel error on ${route}`).not.toMatch(ERROR_PATTERN);

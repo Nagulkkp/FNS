@@ -353,9 +353,19 @@
     }
     @media (max-width: 575.98px) {
         .map-overlay-search {
-            left: 60px;
-            right: 54px;
+            left: 56px;
+            right: 66px;
             max-width: none;
+        }
+        .map-overlay-search .form-control,
+        .map-overlay-search .btn {
+            min-height: 38px !important;
+            height: 38px !important;
+            font-size: .8rem !important;
+        }
+        .map-overlay-search .btn {
+            padding-left: .65rem !important;
+            padding-right: .65rem !important;
         }
     }
     .map-overlay-search .input-group {
