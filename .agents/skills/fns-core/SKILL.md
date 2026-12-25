@@ -1,66 +1,127 @@
 ---
 name: fns-core
 description: >-
-  Complete architectural, business-logic, and operational reference for the MFNS
-  FNS (formerly khatabook-clone) Laravel application. Use whenever reviewing,
-  optimizing, refactoring, debugging, testing, or adding features to FNS so no
-  existing accounting invariants, loan workflows, ratings, imports, RBAC, or UI
-  behaviors are broken.
+  Master combined architectural, domain, page-linking, workflow, and operational
+  skill for the MFNS / FNS Laravel 13 micro-lending & khatabook application
+  (Web + Mobile PWA + Sanctum API). Use whenever planning, reviewing, debugging,
+  testing, optimizing, or building V2 features in FNS so no existing accounting
+  invariant, sheet isolation, loan/incentive logic, GPS route, RBAC rule, or UI
+  behavior is broken.
 ---
 
-# FNS (`FNS`) Core Logic & Architecture
+# FNS (`c:\xampp\htdocs\MFNS\FNS`) — Master Combined Skill
 
-This skill captures the full domain model, accounting invariants, service contracts, routes, UI mechanics, and known optimization hotspots of `c:\xampp\htdocs\MFNS\FNS` (Laravel 13, PHP 8.4+, MySQL `khatabook_clone`).
+## 1. Application Scope & Purpose
+**FNS** (formerly `khatabook-clone`) is a **micro-lending, daily/weekly/monthly collection, and party-ledger management platform** built for Web (desktop) and Mobile (responsive PWA with bottom navigation, card layouts, and live GPS tracking).
 
-## Non-Negotiable Core Invariants
+- **Stack**: Laravel 13 (`^13.8`), PHP `>= 8.4.1`, MySQL local (`fns_db`), Neon Postgres live (`pgsql` via Render Docker), Sanctum API (`^4.0`), DomPDF (`^3.1`), Maatwebsite Excel (`^3.1`), Smalot PdfParser (`^2.12`).
+- **Frontend**: Bootstrap 5.3.3, Bootstrap Icons 1.11.3, Alpine.js 3.14.8, Chart.js 4.4.3 (lazy), Leaflet 1.9.4 + OSM/Google/Esri + OSRM routing, inline Blade CSS & PJAX SPA navigation (`layouts/partials/pjax.blade.php`), custom Lucide SVG component.
+- **Deployment**: GitHub `main` → Render (`render.yaml`, Docker `./FNS/Dockerfile`, Singapore, free plan, `/up` healthcheck) → Neon Postgres (`production`, snapshot `v1-stable-backup`).
+- **Versioning**: `v1` branch & `v1.0.0` tag hold V1; active V2 development happens on `v2` branch. **CRITICAL V2 RULE**: V1 rollback MUST keep accessing the exact same Live DB — all V2 database migrations MUST be **additive & backward-compatible** (no drop/rename/breaking type changes on existing columns).
 
-Before modifying or optimizing any code, preserve these rules across Web, API, Imports, and Console Commands:
+## 2. Full Application Page-Linking Architecture
 
-1. **Transaction Sign Convention**
-   - `credit`: Money **given** to a party / loan **disbursed**. Increases ledger `total_amount` and `balance_amount`, and increases party `current_balance`.
-   - `debit`: Debit adjustment / reduction. Increases ledger `paid_amount`, decreases `balance_amount` and `current_balance`.
-   - `payment`: Collection / payment received. Increases ledger `paid_amount`, decreases `balance_amount` and `current_balance`.
-   - Note the Khatabook PDF mapping in `KhatabookPdfImporter`: PDF `Debit(-)` (you gave) maps to `credit`; PDF `Credit(+)` (you received) maps to `payment`.
-2. **Balance Formulas**
+```mermaid
+flowchart LR
+    Auth["Auth (Login/Register/Reset)"] --> Sheet["SheetContext (Active Sheet)"]
+    Sheet --> Dash["Dashboard (/dashboard)"]
+    Dash --> Coll["Daily Collection (/collections)"]
+    Dash --> Cust["Customers (/customers)"]
+    Dash --> Supp["Suppliers (/suppliers)"]
+    Dash --> Txn["Transactions (/transactions)"]
+    Dash --> Route["Route Map & GPS (/reports/today-collections)"]
+    Dash --> Rep["Reports (/reports)"]
+    Dash --> Rem["Reminders (/reminders)"]
+    Cust --> CustShow["Customer Profile (/customers/{id})"]
+    Cust --> CustRep["Customer Report (/customers/report)"]
+    CustShow --> Loan["Loans (/loans/{id})"]
+    CustShow --> Ledger["Ledgers (/ledgers/{id})"]
+    Supp --> SuppShow["Supplier Profile (/suppliers/{id})"]
+    Coll --> Loan
+    Coll --> Route
+    Route --> Pin["Pin Location Modal (GPS)"]
+    Areas["Areas Master (/areas)"] --> Coll
+    Areas --> Route
+    Areas --> Cust
+    Import["Import / Export (/import)"] --> Cust
+    Import --> Txn
+    Import --> Areas
+    Users["Users & RBAC (/users)"] --> Sheet
+    Settings["Settings & Theme (/settings)"] --> Dash
+```
+
+## 3. Non-Negotiable Core Invariants
+1. **Transaction Sign Convention**:
+   - `credit`: Money **given** / loan disbursed (or **Supplier Return** on supplier ledgers). Increases `total_amount`, `balance_amount`, `current_balance`.
+   - `debit` / `payment`: Collection / reduction. Increases `paid_amount`, decreases `balance_amount`, `current_balance`.
+   - Khatabook PDF mapping: PDF `Debit(-)` → `credit`; PDF `Credit(+)` → `payment`.
+2. **Balance Formulas**:
    - Ledger: `total_amount = SUM(active credits)`, `paid_amount = SUM(active debits + active payments)`, `balance_amount = credits - debits - payments`.
-   - Party (`Customer` / `Supplier`): `current_balance = opening_balance + SUM(balance_amount of ledgers where status != 'inactive')`.
-   - Positive `current_balance` = **"You'll Get"** (`> 0`); Negative `current_balance` = **"You'll Give"** (`< 0`).
-3. **Atomic Recalculation**
-   - All transaction writes (`TransactionService::record`, `update`, `setActive`, `delete`) MUST run inside `DB::transaction()` and call `LedgerService::recalculate()` -> `LedgerService::recalculateParty()`.
-4. **Loan-as-Ledger Model (`is_loan = true`)**
-   - A loan is a `Ledger` row with `is_loan = true`, holding one `credit` disbursal and zero or more `payment`/`debit` collections.
-   - Auto-status in `LedgerService::recalculate()`: if `is_loan && status !== 'inactive'`, `status = balance_amount <= 0.009 ? 'completed' : 'active'`.
-   - Manually `inactive` loans are excluded from party `current_balance` and ratings.
-5. **Soft Exclusion & Visibility Flags**
-   - `transactions.is_active = false`: kept in history/inactive views, excluded from all balance calculations, dashboard stats, reports, and ratings.
-   - `customers.is_hidden = true`: hidden from default lists, dashboard stats (`Customer::visible()`, `Transaction::excludeHidden()`), and reports.
-   - `customers.has_missing_amount = true` ("nill"): excluded from the default Daily Collection grid unless the `missing` pseudo-status filter or name/mobile/txn search is active.
-   - `settings.privacy_mode = true` & `settings.display_name`: mask party names in UI/exports via `party_name($party)` (`app/Helpers/helpers.php`).
-6. **Authorization Boundaries**
-   - First registered user becomes `admin`; subsequent public registrations become `staff`.
-   - `User::isActive()` (`status === 'active'`) is enforced on Web login, API login, and all Staff Gates.
-   - `admin` bypasses all Gates (`Gate::before`); `role:admin` guards Users, Areas, Import/Export/Clear, and Settings.
+   - Customer: `current_balance = opening_balance + SUM(balance_amount of ledgers where status != 'inactive')`.
+   - Positive `current_balance` = **"You'll Get"** (`> 0`); Negative = **"You'll Give"** (`< 0`).
+3. **Atomic Recalculation & Cache Bump**:
+   - All transaction mutations (`TransactionService::record`, `update`, `setActive`, `delete`) MUST execute inside `DB::transaction()` and call `LedgerService::recalculate()` → `recalculateParty()`.
+   - Model `saved`/`deleted` events call `AppCache::bump()` (transaction-aware: rolls back on `TransactionRolledBack`).
+4. **Loan-as-Ledger & Non-Loan Incentives**:
+   - Loan = `Ledger` row with `is_loan = true`. Auto-status (if `status !== 'inactive'`): `balance_amount <= 0.009 ? 'completed' : 'active'`.
+   - `discount_amount` and `referral_bonus` live on `ledgers`, **NEVER** enter `total_amount`/`balance_amount`, and always deduct from `netProfitSql()`.
+   - `referral_customer_id` required when `referral_bonus > 0` and cannot equal borrower.
+   - Installments: `weekly` = 10 (`period_days` default 70), `daily` = `period_days` (default 100), `monthly` = capped at 6 (default 180).
+5. **Multi-Sheet Isolation (`BelongsToSheet`)**:
+   - Scoped: `areas`, `customers`, `suppliers`, `ledgers`, `transactions`, `reminders`, `pdf_imports`.
+   - Global: `settings`, `users`, `sheets`, `sheet_user`.
+   - Unique codes scoped per `sheet_id`. Always generate via `SheetContext::nextCode()`.
+6. **Soft Exclusion, Visibility & Privacy**:
+   - `transactions.is_active = false`: excluded from balances, dashboard, reports, ratings.
+   - `customers.is_hidden = true`: excluded via `Customer::visible()` / `Transaction::excludeHidden()`.
+   - `customers.has_missing_amount = true` ("nill"): excluded from default Daily Collection & dashboard target unless searched or `missing` filter active.
+   - `party_name($party)` checks `privacy_mode` FIRST, then `display_name`, then raw `$party->name`.
+7. **GPS Tracking Rules**:
+   - `TransactionService::record()` auto-fills `customers.latitude/longitude` ONCE when missing; never overwrites saved permanent coordinates automatically.
+   - Explicit edits use `pin-location-modal` → `PATCH /customers/{id}/location`.
+8. **3-Role RBAC & Active Status**:
+   - First registered user becomes `admin`; subsequent public signups become `staff`.
+   - Roles: `super_admin` (bypasses all role middleware & guards), `admin` (bypasses all Gates), `staff` (active staff get operational Gates; sheet access restricted ONLY when `sheet_user` rows exist).
+   - `EnsureUserIsActive` enforces `status === 'active'` on Web, API, and Gates.
 
-## Deep-Dive References
+## 4. Complete Index of Module Skills & Workflows
 
-Load only the reference file(s) relevant to the task at hand:
+Load the specific module skill when working on a single page/module:
 
-- **Database Schema, Migrations, Models & Scopes:**
-  [references/database-and-models.md](./references/database-and-models.md)
-- **Accounting Engine, Loans, Daily Collection & Credit Ratings:**
-  [references/accounting-loans-and-ratings.md](./references/accounting-loans-and-ratings.md)
-- **Web/API Routes, RBAC, PDF Import/Export, Settings, Reminders & PJAX UI:**
-  [references/routes-api-import-and-ui.md](./references/routes-api-import-and-ui.md)
-- **Code Review Findings & Optimization Opportunities:**
-  [references/optimization-opportunities.md](./references/optimization-opportunities.md)
+| Module | Skill (`SKILL.md`) | Workflow (`.agents/workflows/`) |
+|---|---|---|
+| **Master End-to-End** | `fns-core` (this file) | [fns-master-workflow.md](../../workflows/fns-master-workflow.md) |
+| **Dashboard** | [fns-dashboard](../fns-dashboard/SKILL.md) | [fns-dashboard.md](../../workflows/fns-dashboard.md) |
+| **Customers & Report** | [fns-customers](../fns-customers/SKILL.md) | [fns-customers.md](../../workflows/fns-customers.md) |
+| **Suppliers** | [fns-suppliers](../fns-suppliers/SKILL.md) | [fns-suppliers.md](../../workflows/fns-suppliers.md) |
+| **Ledgers & Loans** | [fns-ledgers-loans](../fns-ledgers-loans/SKILL.md) | [fns-ledgers-loans.md](../../workflows/fns-ledgers-loans.md) |
+| **Daily Collection** | [fns-collections](../fns-collections/SKILL.md) | [fns-collections.md](../../workflows/fns-collections.md) |
+| **Transactions** | [fns-transactions](../fns-transactions/SKILL.md) | [fns-transactions.md](../../workflows/fns-transactions.md) |
+| **Route Map & GPS** | [fns-route-map](../fns-route-map/SKILL.md) | [fns-route-map.md](../../workflows/fns-route-map.md) |
+| **General Reports** | [fns-reports](../fns-reports/SKILL.md) | [fns-reports.md](../../workflows/fns-reports.md) |
+| **Reminders** | [fns-reminders](../fns-reminders/SKILL.md) | [fns-reminders.md](../../workflows/fns-reminders.md) |
+| **Multi-Sheet Scoping** | [fns-sheets](../fns-sheets/SKILL.md) | [fns-sheets.md](../../workflows/fns-sheets.md) |
+| **Areas Master** | [fns-areas](../fns-areas/SKILL.md) | [fns-areas.md](../../workflows/fns-areas.md) |
+| **Import / Export / Clear** | [fns-import-export](../fns-import-export/SKILL.md) | [fns-import-export.md](../../workflows/fns-import-export.md) |
+| **Users, Profile & Auth** | [fns-users-auth](../fns-users-auth/SKILL.md) | [fns-users-auth.md](../../workflows/fns-users-auth.md) |
+| **Settings & Theme** | [fns-settings](../fns-settings/SKILL.md) | [fns-settings.md](../../workflows/fns-settings.md) |
+| **Shared UI Shell, PJAX & API** | [fns-ui-shell](../fns-ui-shell/SKILL.md) | [fns-ui-shell.md](../../workflows/fns-ui-shell.md) |
 
-## Runtime, Database & Test Environment Notes
+## 5. Deep-Dive Reference Docs
+- **Database Schema (all 33 migrations), Models & Support:** [references/database-and-models.md](./references/database-and-models.md)
+- **Accounting Engine, Loans, Incentives, Ratings, Collectability & GPS:** [references/accounting-loans-and-ratings.md](./references/accounting-loans-and-ratings.md)
+- **All Web/API Routes, RBAC, Exports, PJAX, Modals & Deployment:** [references/routes-api-import-and-ui.md](./references/routes-api-import-and-ui.md)
+- **Verified Bugs, Discrepancies & Optimization Notes:** [references/known-issues-and-gotchas.md](./references/known-issues-and-gotchas.md)
 
-- **PHP Version Requirement:** `composer.json` / `vendor/composer/platform_check.php` requires **PHP `>= 8.4.1`**. XAMPP's `C:\xampp\php\php.exe` (8.2.12) will fail platform check.
-- **Available PHP 8.4 Binary:** `C:\Users\nagulprem\.config\herd\bin\php84\php.exe` (PHP 8.4.16). Note that its adjacent `php.ini` references uninstalled Herd paths (`C:\Program Files\Herd\...`); pass `-c <clean_php.ini>` when running CLI commands, PHPUnit (`vendor\phpunit\phpunit\phpunit`), or `php -S` from `FNS\public` using `..\vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php`.
-- **Database:** MySQL on `127.0.0.1:3306`, database `khatabook_clone`. PHPUnit uses in-memory SQLite configured in `phpunit.xml` so running tests does not touch MySQL data.
-- **Frontend Assets:** Uses CDN Bootstrap 5.3.3, Bootstrap Icons 1.11.3, and Chart.js + inline Blade styles/PJAX (`resources/views/layouts/partials/pjax.blade.php`). No Vite build step is required in the current setup.
-- **Validation Checklist After Changes:**
-  1. Run PHPUnit (`vendor/phpunit/phpunit/phpunit`) and verify all tests pass.
-  2. Verify ledger/customer balances remain invariant across create/edit/toggle-active/delete and loan completion/reactivation.
-  3. Verify PJAX navigation (`X-PJAX: true`) and JSON AJAX endpoints (e.g. `collections.index`, `collections.collect`, `customers.index`) still return expected HTML/JSON shapes.
+## 6. Runtime, Testing & V2 Verification Checklist
+- **Local PHP 8.4 Binary**: `C:\Users\nagulprem\.config\herd\bin\php84\php.exe` (XAMPP's `C:\xampp\php\php.exe` is 8.2.12 and fails Composer's `>= 8.4.1` platform check).
+- **Local DB**: MySQL `127.0.0.1:3306`, active DB **`fns_db`** (18 tables; `khatabook_clone` kept as backup copy; backup dump at `FNS/storage/khatabook_clone_v1_backup.sql`).
+- **PHPUnit**: Uses in-memory SQLite (`phpunit.xml`). **16 Feature tests + 2 Unit tests** (including `MultiSheetTest`, `LoanDiscountAndReferralTest`, `CustomerCollectabilityTest`, `LocationAndRouteReportTest`, `OptimizationAndSecurityTest`, `RoleAccessTest`, `ApiTest`, `DailyCollectionTest`, `ReportTest`, `TransactionTest`, etc.).
+- **After every V2 change, verify**:
+  1. PHPUnit test suite passes cleanly.
+  2. Migrations are strictly backward-compatible with V1 on Live Neon Postgres.
+  3. Balances invariant across create/edit/toggle-active/delete & loan completion/reactivation.
+  4. Customer Given vs Supplier Return stays separated across Transactions, Reports, PDF, Excel, Dashboard.
+  5. Sheet isolation (`BelongsToSheet` + `AppCache` + `SheetContext::nextCode()`) holds for every new query.
+  6. Both **Web (desktop)** and **Mobile (`< 768px` / `< 1024px`)** views render cleanly without overflow or lost actions.
+  7. PJAX navigation (`X-PJAX: true`), `data-no-pjax` forms, back/scroll state, and AJAX JSON endpoints remain intact.

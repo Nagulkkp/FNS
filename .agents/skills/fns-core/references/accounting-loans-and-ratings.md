@@ -1,113 +1,64 @@
-# Accounting Engine, Loans, Daily Collection & Ratings
+# FNS Accounting Engine, Loans, Incentives, Ratings, Collectability & GPS
 
-## 1. Ledger & Transaction Accounting (`LedgerService` & `TransactionService`)
+## 1. Core Accounting Formulas
+- **Ledger (`LedgerService::recalculate`)**:
+  - `total_amount = SUM(transactions.amount WHERE is_active = true AND transaction_type = 'credit')`
+  - `paid_amount = SUM(transactions.amount WHERE is_active = true AND transaction_type IN ('debit','payment'))`
+  - `balance_amount = total_amount - paid_amount`
+  - If `is_loan && status !== 'inactive'`: `status = balance_amount <= 0.009 ? 'completed' : 'active'`.
+- **Party (`LedgerService::recalculateParty`)**:
+  - `current_balance = opening_balance + SUM(ledgers.balance_amount WHERE status != 'inactive')`.
+  - Uses `withoutGlobalScope('sheet')` on recalculation so cross-context updates remain consistent.
+  - Positive = **"You'll Get"**; Negative = **"You'll Give"**.
+- **Running Balance Map (`LedgerService::entryBalanceMap`)**:
+  - Seeds non-loan primary ledger (lowest `id`) with `$party->opening_balance`; loan ledgers seed at `0.0`.
+  - `credit` adds, `debit`/`payment` subtracts.
+- **Bulk Recalculation (`LedgerService::recalculateMany`)**:
+  - Chunked (250) bulk SQL `CASE` updates + `recalculatePartiesBulk()`.
 
-### Number Generation
-- Ledgers: `LED-000001` (`(Ledger::max('id') ?? 0) + 1`, zero-padded 6 digits).
-- Transactions: `TXN-00000001` (`(Transaction::max('id') ?? 0) + 1`, zero-padded 8 digits).
-- Customers: `CUST-00001` (5 digits); Suppliers: `SUPP-00001` (5 digits).
+## 2. Loan-as-Ledger, Installments & Incentives
+- **Installment Count (`Ledger::installmentCount()`)**:
+  - `weekly`: **10** (default `period_days = 70`; legacy migrated = `100`). Next-due step `+7 days`.
+  - `daily`: `max(1, period_days ?: 100)`. Next-due step `+1 day`.
+  - `monthly`: `min(6, max(1, ceil((period_days ?: 180) / 30)))` (capped at 6; default `period_days = 180`). Next-due step `+30 days`.
+- **Due Date**: `start_date + period_days`.
+- **Suggested Installment**: `round(min(balance_amount, total_amount / installmentCount()), 2)`.
+- **Effective Principal (`Ledger::effectivePrincipalSql()`)**:
+  - `principal_amount` if `> 0`, else `total_amount * 0.8`.
+- **Total Cash Out**: `effectivePrincipal() + discount_amount + referral_bonus`.
+- **Net Profit (`Ledger::netProfitSql()`)**:
+  - `SUM(paid_amount) - SUM(effectivePrincipal) - SUM(COALESCE(discount_amount,0)) - SUM(COALESCE(referral_bonus,0))`.
+- **Cash in Hand**: `collection_total - actual_cash_given_total`.
+- **Non-Loan Incentive Rule**: `discount_amount` and `referral_bonus` NEVER increase borrower's `total_amount` / `balance_amount`. `referral_customer_id` is required when `referral_bonus > 0` and cannot equal `customer_id`.
 
-### Primary Ledger Provisioning
-- Creating a `Customer` or `Supplier` (via Web or API) calls `LedgerService::primaryLedgerFor($type, $partyId)` inside a DB transaction.
-- `TransactionService::record()` resolves either an explicit `ledger_id` or falls back to `primaryLedgerFor($ledger_type, $partyId)`.
+## 3. Credit Ratings (`CustomerRatingService`)
+- Scope: `Ledger::loans()->where('status','!=','inactive')->where('total_amount','>',0)`.
+- Cache: `AppCache::remember('ratings:' . md5(implode(',', $sorted)), 120, ...)`.
+- Weights (nulls dropped & remaining renormalized):
+  - `Speed`: **30%** — `avgDays <= refDays ? 100 : round(100 * refDays / max(avgDays, 1))`
+  - `On-Time`: **30%** — % of completed loans paid `<= due_date` + active non-overdue loans
+  - `Completion`: **20%** — `round(100 * completed / totalLoans)`
+  - `Outstanding`: **20%** — `round(clamp(0..100, 100 * (1 - outstanding / totalEverLent)))`
+- Tiers & Limit Multiplier: `Excellent >= 85 (1.5x)`, `Good >= 70 (1.0x)`, `Average >= 50 (0.75x)`, `Poor < 50 (0.5x)`, `Unrated (1.0x)`. Starter limit: `₹5,000`. Rounded to nearest ₹500.
 
-### Balance Recalculation (`LedgerService::recalculate`)
-Only transactions with `is_active = true` contribute:
-- `$credits = SUM(amount where transaction_type = 'credit')`
-- `$debits = SUM(amount where transaction_type = 'debit')`
-- `$payments = SUM(amount where transaction_type = 'payment')`
-- `ledger.total_amount = $credits`
-- `ledger.paid_amount = $debits + $payments`
-- `ledger.balance_amount = $credits - $debits - $payments`
-- If `$ledger->is_loan && $ledger->status !== 'inactive'`:
-  - `status = $ledger->balance_amount <= 0.009 ? 'completed' : 'active'`
-  - Editing/deleting a collection that reopens a balance automatically flips a `completed` loan back to `active`.
-- Calls `recalculateParty($ledger)`:
-  - `$ledgerBalance = SUM(ledgers.balance_amount where status != 'inactive')`
-  - `party.current_balance = party.opening_balance + $ledgerBalance`
+## 4. 3-Tier Collectability Flags (`CustomerCollectabilityService`)
+1. `has_missing_amount || payment_flag === 'not_payable'` → `not_payable` (manual)
+2. Explicit `payment_flag in ['reliable','partial_chance']` → manual
+3. Auto (`bal > 0.009`):
+   - `COALESCE(last_payment, first_credit, created_at) <= today - 6 months` → `not_payable`
+   - `net_profit > 0.009` → `reliable` (`profitable_trusted = true`, "Extra Collected")
+   - `daysUnpaid > 30 || hasOverdue || ratingPct < 70 || ratingLabel in ['Average','Poor']` → `partial_chance`
+   - Else → `reliable`
+- `syncUnpaidAsNill($dryRun, $months=6)`: marks visible active customers with `bal > 0.009` and effective activity `<= today - $months` as `has_missing_amount = true`, `payment_flag = 'not_payable'`, appends `" nill"` if absent.
 
-### Opening Balance Edits (`CustomerController::update`, `SupplierController::update`)
-- Adjusts `current_balance` by the delta: `current_balance += ($newOpening - $oldOpening)`.
+## 5. Legacy Loan Migration (`LegacyLoanMigrationService`)
+- Batches 150 customers per DB transaction.
+- Converts active `credit` txns on non-loan customer ledgers into loan ledgers (`weekly`, `period_days = 100`).
+- Allocates active `payment`/`debit` reductions FIFO; splits reuse original row for piece #1 and create `-S2`, `-S3`... rows.
+- Integrity check: throws `RuntimeException` and rolls back if any customer's `current_balance` changes by `> 0.01`.
 
-### Soft Activation / Deactivation (`TransactionService::setActive`)
-- Toggles `transactions.is_active` inside `DB::transaction()` and calls `recalculate()`.
-- Inactive customer transactions remain visible under `customers/{customer}/inactive-transactions` and `transactions?show_inactive=1`.
-
-### Running Balances
-- `LedgerController::show`: chronological (`transaction_date`, `id`) accumulation (`+amount` for `credit`, `-amount` for `debit`/`payment`).
-- `CustomerController::transactionsPanel`: starts from `opening_balance`, accumulates across all active transactions chronologically, reverses for newest-first display.
-- `TransactionController::loanBalanceMap`: computes per-entry historical balance on loan ledgers over all active transactions of those loans.
-
----
-
-## 2. Loan Lifecycle (`LoanService` & `LoanController`)
-
-- `LoanService::create(Customer $customer, array $data)`:
-  - Creates a `Ledger` with `is_loan = true`, `ledger_type = 'customer'`, `principal_amount`, `collection_type` (`daily` | `weekly`), `period_days` (1..1000, default 100), `start_date`, `due_date = start_date + period_days`, `status = 'active'`.
-  - Records the disbursal as a single `credit` transaction of `$data['amount']` on `start_date`.
-- `LoanService::recordCollection(Ledger $loan, array $data)`:
-  - Records a `payment` transaction on `$loan->id` (auto-completes loan if remaining `<= 0.009`).
-- Status actions:
-  - `markCompleted($loan)`: sets `status = 'completed'`.
-  - `markInactive($loan)`: sets `status = 'inactive'` and calls `recalculateParty($loan)` (removes loan from `current_balance`).
-  - `reactivate($loan)`: sets `status = 'active'` and calls `recalculate($loan)` (re-evaluates `active` vs `completed` from balance).
-- **Legacy Backfill Command (`php artisan loans:migrate-legacy`)**:
-  - Idempotent per customer (skips customers that already have any `is_loan = true` ledger).
-  - Splits non-loan customer ledgers into one `is_loan = true` daily 100-day loan per historical `credit`, allocates historical `payment`/`debit` reductions FIFO across loans (cloning `-S2`, `-S3` split rows if one payment spans multiple loans), and verifies `current_balance` is preserved within `0.01`. Supports `--dry-run` and `--customer=`.
-
----
-
-## 3. Daily Collection Grid (`DailyCollectionController`)
-
-### Default & Filter Rules (`index`)
-- **Default view** (no explicit `status[]` and no name/mobile/`txn_no` search): shows `active` loans **plus** any loan with a `payment` transaction dated `today()` (so today's newly completed loans remain visible for verification/undo).
-- **Missing ("nill") customers:** Excluded by default unless `status[]=missing` is selected or `customer`/`mobile`/`txn_no` search is active.
-- **Name/Mobile/Txn search:** Clears status filter so active, completed, and inactive loans are all searchable.
-- **Multi-select filters:** `area_ids[]`, `status[]` (`active`, `completed`, `inactive`, `missing`), `collection_type[]` (`daily`, `weekly`), `rating[]` (`Excellent`, `Good`, `Average`, `Poor`, `Unrated`), `from`/`to` (`start_date`), `due_date`, `collection_date`, `loan_min`/`loan_max`, `remaining_min`/`remaining_max`.
-- **Sorting & Grouping:** Sorted by `area.sort_order`, `area.code`, `customer.name`, then grouped by Area label (or `No Area`).
-
-### Expected Today & Next Due Date
-- `Ledger::nextDueDate()` / `DailyCollectionController::nextDueDates()`:
-  - `$step = collection_type === 'weekly' ? 7 : 1`
-  - `$base = max(active payment/debit transaction_date) ?? start_date`
-  - `nextDueDate = $base + $step days`
-- `expectedToday` in `summary()`:
-  - Sums per active loan where `nextDue <= today()` and `balance_amount > 0.009`:
-    - `divisor = weekly ? max(1, ceil(period_days / 7)) : max(1, period_days ?: 100)`
-    - `installment = min(balance_amount, total_amount / divisor)`
-  - `todays_remaining = max(0, round(expectedToday - todaysCollection, 2))`
-
-### Inline AJAX Operations
-- `POST collections/{loan}/collect`: records collection, returns updated loan figures, updated customer rating, and today's entry count/sum.
-- `GET collections/{loan}/today-entries`: returns today's active `payment` entries for inline popover.
-- `PATCH collections/entries/{transaction}` & `DELETE collections/entries/{transaction}`: updates/deletes a single collection entry and returns recalculated loan + rating + today totals JSON.
-
----
-
-## 4. Customer Rating & Profit Analytics
-
-### `CustomerRatingService` (Derived On-The-Fly, Batched via `byIds()`)
-Considers `active` + `completed` loans only (`inactive` excluded). If `totalLoans === 0`, returns `Unrated` with `STARTER_LIMIT = 5000`.
-
-- **4 Weighted Components** (if any component is `null`, it is dropped and remaining weights are renormalized):
-  1. **Speed (`0.30`)**: Average `abs(start_date->diffInDays(last_collection_date))` across completed loans. `refDays = max(period_days) ?: 100`. Score = `avg <= refDays ? 100 : round(100 * refDays / avg)`.
-  2. **On-Time (`0.30`)**: Percentage of evaluated loans on schedule (completed: `last_collection <= due_date`, or true if no `due_date`; active: `!isOverdue()`).
-  3. **Completion (`0.20`)**: `completedLoans === 0 ? null : round(100 * completedLoans / totalLoans)`.
-  4. **Outstanding (`0.20`)**: `totalEverLent > 0 ? round(clamp(100 * (1 - outstanding / totalEverLent), 0, 100)) : 100`.
-- **Bands & Tier Multipliers:**
-  - `>= 85`: `Excellent` (`success`), tier `1.5`
-  - `>= 70`: `Good` (`blue`), tier `1.0`
-  - `>= 50`: `Average` (`warning`), tier `0.75`
-  - `< 50`: `Poor` (`danger`), tier `0.5`
-  - `Unrated`: tier `1.0`
-- **Stars:** `round((score / 20) * 2) / 2` (nearest 0.5).
-- **Recommended Limit:**
-  - `base = max(completed.total_amount) ?: max(active_or_completed.total_amount) ?: 0`
-  - `limit = max(0, base * tier - outstanding)`, rounded to nearest `500` (`round($limit / 500) * 500`).
-
-### Profit Calculation (`CustomerController::show`, `report`, `reportQuery`, `CustomerProfitExport`)
-- Effective lent principal per loan: `principal_amount > 0 ? principal_amount : total_amount * 0.8`.
-- `loan_profit = SUM(paid_amount) - SUM(effective_principal)` (`> 0` = Profitable, `<= 0` = Loss).
-
-### Customer List Return % (`CustomerController::computeReturnPercentages`)
-- Separate metric shown on `customers.index`: compares each `payment` date to the most recent prior `credit` date, averages gap in days, and scores `avgDays <= 100 ? 100 : round(10000 / avgDays)` clamped `0..100`.
+## 6. Punctuality & GPS Tracking
+- **Punctuality (`Transaction::preloadPunctuality`)**: compares `H:i` time-of-day vs previous active customer payment (`abs <= 5m` = `on_time`, `< -5m` = `early`, `> 5m` = `late`, none = `first`).
+- **Auto-Fill GPS Once**: `TransactionService::record()` writes `collector_lat/lng` into `customers.latitude/longitude` only if null.
+- **Route Map GPS Priority**: `transactions.collector_lat/lng` (`entry`) first, fallback to `customers.latitude/longitude` (`customer`).
+- **Route Ordering**: `TodayCollectionReportService` groups by Area Master (`sort_order`, `code`), uses nearest-neighbor Haversine for mapped stops, and natural-sorts unmapped stops. OSRM renders road polylines (chunks of 25 waypoints) with direction arrows.
