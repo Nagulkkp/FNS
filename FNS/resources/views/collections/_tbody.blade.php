@@ -1,3 +1,12 @@
+@php
+    $collTodayStr  = today()->toDateString();
+    $collBaseUrl   = url('/collections');
+    $custBaseUrl   = url('/customers');
+    $loanBaseUrl   = url('/loans');
+    $txnCreateBase = url('/transactions/create');
+    $collIdxEnc    = urlencode(route('collections.index'));
+    $collCsrf      = csrf_token();
+@endphp
 @forelse($grouped as $areaLabel => $loans)
     @php
         $areaToday = round((float) $loans->sum(fn ($l) => (float) ($todayCollections[$l->id]['amount'] ?? 0)), 2);
@@ -31,14 +40,14 @@
                 : ($loan->status === 'inactive' ? 'muted' : 'blue'));
             $todayCount = $todayCollections[$loan->id]['count']  ?? 0;
             $todayAmt   = $todayCollections[$loan->id]['amount'] ?? 0;
-            $isStartedToday = $loan->start_date && $loan->start_date->toDateString() === today()->toDateString();
+            $isStartedToday = $loan->start_date && $loan->start_date->toDateString() === $collTodayStr;
             $todayGiven = $isStartedToday ? ($todayDisbursals[$loan->id] ?? 0) : 0;
             $installment = $loan->suggestedCollectionAmount();
             $placeholderInst = $installment > 0
                 ? (fmod($installment, 1.0) == 0.0 ? number_format($installment, 0, '.', '') : number_format($installment, 2, '.', ''))
                 : '0.00';
             $nextDueDate = $nextDue[$loan->id] ?? null;
-            $isDueToday  = $loan->status === 'active' && $nextDueDate && $nextDueDate <= today()->toDateString();
+            $isDueToday  = $loan->status === 'active' && $nextDueDate && $nextDueDate <= $collTodayStr;
             $colInfo = $collectability[$loan->customer_id] ?? null;
             $colMeta = $colInfo['meta'] ?? null;
             $custArea = $loan->customer?->area;
@@ -59,7 +68,7 @@
             class="{{ trim($rowClass) }}">
             <td class="col-sticky coll-cell-cust" data-label="Customer">
                 <div class="d-flex align-items-center gap-1 flex-wrap">
-                    <a href="{{ route('customers.show', ['customer' => $loan->customer_id, 'from' => 'collections']) }}"
+                    <a href="{{ $custBaseUrl }}/{{ $loan->customer_id }}?from=collections"
                        data-cust-id="{{ $loan->customer_id }}"
                        data-loan-id="{{ $loan->id }}"
                        class="fw-semibold text-decoration-none text-dark">{{ party_name($loan->customer) }}</a>
@@ -72,7 +81,7 @@
                     @endif
                 </div>
                 <div class="small text-muted d-flex align-items-center gap-1 flex-wrap mt-1">
-                    <a href="{{ route('loans.show', $loan) }}" class="text-muted text-decoration-none">{{ $loan->ledger_no }}</a>
+                    <a href="{{ $loanBaseUrl }}/{{ $loan->id }}" class="text-muted text-decoration-none">{{ $loan->ledger_no }}</a>
                     <span>· {{ ucfirst($loan->collection_type ?? 'weekly') }}</span>
                     @if($isDueToday && $todayCount === 0)
                         <span class="badge bg-warning text-dark" style="font-size:.6rem">Due</span>
@@ -103,8 +112,8 @@
             </td>
             <td data-collect-cell class="coll-cell-collect" data-label="Collect Today">
                 @if($loan->status === 'active')
-                    <form class="collect-form" data-action="{{ route('collections.collect', $loan) }}">
-                        @csrf
+                    <form class="collect-form" data-action="{{ $collBaseUrl }}/{{ $loan->id }}/collect">
+                        <input type="hidden" name="_token" value="{{ $collCsrf }}">
                         <div class="d-flex gap-1 align-items-center">
                             <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm collect-input" placeholder="{{ $placeholderInst }}">
                             <button type="submit" class="btn btn-success btn-sm px-2" title="Save"><i class="bi bi-check-lg"></i></button>
@@ -121,15 +130,15 @@
                                 <span></span>
                             @endif
                             <input type="date" name="transaction_date"
-                                   value="{{ today()->toDateString() }}"
-                                   max="{{ today()->toDateString() }}"
+                                   value="{{ $collTodayStr }}"
+                                   max="{{ $collTodayStr }}"
                                    class="form-control form-control-sm collect-date-input"
                                    aria-label="Collection date"
                                    title="Collection entry date">
                         </div>
                     </form>
                 @else
-                    <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $loan->customer_id, 'ledger_id' => $loan->id, 'redirect_to' => route('collections.index')]) }}"
+                    <a href="{{ $txnCreateBase }}?type=payment&customer_id={{ $loan->customer_id }}&ledger_id={{ $loan->id }}&redirect_to={{ $collIdxEnc }}"
                        class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:.7rem" title="Add extra entry on this loan">
                         <i class="bi bi-plus-lg"></i> Extra
                     </a>
@@ -172,7 +181,7 @@
                         <span class="rating-pct fw-semibold ms-1 tabular-nums" style="font-size:.72rem">{{ $rating['percent'] ?? 0 }}%</span>
                     </span>
                 @else
-                    <a href="{{ route('transactions.create', ['type' => 'payment', 'customer_id' => $loan->customer_id, 'ledger_id' => $loan->id, 'redirect_to' => route('collections.index')]) }}"
+                    <a href="{{ $txnCreateBase }}?type=payment&customer_id={{ $loan->customer_id }}&ledger_id={{ $loan->id }}&redirect_to={{ $collIdxEnc }}"
                        class="btn btn-outline-success btn-sm py-0 px-2" style="font-size:.7rem" title="Add extra entry on this loan">
                         <i class="bi bi-plus-lg"></i> Extra
                     </a>

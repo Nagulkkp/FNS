@@ -257,16 +257,30 @@ class DashboardService
     }
 
     /**
-     * Recent transactions for the dashboard feed.
+     * Recent transactions for the dashboard feed (cached IDs avoid expensive active/hidden joins).
      */
     public function recentTransactions(int $limit = 8)
     {
-        $txns = Transaction::with('ledger.customer', 'ledger.supplier')
-            ->excludeHidden()
-            ->active()
-            ->latest()
-            ->limit($limit)
-            ->get();
+        $ids = AppCache::remember("dashboard:recent_ids:v2:{$limit}", 120, function () use ($limit) {
+            return Transaction::query()
+                ->excludeHidden()
+                ->active()
+                ->latest()
+                ->limit($limit)
+                ->pluck('id')
+                ->all();
+        });
+
+        if (empty($ids)) {
+            return collect();
+        }
+
+        $byId = Transaction::with('ledger.customer', 'ledger.supplier')
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
+
+        $txns = collect($ids)->map(fn ($id) => $byId->get($id))->filter()->values();
 
         $areasById = Area::allOrdered()->keyBy('id');
         foreach ($txns as $txn) {
@@ -281,44 +295,75 @@ class DashboardService
 
     /**
      * Top active loans that are due today or past due, for the dashboard
-     * quick-action collection widget.
+     * quick-action collection widget (cached IDs + nextDue map; plain arrays only).
      */
     public function dueLoans(int $limit = 6)
     {
         $todayStr = today()->toDateString();
 
-        $loans = Ledger::activeLoans()
-            ->with('customer')
-            ->where('balance_amount', '>', 0.009)
-            ->whereHas('customer', fn ($c) => $c
-                ->where('is_hidden', false)
-                ->where(fn ($q) => $q->where('has_missing_amount', false)->orWhereNull('has_missing_amount')))
-            ->get();
+        $meta = AppCache::remember("dashboard:due_meta:v2:{$todayStr}:{$limit}", 120, function () use ($todayStr, $limit) {
+            $loans = Ledger::activeLoans()
+                ->with('customer:id,is_hidden,has_missing_amount')
+                ->where('balance_amount', '>', 0.009)
+                ->whereHas('customer', fn ($c) => $c
+                    ->where('is_hidden', false)
+                    ->where(fn ($q) => $q->where('has_missing_amount', false)->orWhereNull('has_missing_amount')))
+                ->get(['id', 'customer_id', 'is_loan', 'status', 'collection_type', 'balance_amount', 'start_date', 'due_date']);
 
-        if ($loans->isEmpty()) {
+            if ($loans->isEmpty()) {
+                return ['ids' => [], 'next_due' => []];
+            }
+
+            $nextDue = Ledger::nextDueDatesFor($loans);
+
+            $picked = $loans
+                ->filter(function ($l) use ($nextDue, $todayStr) {
+                    $due = $nextDue[$l->id] ?? null;
+
+                    return ($due && $due <= $todayStr) || $l->isOverdue();
+                })
+                ->sortBy([
+                    fn ($a, $b) => ($b->isOverdue() ? 1 : 0) <=> ($a->isOverdue() ? 1 : 0),
+                    fn ($a, $b) => strcmp($nextDue[$a->id] ?? '9999-12-31', $nextDue[$b->id] ?? '9999-12-31'),
+                ])
+                ->take($limit)
+                ->values();
+
+            $pickedIds = $picked->pluck('id')->all();
+            $pickedDue = [];
+            foreach ($pickedIds as $id) {
+                $pickedDue[$id] = $nextDue[$id] ?? null;
+            }
+
+            return ['ids' => $pickedIds, 'next_due' => $pickedDue];
+        });
+
+        $ids = $meta['ids'] ?? [];
+        if (empty($ids)) {
             return collect();
         }
 
-        $nextDue   = Ledger::nextDueDatesFor($loans);
+        $nextDue   = $meta['next_due'] ?? [];
         $areasById = Area::allOrdered()->keyBy('id');
+        $byId      = Ledger::with('customer:id,name,phone,area_id,latitude,longitude,status,is_hidden,has_missing_amount')
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
 
-        return $loans
-            ->filter(function ($l) use ($nextDue, $todayStr) {
-                $due = $nextDue[$l->id] ?? null;
-
-                return ($due && $due <= $todayStr) || $l->isOverdue();
-            })
-            ->sortBy([
-                fn ($a, $b) => ($b->isOverdue() ? 1 : 0) <=> ($a->isOverdue() ? 1 : 0),
-                fn ($a, $b) => strcmp($nextDue[$a->id] ?? '9999-12-31', $nextDue[$b->id] ?? '9999-12-31'),
-            ])
-            ->take($limit)
-            ->values()
-            ->each(function ($l) use ($areasById, $nextDue) {
+        return collect($ids)
+            ->map(function ($id) use ($byId, $areasById, $nextDue) {
+                $l = $byId->get($id);
+                if (! $l) {
+                    return null;
+                }
                 if ($l->customer) {
                     $l->customer->setRelation('area', $l->customer->area_id ? $areasById->get($l->customer->area_id) : null);
                 }
-                $l->next_due_date = $nextDue[$l->id] ?? null;
-            });
+                $l->next_due_date = $nextDue[$id] ?? null;
+
+                return $l;
+            })
+            ->filter()
+            ->values();
     }
 }

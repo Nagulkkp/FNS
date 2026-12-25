@@ -32,6 +32,7 @@
     @include('layouts.partials.styles')
 </head>
 <body>
+@include('layouts.partials.lucide-sprite')
 <div class="app-shell">
     {{-- Sidebar (desktop >= 1024px) / Drawer (mobile < 1024px) --}}
     @include('layouts.partials.sidebar')

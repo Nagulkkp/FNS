@@ -446,6 +446,15 @@
 @endif
 
 <div class="card">
+    @php
+        $repRedirectTo  = request()->fullUrl();
+        $repRedirectEnc = urlencode($repRedirectTo);
+        $repTxnBase     = url('/transactions');
+        $repCustBase    = url('/customers');
+        $repSuppBase    = url('/suppliers');
+        $repCsrf        = csrf_token();
+        $repTz          = config('app.timezone');
+    @endphp
     <div class="card-header d-flex align-items-center gap-2">
         <i class="bi bi-receipt text-brand"></i>
         <span>Transactions</span>
@@ -500,9 +509,9 @@
                                                     <span class="area-badge" style="font-size:.58rem;padding:.08rem .32rem" title="{{ $area->name ? $area->code . ' — ' . $area->name : $area->code }}">{{ $area->code }}</span>
                                                 @endif
                                                 @if($txn->ledger?->customer_id)
-                                                    <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                                    <a href="{{ $repCustBase }}/{{ $txn->ledger->customer_id }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                                                 @elseif($txn->ledger?->supplier_id)
-                                                    <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                                                    <a href="{{ $repSuppBase }}/{{ $txn->ledger->supplier_id }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                                                     <span class="badge-soft badge-soft--violet" style="font-size:.58rem;padding:.08rem .32rem">Supplier</span>
                                                 @else
                                                     <span class="fw-semibold text-dark text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
@@ -511,7 +520,7 @@
                                             <div class="d-flex align-items-center gap-1 flex-wrap tabular-nums" style="font-size:.7rem;color:#64748b">
                                                 <i class="bi {{ $typeIcon }} {{ $typeColor }}"></i>
                                                 <span class="badge-soft badge-soft--muted text-uppercase" style="font-size:.56rem;padding:.06rem .3rem"><i class="bi {{ $methodIcon }}"></i> {{ strtoupper($txn->payment_method ?? 'cash') }}</span>
-                                                <span>{{ ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'))?->format('h:i A') }}</span>
+                                                <span>{{ ($txn->collected_at ?? $txn->created_at)?->timezone($repTz)?->format('h:i A') }}</span>
                                                 <span class="text-muted">· {{ $txn->transaction_no }}</span>
                                             </div>
                                             @if($txn->note)
@@ -548,24 +557,9 @@
                                             @endif
                                         </div>
                                         <div class="mob-card-actions">
-                                            <a href="{{ route('transactions.edit', ['transaction' => $txn, 'redirect_to' => request()->fullUrl()]) }}" class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--blue" title="Edit">
-                                                <x-lucide name="pencil" size="13" />
-                                            </a>
-                                            <form action="{{ route('transactions.toggle-active', $txn) }}" method="POST" style="display:contents"
-                                                  onsubmit="return confirm('Mark this transaction inactive? It will be excluded from balances.')">
-                                                @csrf @method('PATCH')
-                                                <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--amber" title="Mark inactive">
-                                                    <x-lucide name="pause" size="13" />
-                                                </button>
-                                            </form>
-                                            <form action="{{ route('transactions.destroy', $txn) }}" method="POST" style="display:contents"
-                                                  onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')">
-                                                @csrf @method('DELETE')
-                                                <input type="hidden" name="redirect_to" value="{{ request()->fullUrl() }}">
-                                                <button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--red" title="Delete">
-                                                    <x-lucide name="trash-2" size="13" />
-                                                </button>
-                                            </form>
+                                            <a href="{{ $repTxnBase }}/{{ $txn->id }}/edit?redirect_to={{ $repRedirectEnc }}" class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--blue" title="Edit"><x-lucide name="pencil" size="13" /></a>
+                                            <form action="{{ $repTxnBase }}/{{ $txn->id }}/toggle-active" method="POST" style="display:contents" onsubmit="return confirm('Mark this transaction inactive? It will be excluded from balances.')"><input type="hidden" name="_token" value="{{ $repCsrf }}"><input type="hidden" name="_method" value="PATCH"><button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--amber" title="Mark inactive"><x-lucide name="pause" size="13" /></button></form>
+                                            <form action="{{ $repTxnBase }}/{{ $txn->id }}" method="POST" style="display:contents" onsubmit="return confirm('Delete this transaction? Balances will be recalculated.')"><input type="hidden" name="_token" value="{{ $repCsrf }}"><input type="hidden" name="_method" value="DELETE"><input type="hidden" name="redirect_to" value="{{ $repRedirectTo }}"><button class="btn-pill btn-pill--icon btn-pill--mob-sm btn-pill--red" title="Delete"><x-lucide name="trash-2" size="13" /></button></form>
                                         </div>
                                     </div>
                                 </div>
@@ -610,7 +604,7 @@
                                 @foreach($dailyGroups as $date => $dayTxns)
                                     @include('reports._day-header', ['date' => $date, 'dayTxns' => $dayTxns])
                                     @foreach($dayTxns as $txn)
-                                        @include('reports._row', ['txn' => $txn, 'entryBalanceMap' => $entryBalanceMap])
+                                        @include('reports._row', ['txn' => $txn, 'entryBalanceMap' => $entryBalanceMap, 'redirectTo' => $repRedirectTo, 'redirectEncoded' => $repRedirectEnc, 'txnBase' => $repTxnBase, 'custBase' => $repCustBase, 'suppBase' => $repSuppBase, 'csrfToken' => $repCsrf, 'appTz' => $repTz])
                                     @endforeach
                                 @endforeach
                             @endif

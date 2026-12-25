@@ -169,7 +169,25 @@
         // bespoke filters/pagination) takes precedence and the engine stands down.
         document.addEventListener('click', onLinkClick);
         document.addEventListener('submit', onSubmit);
-        window.addEventListener('popstate', function () { App.navigate(location.href, { push: false }); });
+        window.addEventListener('popstate', function () { App.navigate(location.href, { push: false, isBack: true }); });
+
+        // Prefetch sidebar / bottom-nav links on hover or touchstart for instant clicks
+        function schedulePrefetch(e) {
+            var a = e.target && e.target.closest ? e.target.closest('.sidebar a.nav-link, .bottom-nav a') : null;
+            if (!a || a.target || a.hasAttribute('download') || a.closest('[data-no-pjax]')) return;
+            var href = a.getAttribute('href');
+            if (!href || href.charAt(0) === '#') return;
+            var u;
+            try { u = new URL(href, location.href); } catch (_) { return; }
+            if (u.origin !== location.origin) return;
+            var key = u.pathname + u.search;
+            if (key === getCurrentRelUrl() || getCachedHtml(key)) return;
+            clearTimeout(prefetchTimer);
+            prefetchTimer = setTimeout(function () { prefetchUrl(u.href, key); }, e.type === 'touchstart' ? 0 : 120);
+        }
+        document.addEventListener('mouseenter', schedulePrefetch, true);
+        document.addEventListener('touchstart', schedulePrefetch, { capture: true, passive: true });
+        document.addEventListener('mouseleave', function () { clearTimeout(prefetchTimer); }, true);
     }
 
     function bindPartyHoverCard() {
@@ -438,13 +456,119 @@
         App.submit(form);
     }
 
+    /* ── In-memory PJAX cache (cleared on ANY write/mutation) ─── */
+    var PJAX_CACHE_MAX = 20;
+    var PJAX_CACHE_TTL = 45000; // 45s — safe for instant Back/menu clicks
+    var pjaxCache = new Map();
+    var pjaxCacheGen = 0;
+    var prefetchInflight = new Set();
+    var activeNavKey = null;
+    var prefetchTimer = null;
+
+    function getCacheKey(url) {
+        try {
+            var u = new URL(url, location.origin);
+            return u.pathname + u.search;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function getCachedHtml(key) {
+        if (!key) return null;
+        var hit = pjaxCache.get(key);
+        if (!hit) return null;
+        if (Date.now() - hit.ts > PJAX_CACHE_TTL) {
+            pjaxCache.delete(key);
+            return null;
+        }
+        // refresh LRU order
+        pjaxCache.delete(key);
+        pjaxCache.set(key, hit);
+        return hit;
+    }
+
+    function setCachedHtml(key, html, finalUrl, gen) {
+        if (gen !== undefined && gen !== pjaxCacheGen) return;
+        if (!key || !html || html.length > 2 * 1024 * 1024) return;
+        pjaxCache.set(key, { html: html, url: finalUrl, ts: Date.now() });
+        while (pjaxCache.size > PJAX_CACHE_MAX) {
+            var oldest = pjaxCache.keys().next().value;
+            pjaxCache.delete(oldest);
+        }
+    }
+
+    App.clearPjaxCache = function () {
+        pjaxCacheGen++;
+        pjaxCache.clear();
+    };
+
+    // Auto-invalidate PJAX cache on ANY same-origin non-GET fetch (collect, edit, delete, area, flag, pin, etc.)
+    if (window.fetch && !window.__fnsFetchWrapped) {
+        window.__fnsFetchWrapped = true;
+        var _origFetch = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+            try {
+                var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                if (method !== 'GET' && method !== 'HEAD') {
+                    var reqUrl = typeof input === 'string' ? input : (input && input.url) || '';
+                    var parsed = new URL(reqUrl, location.origin);
+                    if (parsed.origin === location.origin) {
+                        pjaxCacheGen++;
+                        pjaxCache.clear();
+                    }
+                }
+            } catch (_) {}
+            return _origFetch(input, init);
+        };
+    }
+
+    function prefetchUrl(url, key) {
+        if (!key || key === activeNavKey || getCachedHtml(key) || prefetchInflight.has(key)) return;
+        var gen = pjaxCacheGen;
+        prefetchInflight.add(key);
+        var f = _origFetch || fetch;
+        f(url, {
+            headers: { 'X-PJAX': 'true', 'X-PJAX-Prefetch': '1' },
+            credentials: 'same-origin',
+            priority: 'low',
+        })
+            .then(function (res) {
+                var ct = res.headers.get('Content-Type') || '';
+                if (!res.ok || !ct.toLowerCase().includes('text/html')) return null;
+                return res.text().then(function (html) {
+                    if (html.indexOf('id="app-content"') !== -1 && html.indexOf('data-toast-msg=') === -1) {
+                        setCachedHtml(getCacheKey(res.url || url), html, res.url || url, gen);
+                    }
+                });
+            })
+            .catch(function () {})
+            .finally(function () { prefetchInflight.delete(key); });
+    }
+
     /* ── Core navigation ───────────────────────────────────────── */
     var activeNavCtrl = null;
     App.navigate = function (url, opts) {
         opts = opts || {};
+        clearTimeout(prefetchTimer);
         if (activeNavCtrl && typeof activeNavCtrl.abort === 'function') {
             activeNavCtrl.abort();
         }
+        var cacheKey = getCacheKey(url);
+        if (!opts.bypassCache && cacheKey) {
+            var cached = getCachedHtml(cacheKey);
+            if (cached) {
+                var cDoc = new DOMParser().parseFromString(cached.html, 'text/html');
+                if (cDoc.getElementById('app-content')) {
+                    activeNavKey = null;
+                    swap(cDoc, cached.url || url, opts);
+                    return;
+                }
+                pjaxCache.delete(cacheKey);
+            }
+        }
+        var reqGen = pjaxCacheGen;
+        activeNavKey = cacheKey;
         activeNavCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         showProgress();
         fetch(url, {
@@ -452,9 +576,10 @@
             credentials: 'same-origin',
             signal: activeNavCtrl ? activeNavCtrl.signal : undefined,
         })
-            .then(function (res) { return handleResponse(res, url); })
-            .then(function (r) { if (r) swap(r.doc, r.url, opts); })
+            .then(function (res) { return handleResponse(res, url, true, reqGen); })
+            .then(function (r) { activeNavKey = null; if (r) swap(r.doc, r.url, opts); })
             .catch(function (err) {
+                activeNavKey = null;
                 if (err && err.name === 'AbortError') return;
                 hardNav(url);
             });
@@ -477,6 +602,8 @@
             return;
         }
         var action = rawAction || location.href;
+        pjaxCacheGen++;
+        pjaxCache.clear();
         showProgress();
         var submitter = form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
         if (submitter) submitter.disabled = true;
@@ -486,7 +613,7 @@
             headers: { 'X-PJAX': 'true' },        // NB: no X-Requested-With/Accept-json,
             credentials: 'same-origin',           // so Laravel keeps redirect-with-errors flow
         })
-            .then(function (res) { return handleResponse(res, action); })
+            .then(function (res) { return handleResponse(res, action, false, pjaxCacheGen); })
             .then(function (r) {
                 if (submitter) submitter.disabled = false;
                 if (r) swap(r.doc, r.url, { push: true });
@@ -497,14 +624,19 @@
             });
     };
 
-    function handleResponse(res, fallbackUrl) {
+    function handleResponse(res, fallbackUrl, shouldCache, reqGen) {
         var ct = res.headers.get('Content-Type') || '';
         if (!ct.toLowerCase().includes('text/html')) { hardNav(res.url || fallbackUrl); return null; }
         return res.text().then(function (html) {
             var doc = new DOMParser().parseFromString(html, 'text/html');
             // Different layout (e.g. login after session timeout) -> full load
             if (!doc.getElementById('app-content')) { hardNav(res.url || fallbackUrl); return null; }
-            return { doc: doc, url: res.url || fallbackUrl };
+            var finalUrl = res.url || fallbackUrl;
+            // Cache clean GET HTML responses (skip flash-message responses)
+            if (shouldCache && res.ok && html.indexOf('data-toast-msg=') === -1) {
+                setCachedHtml(getCacheKey(finalUrl), html, finalUrl, reqGen);
+            }
+            return { doc: doc, url: finalUrl };
         });
     }
 

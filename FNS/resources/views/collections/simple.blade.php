@@ -579,12 +579,21 @@
 <script>
 (() => {
     const ROWS = @json($rows);
-    const CUSTOMER_LOANS = @json($customerLoansMap ?? []);
     const CURRENCY = @json($currency);
     const TODAY_ISO = @json($todayIso);
     const YEST_ISO = @json($yesterdayIso);
+    const SIMPLE_RETURN_TO = encodeURIComponent(@json(route('collections.simple')));
     const CSRF = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const PAGE_STEP = 60;
+    const customerLoansCache = new Map();
+
+    // Compute repeated URLs client-side from numeric IDs (cuts payload by >60%)
+    const rowLoanUrl = (r) => `/loans/${r.id}?return_to=${SIMPLE_RETURN_TO}`;
+    const rowEditLoanUrl = (r) => `/loans/${r.id}/edit?return_to=${SIMPLE_RETURN_TO}`;
+    const rowCustomerUrl = (r) => r.customer_id ? `/customers/${r.customer_id}?from=collections&return_to=${SIMPLE_RETURN_TO}` : '#';
+    const rowCollectUrl = (r) => `/collections/${r.id}/collect`;
+    const rowEntriesUrl = (r) => `/collections/${r.id}/today-entries`;
+    const rowNavUrl = (r) => (r.lat !== null && r.lng !== null) ? `https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}` : '';
 
     const PASTELS = [
         ['#dcfce7', '#15803d'],
@@ -872,15 +881,15 @@
         $('scStatRem').textContent = fmt(row.remaining);
         $('scPresetInst').textContent = `Inst: ${fmt(row.installment)}`;
         $('scPresetFull').textContent = `Full: ${fmt(row.remaining)}`;
-        $('scLinkLoan').href = row.loan_url;
-        $('scLinkCust').href = row.customer_url;
+        $('scLinkLoan').href = rowLoanUrl(row);
+        $('scLinkCust').href = rowCustomerUrl(row);
         const viewAllLink = $('scViewAllLoansLink');
-        if (viewAllLink) viewAllLink.href = row.customer_url;
-        renderCustomerAllLoans(row);
+        if (viewAllLink) viewAllLink.href = rowCustomerUrl(row);
+        loadCustomerAllLoans(row);
         const editLoanBtn = $('scLinkEditLoan');
         const newLoanBanner = $('scNewLoanBanner');
-        if (row.today_disbursed > 0 && row.edit_loan_url) {
-            editLoanBtn.href = row.edit_loan_url;
+        if (row.today_disbursed > 0) {
+            editLoanBtn.href = rowEditLoanUrl(row);
             editLoanBtn.classList.remove('d-none');
             newLoanBanner.innerHTML = `<i class="bi bi-plus-circle-fill me-1"></i> <strong>New loan given today:</strong> ${fmt(row.today_disbursed)} (${esc(row.ledger_no)})`;
             newLoanBanner.classList.remove('d-none');
@@ -889,8 +898,9 @@
             newLoanBanner.classList.add('d-none');
         }
         const navBtn = $('scLinkNav');
-        if (row.nav_url) {
-            navBtn.href = row.nav_url;
+        const navUrl = rowNavUrl(row);
+        if (navUrl) {
+            navBtn.href = navUrl;
             navBtn.classList.remove('d-none');
         } else {
             navBtn.classList.add('d-none');
@@ -901,7 +911,7 @@
         const box = $('scEntriesBox');
         box.innerHTML = '<div class="small text-muted">Loading…</div>';
         try {
-            const res = await fetch(row.entries_url, {
+            const res = await fetch(rowEntriesUrl(row), {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             });
             const data = await res.json();
@@ -932,8 +942,7 @@
         }
     }
 
-    function renderCustomerAllLoans(row) {
-        const list = CUSTOMER_LOANS[row.customer_id] || [];
+    function paintCustomerAllLoans(row, list) {
         $('scAllLoansCount').textContent = list.length;
         const box = $('scAllLoansBox');
         if (!box) return;
@@ -965,6 +974,33 @@
                 </div>
             </a>`;
         }).join('');
+    }
+
+    async function loadCustomerAllLoans(row) {
+        const box = $('scAllLoansBox');
+        if (!box || !row.customer_id) return;
+        const cached = customerLoansCache.get(row.customer_id);
+        if (cached) {
+            paintCustomerAllLoans(row, cached);
+            return;
+        }
+        $('scAllLoansCount').textContent = '…';
+        box.innerHTML = '<div class="small text-muted">Loading loan history…</div>';
+        try {
+            const res = await fetch(`/collections/customers/${row.customer_id}/loans`, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const data = await res.json();
+            const list = data.loans || [];
+            customerLoansCache.set(row.customer_id, list);
+            if (state.activeLoan && state.activeLoan.customer_id === row.customer_id) {
+                paintCustomerAllLoans(state.activeLoan, list);
+            }
+        } catch {
+            if (state.activeLoan && state.activeLoan.customer_id === row.customer_id) {
+                box.innerHTML = '<div class="small text-danger">Failed to load loan history.</div>';
+            }
+        }
     }
 
     // Ensure modal & backdrop close cleanly before navigating to Loan Details / Profile
@@ -1041,7 +1077,7 @@
         }
 
         try {
-            const res = await fetch(row.collect_url, {
+            const res = await fetch(rowCollectUrl(row), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1064,6 +1100,7 @@
             row.today_amount = Number(data.today.amount);
             row.last_date = data.transaction_date;
 
+            customerLoansCache.delete(row.customer_id);
             syncModalStats(row);
             render();
             loadTodayEntries(row);
@@ -1103,6 +1140,7 @@
                 row.status_label = data.loan.status_label;
                 row.today_count = Number(data.today.count);
                 row.today_amount = Number(data.today.amount);
+                customerLoansCache.delete(row.customer_id);
                 syncModalStats(row);
                 render();
                 loadTodayEntries(row);
@@ -1144,6 +1182,7 @@
                 row.status_label = data.loan.status_label;
                 row.today_count = Number(data.today.count);
                 row.today_amount = Number(data.today.amount);
+                customerLoansCache.delete(row.customer_id);
                 syncModalStats(row);
                 render();
                 loadTodayEntries(row);

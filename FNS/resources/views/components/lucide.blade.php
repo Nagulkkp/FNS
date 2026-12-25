@@ -5,12 +5,24 @@
     'filled' => false,
 ])
 @php
+    static $knownIcons = [
+        'home' => 1, 'users' => 1, 'plus' => 1, 'map-pin' => 1, 'navigation' => 1,
+        'layout-grid' => 1, 'pencil' => 1, 'pause' => 1, 'play' => 1, 'trash-2' => 1,
+        'message-circle' => 1, 'phone' => 1, 'locate-fixed' => 1, 'search' => 1,
+        'arrow-left' => 1, 'menu' => 1, 'chevron-left' => 1, 'chevron-right' => 1,
+        'check-circle-2' => 1, 'indian-rupee' => 1, 'sliders-horizontal' => 1,
+        'bar-chart-2' => 1, 'eye' => 1, 'compass' => 1, 'calendar' => 1,
+        'wallet' => 1, 'receipt' => 1, 'truck' => 1, 'arrow-down-left' => 1,
+        'arrow-up-right' => 1, 'arrow-left-right' => 1, 'inbox' => 1,
+    ];
     $s = (int) $size;
     $sw = $stroke;
+    $sym = isset($knownIcons[$name]) ? $name : 'inbox';
+    $useSprite = ! $filled && (float) $sw === 2.0;
     $fillAttr = $filled ? 'currentColor' : 'none';
     $duotoneFill = $filled ? 'color-mix(in srgb, currentColor 18%, transparent)' : 'none';
 @endphp
-<svg {{ $attributes->merge(['class' => 'lucide lucide-' . $name]) }}
+@if($useSprite)<svg {{ $attributes->merge(['class' => 'lucide lucide-' . $name]) }} width="{{ $s }}" height="{{ $s }}" viewBox="0 0 24 24" aria-hidden="true"><use href="#lucide-{{ $sym }}"/></svg>@else<svg {{ $attributes->merge(['class' => 'lucide lucide-' . $name]) }}
      xmlns="http://www.w3.org/2000/svg"
      width="{{ $s }}"
      height="{{ $s }}"
@@ -179,3 +191,4 @@
         @break
 @endswitch
 </svg>
+@endif

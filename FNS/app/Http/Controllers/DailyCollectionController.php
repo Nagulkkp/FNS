@@ -746,12 +746,13 @@ class DailyCollectionController extends Controller
 
         $loanIds = $loans->pluck('id')->all();
 
-        // Also include new loans disbursed today even if their status differs
+        // Batch query: today's collected & disbursed totals per loan
         $todayDisbursedMap = [];
-        // Batch query: today's collected count & sum per loan
         $todayMap = [];
-        // Batch query: latest payment date per loan (for human-readable "2 days ago")
+        // Single merged batch query: latest payment/debit date per loan
+        // (reused for BOTH "days ago" subtitle AND nextDue calculation — avoids 2 full scans!)
         $lastPayMap = [];
+        $nextDueMap = [];
 
         if (! empty($loanIds)) {
             $todayRows = Transaction::query()
@@ -782,42 +783,39 @@ class DailyCollectionController extends Controller
             $lastPayRows = Transaction::query()
                 ->whereIn('ledger_id', $loanIds)
                 ->where('is_active', true)
-                ->where('transaction_type', 'payment')
+                ->whereIn('transaction_type', ['payment', 'debit'])
                 ->groupBy('ledger_id')
-                ->selectRaw('ledger_id, MAX(transaction_date) as last_date')
+                ->selectRaw("ledger_id, MAX(CASE WHEN transaction_type = 'payment' THEN transaction_date ELSE NULL END) as last_pay, MAX(transaction_date) as last_any")
                 ->get();
+            $lastAnyByLoan = [];
             foreach ($lastPayRows as $r) {
-                $lastPayMap[(int) $r->ledger_id] = (string) $r->last_date;
+                $lid = (int) $r->ledger_id;
+                if ($r->last_pay) {
+                    $lastPayMap[$lid] = (string) $r->last_pay;
+                }
+                if ($r->last_any) {
+                    $lastAnyByLoan[$lid] = (string) $r->last_any;
+                }
+            }
+
+            foreach ($loans as $loan) {
+                if ($loan->status !== 'active') {
+                    $nextDueMap[$loan->id] = null;
+                    continue;
+                }
+                $step = match ($loan->collection_type) {
+                    'weekly'  => 7,
+                    'monthly' => 30,
+                    default   => 1,
+                };
+                $last = $lastAnyByLoan[$loan->id] ?? null;
+                $base = $last ? Carbon::parse($last) : ($loan->start_date ? $loan->start_date->copy() : null);
+                $nextDueMap[$loan->id] = $base?->copy()->addDays($step)->toDateString();
             }
         }
 
-        // Batch query: ALL loans (active + completed) per customer for quick overview inside bottom sheet
-        $customerIds = $loans->pluck('customer_id')->filter()->unique()->values()->all();
-        $customerLoansMap = [];
-        if (! empty($customerIds)) {
-            $allCustLoans = Ledger::query()
-                ->loans()
-                ->whereIn('customer_id', $customerIds)
-                ->orderByDesc('start_date')
-                ->orderByDesc('id')
-                ->get(['id', 'customer_id', 'ledger_no', 'is_loan', 'total_amount', 'paid_amount', 'balance_amount', 'status', 'start_date', 'due_date']);
-            foreach ($allCustLoans as $cl) {
-                $customerLoansMap[(int) $cl->customer_id][] = [
-                    'id'           => (int) $cl->id,
-                    'ledger_no'    => (string) $cl->ledger_no,
-                    'loan_amount'  => round((float) $cl->total_amount, 2),
-                    'paid_amount'  => round((float) $cl->paid_amount, 2),
-                    'remaining'    => round((float) $cl->balance_amount, 2),
-                    'status'       => (string) $cl->status,
-                    'status_label' => (string) $cl->status_label,
-                    'start_date'   => $cl->start_date?->format('d M Y') ?? '—',
-                    'url'          => route('loans.show', ['loan' => $cl->id, 'return_to' => route('collections.simple')]),
-                ];
-            }
-        }
-
-        $nextDueMap = Ledger::nextDueDatesFor($loans);
-
+        // Slim row payload: repeated URLs are built client-side from numeric IDs,
+        // and full customer loan history is fetched lazily on modal tap.
         $rows = $loans->values()->map(function (Ledger $loan, int $idx) use ($todayMap, $todayDisbursedMap, $lastPayMap, $nextDueMap, $todayStr) {
             $cust      = $loan->customer;
             $areaId    = $cust?->area_id;
@@ -843,8 +841,6 @@ class DailyCollectionController extends Controller
                 'phone'           => (string) ($cust?->phone && $cust->phone !== '0000000000' ? $cust->phone : ''),
                 'area_id'         => $areaId ? (int) $areaId : null,
                 'area_code'       => (string) ($cust?->area?->code ?? ''),
-                'area_name'       => (string) ($cust?->area?->name ?? ''),
-                'area_order'      => $cust?->area?->sort_order ?? 9999,
                 'type'            => ucfirst((string) ($loan->collection_type ?? 'weekly')),
                 'is_missing'      => (bool) ($cust?->has_missing_amount ?? false),
                 'status'          => (string) $loan->status,
@@ -855,18 +851,12 @@ class DailyCollectionController extends Controller
                 'paid_amount'     => round((float) $loan->paid_amount, 2),
                 'remaining'       => round((float) $loan->balance_amount, 2),
                 'installment'     => round((float) $loan->suggestedCollectionAmount(), 2),
-                'start_date'      => $loan->start_date?->toDateString() ?? '',
                 'last_date'       => $lastDate ? substr($lastDate, 0, 10) : '',
                 'today_count'     => $todayInfo['count'],
                 'today_amount'    => $todayInfo['amount'],
                 'today_disbursed' => $todayDisb,
-                'loan_url'        => route('loans.show', ['loan' => $loan->id, 'return_to' => route('collections.simple')]),
-                'edit_loan_url'   => route('loans.edit', ['loan' => $loan->id, 'return_to' => route('collections.simple')]),
-                'customer_url'    => $cust ? route('customers.show', ['customer' => $cust->id, 'from' => 'collections', 'return_to' => route('collections.simple')]) : '#',
-                'collect_url'   => route('collections.collect', $loan),
-                'entries_url'   => route('collections.today-entries', $loan),
-                'has_location'  => $cust ? $cust->hasLocation() : false,
-                'nav_url'       => $cust?->navigation_url,
+                'lat'             => $cust && $cust->latitude !== null ? round((float) $cust->latitude, 7) : null,
+                'lng'             => $cust && $cust->longitude !== null ? round((float) $cust->longitude, 7) : null,
             ];
         })->values()->all();
 
@@ -876,11 +866,40 @@ class DailyCollectionController extends Controller
 
         return view('collections.simple', compact(
             'rows',
-            'customerLoansMap',
             'areas',
             'currency',
             'todayIso',
             'yesterdayIso'
         ));
+    }
+
+    /**
+     * Lazy JSON endpoint: return all loans (active + completed) for one customer,
+     * keeping the initial /collections/simple payload tiny.
+     */
+    public function customerLoans(Customer $customer): JsonResponse
+    {
+        $loans = Ledger::query()
+            ->loans()
+            ->where('customer_id', $customer->id)
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get(['id', 'customer_id', 'ledger_no', 'is_loan', 'total_amount', 'paid_amount', 'balance_amount', 'status', 'start_date', 'due_date']);
+
+        $returnTo = route('collections.simple');
+
+        return response()->json([
+            'loans' => $loans->map(fn (Ledger $cl) => [
+                'id'           => (int) $cl->id,
+                'ledger_no'    => (string) $cl->ledger_no,
+                'loan_amount'  => round((float) $cl->total_amount, 2),
+                'paid_amount'  => round((float) $cl->paid_amount, 2),
+                'remaining'    => round((float) $cl->balance_amount, 2),
+                'status'       => (string) $cl->status,
+                'status_label' => (string) $cl->status_label,
+                'start_date'   => $cl->start_date?->format('d M Y') ?? '—',
+                'url'          => route('loans.show', ['loan' => $cl->id, 'return_to' => $returnTo]),
+            ])->values()->all(),
+        ]);
     }
 }

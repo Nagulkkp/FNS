@@ -9,7 +9,10 @@
     $methodIcon = match($txn->payment_method) { 'upi' => 'bi-qr-code-scan', 'bank' => 'bi-bank', 'card' => 'bi-credit-card-fill', 'cheque' => 'bi-file-earmark-text-fill', default => 'bi-cash-coin' };
     $methodPill = match($txn->payment_method) { 'upi' => 'badge-soft--brand', 'bank' => 'badge-soft--blue', default => 'badge-soft--muted' };
     $entryBal   = $entryBalanceMap[$txn->id] ?? null;
-    $entryTs    = ($txn->collected_at ?? $txn->created_at)?->timezone(config('app.timezone'));
+    $appTz      = $appTz ?? config('app.timezone');
+    $custBase   = $custBase ?? url('/customers');
+    $suppBase   = $suppBase ?? url('/suppliers');
+    $entryTs    = ($txn->collected_at ?? $txn->created_at)?->timezone($appTz);
     $timeLabel  = $entryTs?->format('d M Y, h:i A') ?? '—';
 @endphp
 <tr>
@@ -19,9 +22,9 @@
             <div class="min-w-0">
                 <div class="d-flex align-items-center gap-1 flex-wrap">
                     @if($txn->ledger?->customer_id)
-                        <a href="{{ route('customers.show', $txn->ledger->customer_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                        <a href="{{ $custBase }}/{{ $txn->ledger->customer_id }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                     @elseif($txn->ledger?->supplier_id)
-                        <a href="{{ route('suppliers.show', $txn->ledger->supplier_id) }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
+                        <a href="{{ $suppBase }}/{{ $txn->ledger->supplier_id }}" class="fw-semibold text-dark text-decoration-none text-truncate" style="font-size:.875rem">{{ party_name($party) }}</a>
                         <span class="badge" style="background:#ede9fe;color:#6d28d9;font-size:.58rem;padding:.1rem .35rem">Supplier</span>
                     @else
                         <span class="fw-semibold text-truncate" style="font-size:.875rem">{{ party_name($party) }}</span>
@@ -83,7 +86,7 @@
                     <span class="badge-soft badge-soft--blue">
                         Ref {{ money($txn->ledger->referral_bonus) }}
                         @if($txn->ledger->referrerCustomer)
-                            → <a href="{{ route('customers.show', $txn->ledger->referrerCustomer) }}" class="text-decoration-none">{{ party_name($txn->ledger->referrerCustomer) }}</a>
+                            → <a href="{{ $custBase }}/{{ $txn->ledger->referrerCustomer->id }}" class="text-decoration-none">{{ party_name($txn->ledger->referrerCustomer) }}</a>
                         @endif
                     </span>
                 @endif
@@ -109,6 +112,6 @@
     </td>
     <td class="text-end fw-semibold text-success tabular-nums text-nowrap pe-3">{{ !$isGiven ? money($txn->amount) : '—' }}</td>
     <td>
-        @include('transactions._row-actions', ['txn' => $txn])
+        @include('transactions._row-actions', ['txn' => $txn, 'redirectTo' => $redirectTo ?? null, 'redirectEncoded' => $redirectEncoded ?? null, 'txnBase' => $txnBase ?? null, 'csrfToken' => $csrfToken ?? null])
     </td>
 </tr>
