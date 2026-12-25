@@ -106,6 +106,7 @@ Load the specific module skill when working on a single page/module:
 | **Users, Profile & Auth** | [fns-users-auth](../fns-users-auth/SKILL.md) | [fns-users-auth.md](../../workflows/fns-users-auth.md) |
 | **Settings & Theme** | [fns-settings](../fns-settings/SKILL.md) | [fns-settings.md](../../workflows/fns-settings.md) |
 | **Shared UI Shell, PJAX & API** | [fns-ui-shell](../fns-ui-shell/SKILL.md) | [fns-ui-shell.md](../../workflows/fns-ui-shell.md) |
+| **Git, `v2 → main` Merge & Render Deploy** | [fns-deploy](../fns-deploy/SKILL.md) | — |
 
 ## 5. Deep-Dive Reference Docs
 - **Database Schema (all 33 migrations), Models & Support:** [references/database-and-models.md](./references/database-and-models.md)

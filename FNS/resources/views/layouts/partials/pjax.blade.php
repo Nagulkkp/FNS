@@ -508,18 +508,27 @@
         window.__fnsFetchWrapped = true;
         var _origFetch = window.fetch.bind(window);
         window.fetch = function (input, init) {
+            var isMutation = false;
             try {
                 var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
                 if (method !== 'GET' && method !== 'HEAD') {
                     var reqUrl = typeof input === 'string' ? input : (input && input.url) || '';
                     var parsed = new URL(reqUrl, location.origin);
                     if (parsed.origin === location.origin) {
+                        isMutation = true;
                         pjaxCacheGen++;
                         pjaxCache.clear();
                     }
                 }
             } catch (_) {}
-            return _origFetch(input, init);
+            var res = _origFetch(input, init);
+            if (isMutation && res && typeof res.finally === 'function') {
+                return res.finally(function () {
+                    pjaxCacheGen++;
+                    pjaxCache.clear();
+                });
+            }
+            return res;
         };
     }
 
